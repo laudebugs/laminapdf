@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19h](./E19h-redraw-copy.md), [E19i](./E19i-repaired-file-base.md) |
+| Depends on | [E19h](../ongoing/E19h-redraw-copy.md), [E19i](./E19i-repaired-file-base.md) |
 | ADRs | Implements [0033](../../decisions/0033-redraw-revisions.md); follows [0007](../../decisions/0007-save-planner.md) |
 | Branch | `perf/e19j-redraw-revisions` |
 | PR title | `perf(save): each redraw appends only what changed since the last one` |
@@ -36,7 +36,7 @@ After a 20 MB picture is placed, every later edit writes the picture again befor
 
 **Out of scope** (and which todo covers it)
 
-- The save-only steps a redraw skips: [E19h](./E19h-redraw-copy.md), which this builds on
+- The save-only steps a redraw skips: [E19h](../ongoing/E19h-redraw-copy.md), which this builds on
 - Repaired files' bases: [E19i](./E19i-repaired-file-base.md)
 
 ## Tasks
