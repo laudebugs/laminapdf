@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, heldStill, load, serious, started, type Watched } from "./reader.ts";
+import { clean, heldStill, load, selectOption, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -447,7 +447,7 @@ describe(`Comment mode in ${BROWSER}`, () => {
     await changes(page, 2);
     await inspector.getByRole("group", { name: "Fill" }).getByRole("button", { name: "Blue" }).click();
     await changes(page, 3);
-    await inspector.getByLabel("Width").selectOption("4");
+    await selectOption(inspector, "Width", "4 pt");
     await changes(page, 4);
     await inspector.getByRole("group", { name: "Border" }).getByRole("button", { name: "Dashed" }).click();
     await changes(page, 5);

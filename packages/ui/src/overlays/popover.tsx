@@ -31,8 +31,8 @@ export const PopoverTrigger = DialogTrigger;
 /** Pairs a button with the `Menu` after it, as the menu button pattern: `aria-haspopup`, `aria-expanded`, arrows open it. */
 export const MenuTrigger = AriaMenuTrigger;
 
-/** The gap between a button and the popover or menu it opens. */
-const OFFSET = SPACE["4"];
+/** The gap between a button and the popover, menu or list it opens. */
+export const POPOVER_OFFSET = SPACE["4"];
 
 /**
  * React Aria writes an inline z-index of 100000 on every popover; an inline style of our own is
@@ -44,7 +44,7 @@ export const POPOVER_LAYER: CSSProperties = { zIndex: "var(--paper-z-popover)" }
  * Puts the open popover on the layer stack, closing it through its trigger's state, or through
  * `close` for a popover opened from somewhere else (`PopoverAnchor`).
  */
-function PopoverLayer({ children, close }: { children: ReactNode; close?: () => void }): ReactNode {
+export function PopoverLayer({ children, close }: { children: ReactNode; close?: () => void }): ReactNode {
   const state = useContext(OverlayTriggerStateContext);
   const dismiss = state === null ? close : () => state.close();
   return dismiss === undefined ? children : <LayerScope dismiss={dismiss}>{children}</LayerScope>;
@@ -99,7 +99,7 @@ export function Popover({
     <AriaPopover
       className="paper-popover"
       placement={placement}
-      offset={OFFSET}
+      offset={POPOVER_OFFSET}
       style={POPOVER_LAYER}
       {...anchored.popover}
     >
@@ -320,7 +320,7 @@ export function Menu<Id extends string>({
     <AriaPopover
       className="paper-popover paper-menu-popover"
       placement={placement}
-      offset={OFFSET}
+      offset={POPOVER_OFFSET}
       style={POPOVER_LAYER}
     >
       <PopoverLayer>

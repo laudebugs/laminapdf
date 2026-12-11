@@ -18,7 +18,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, heldStill, load, serious, started, type Watched } from "./reader.ts";
+import { clean, heldStill, load, selectButton, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -732,8 +732,8 @@ describe(`Form design (${BROWSER})`, () => {
     await changes(page, 1);
     // A date field is a text field that shows its value as a date, in the first pattern Format offers.
     expect(await widget(page, "date_1").getAttribute("aria-label")).toBe("date_1, text field, selected");
-    await expect.poll(() => inspector(page).getByLabel("Show the value as").inputValue()).toBe("date");
-    expect(await inspector(page).getByLabel("Pattern").inputValue()).toBe("mm/dd/yyyy");
+    await expect.poll(() => selectButton(inspector(page), "Show the value as").textContent()).toBe("Date");
+    expect(await selectButton(inspector(page), "Pattern").textContent()).toBe("mm/dd/yyyy");
 
     // One undo takes back the field and its format together.
     await page.getByRole("button", { name: /^Undo / }).click();
@@ -748,8 +748,8 @@ describe(`Form design (${BROWSER})`, () => {
     const again = await design(keep(bytes));
     const next = again.page;
     await widget(next, "date_1").click();
-    await expect.poll(() => inspector(next).getByLabel("Show the value as").inputValue()).toBe("date");
-    expect(await inspector(next).getByLabel("Pattern").inputValue()).toBe("mm/dd/yyyy");
+    await expect.poll(() => selectButton(inspector(next), "Show the value as").textContent()).toBe("Date");
+    expect(await selectButton(inspector(next), "Pattern").textContent()).toBe("mm/dd/yyyy");
     await clean(again);
   });
 

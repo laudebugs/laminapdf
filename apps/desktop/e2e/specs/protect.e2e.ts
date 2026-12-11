@@ -9,7 +9,18 @@
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
-import { closeAll, fixture, focusWindow, menuClick, open, openAndWait, waitForSharpSince, withText } from "../app.ts";
+import {
+  chooseOption,
+  chosenOption,
+  closeAll,
+  fixture,
+  focusWindow,
+  menuClick,
+  open,
+  openAndWait,
+  waitForSharpSince,
+  withText,
+} from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 /** The fixtures' passwords, read from their sidecars: no password is written in a test. */
@@ -36,25 +47,6 @@ async function dialogNamed(title: string): Promise<ReturnType<typeof $>> {
 async function field(dialog: ReturnType<typeof $>, label: string): Promise<ReturnType<typeof $>> {
   const id = await dialog.$(`label=${label}`).getAttribute("for");
   return dialog.$(`[id="${id}"]`);
-}
-
-/**
- * Chooses `value` in `select`. The desktop's WebDriver clicks with `el.click()`, which doesn't
- * choose an `<option>`: the value is set and `change` sent, as choosing one does.
- */
-async function choose(select: ReturnType<typeof $>, value: string): Promise<void> {
-  await browser.execute(
-    (el, v) => {
-      const target = el as unknown as HTMLSelectElement;
-      target.value = v;
-      target.dispatchEvent(new Event("change", { bubbles: true }));
-    },
-    await select,
-    value,
-  );
-  await browser.waitUntil(async () => (await select.getValue()) === value, {
-    timeoutMsg: `the Printing select didn't take "${value}"`,
-  });
 }
 
 /**
@@ -118,7 +110,10 @@ async function protectWithLimits(): Promise<void> {
   await (await field(dialog, "Type it again")).setValue(OPEN);
   await toggle("Limit printing, copying and editing");
   await (await field(dialog, "Permissions password (needed to change these limits)")).setValue(OWNER);
-  await choose(await field(dialog, "Printing"), "lowResolution");
+  await chooseOption('[role="dialog"]', "Printing", "Low resolution only");
+  await browser.waitUntil(async () => (await chosenOption('[role="dialog"]', "Printing")) === "Low resolution only", {
+    timeoutMsg: "the Printing select didn't take Low resolution only",
+  });
   await toggle("Copy text and images");
   expect(await dialog.getText()).toContain("Screen readers can always read the text.");
   expect(await $("body").getHTML()).not.toContain(OWNER);

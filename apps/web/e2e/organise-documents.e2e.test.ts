@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import listed from "../../../fixtures/encrypted/passwords.json" with { type: "json" };
 import written from "../../../fixtures/encrypted/written/expected.json" with { type: "json" };
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, selectOption, serious, started, type Watched } from "./reader.ts";
 
 /** The fixtures' passwords, read from their sidecars: no password is written in a test. */
 const OWNER = written.owner_password;
@@ -203,7 +203,7 @@ describe(`organising across files in ${BROWSER}`, () => {
     await password.fill(USER);
     await insert.getByRole("button", { name: "Open", exact: true }).click();
     await insert.getByRole("textbox", { name: "Pages to insert" }).fill("1");
-    await insert.getByRole("combobox", { name: "Insert" }).selectOption({ label: "At the start" });
+    await selectOption(insert, "Insert", "At the start");
     await insert.getByRole("button", { name: "Insert 1 page" }).click();
     await unsaved(page, 2);
 

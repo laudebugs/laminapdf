@@ -226,6 +226,30 @@ export async function load(
   };
 }
 
+/**
+ * The button of the select labelled `field` in `scope`. React Aria names it by the chosen option
+ * and then the label ("Custom Preset"), so the name ends with the label; `getByLabel` would also
+ * find the hidden native select React Aria keeps for autofill.
+ */
+export function selectButton(scope: Page | Locator, field: string): Locator {
+  const literally = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Only a select's button opens a listbox, so a plain button whose name ends the same is left out.
+  return scope
+    .getByRole("button", { name: new RegExp(`(^|\\s)${literally}$`) })
+    .and(scope.locator('[aria-haspopup="listbox"]'));
+}
+
+/**
+ * Opens the select labelled `field` in `scope` and clicks the option named `option`, as a person
+ * does: Playwright's `selectOption()` works only on a native select, and Lamina draws its own.
+ */
+export async function selectOption(scope: Page | Locator, field: string, option: string | RegExp): Promise<void> {
+  await selectButton(scope, field).click();
+  const page = "page" in scope ? scope.page() : scope;
+  // The open list is modal, so the page's other options are hidden from this query.
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 /** Without showOpenFilePicker the platform falls back to the file input, in every engine. */
 export const WITHOUT_PICKER: InitScript = {
   script: () => Reflect.deleteProperty(window, "showOpenFilePicker"),

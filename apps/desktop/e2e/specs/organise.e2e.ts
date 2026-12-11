@@ -10,7 +10,7 @@ import { platform } from "node:process";
 import { $, browser, expect } from "@wdio/globals";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Key } from "webdriverio";
-import { closeEveryTab, fixture, invoke, menuClick, openAndWait } from "../app.ts";
+import { chooseOption, closeEveryTab, fixture, invoke, menuClick, openAndWait } from "../app.ts";
 import { workingCopies } from "../paths.ts";
 
 const dir = join(workingCopies, "organise");
@@ -105,33 +105,6 @@ async function choose(menu: string, item: string): Promise<void> {
   await entry.click();
 }
 
-/**
- * Chooses `option` in the open dialog's list labelled `label`, a native select. WebKit's driver
- * finds neither the list by its label nor its options, so the page chooses it as a person's choice
- * would: the value, then the change event.
- */
-async function chooseIn(label: string, option: string): Promise<void> {
-  const chosen = await browser.execute(
-    (name, text) => {
-      // Named by its aria-label, or by a <label for>.
-      const labels = [...globalThis.document.querySelectorAll('[role="dialog"] label')];
-      const control = labels.find((l) => l.textContent?.trim() === name)?.getAttribute("for");
-      const list =
-        globalThis.document.querySelector(`[role="dialog"] select[aria-label="${name}"]`) ??
-        (control === null || control === undefined ? null : globalThis.document.getElementById(control));
-      if (!(list instanceof HTMLSelectElement)) return false;
-      const found = [...list.options].find((o) => o.textContent?.trim() === text);
-      if (found === undefined) return false;
-      list.value = found.value;
-      list.dispatchEvent(new Event("change", { bubbles: true }));
-      return true;
-    },
-    label,
-    option,
-  );
-  if (!chosen) throw new Error(`no ${option} in the list ${label}`);
-}
-
 /** The open dialog headed `name`. */
 async function dialog(name: string) {
   const found = $(`//*[@role="dialog"][.//*[self::h1 or self::h2][normalize-space(.)=${JSON.stringify(name)}]]`);
@@ -213,7 +186,7 @@ async function setsUpPages(): Promise<void> {
   await pick(1);
   await choose("Page setup", "Resize pages…");
   const resize = await dialog("Resize pages");
-  await chooseIn("New size", "A4");
+  await chooseOption('[role="dialog"]', "New size", "A4");
   await resize.$("button=Resize page").click();
   await waitUnsaved(2, "the resize");
 
@@ -247,7 +220,7 @@ async function setsUpPages(): Promise<void> {
   // Labels: i, ii, then 1, 2, 3 from page 3, shown on the tiles at once.
   await choose("Page setup", "Page labels…");
   const labels = await dialog("Page labels");
-  await chooseIn("Range 1, style", "i, ii, iii");
+  await chooseOption('[role="dialog"]', "Range 1, style", "i, ii, iii");
   await labels.$("button=Add range").click();
   await labels.$("aria/Range 2, from page").setValue("3");
   await labels.$("button=Apply labels").click();

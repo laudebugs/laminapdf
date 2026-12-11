@@ -13,7 +13,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, selectOption, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 const SCHEMAS = new URL("../../../crates/", import.meta.url);
@@ -319,7 +319,7 @@ describe(`export in ${BROWSER}`, () => {
     const { page } = watched;
     await open(page, long(40));
     await exportDialog(page, "Pages as images");
-    await page.getByRole("dialog", { name: "Export" }).getByLabel("Resolution").selectOption("300");
+    await selectOption(page.getByRole("dialog", { name: "Export" }), "Resolution", /^300 dpi/);
     let downloaded = false;
     page.on("download", () => {
       downloaded = true;
