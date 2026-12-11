@@ -242,7 +242,7 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 | [X14g](../todos/ready/X14g-one-test-binary-per-crate.md) | One integration test binary per crate | 3 to 8 minutes a Rust leg |
 | [X14h](../todos/ready/X14h-desktop-spec-groups.md) | Desktop e2e in groups | A driver death fails one group, not all 42 specs |
 | [X14i](../todos/ready/X14i-coverage-nightly.md) | Coverage, nightly | Gaps ranked by data |
-| [X14j](../todos/ready/X14j-remaining-reader-e2e-flakes.md) | The reader e2e flakes X14a left | The rest of the failed WebKit and Firefox jobs |
+| [X14j](../todos/done/X14j-remaining-reader-e2e-flakes.md) | The reader e2e flakes X14a left | The rest of the failed WebKit and Firefox jobs |
 
 X14a (2026-12-10): the reader's e2e suite waits for events through one helper and polls rather than sleeps (ADR 0018 §4). The flakes it chased:
 
@@ -252,7 +252,19 @@ X14a (2026-12-10): the reader's e2e suite waits for events through one helper an
 - `comments-panel`'s status count, which included the Status select's own option.
 - `comment`'s drags that started while a menu was still leaving.
 
-Left for [X14j](../todos/ready/X14j-remaining-reader-e2e-flakes.md): the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, #1095, and the flakes in `forms-behaviour`, `sanitise`, `organise-documents`, `forms-design` and `form-data` that X14a couldn't reproduce locally.
+Left for [X14j](../todos/done/X14j-remaining-reader-e2e-flakes.md): the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, #1095, and the flakes in `forms-behaviour`, `sanitise`, `organise-documents`, `forms-design` and `form-data` that X14a couldn't reproduce locally.
+
+X14j (2026-12-11): three of the flakes were app bugs, each fixed with its own test. Most of the rest were tests that acted before the page had caught up, and two never reproduced. Most reproduced only with two browsers running at once, as on a CI runner.
+
+- `forms-behaviour` (WebKit, 14 runs in 20): an edit to another field remounts the page, and the refocus that followed put a formatted field's stored value over what was being typed. A refusal that arrived after the remount lost the typed text. Both were app bugs, fixed in the form layer ([form-typing-lost-on-remount](../bugs/form-typing-lost-on-remount/detail.md)).
+- `sanitise`: Export… chosen before the editing code had loaded never offered to sanitise first, an app bug ([export-misses-sanitise-offer](../bugs/export-misses-sanitise-offer/detail.md)). The palette test pressed Enter before Sanitise document… was listed. A rare axe target-size failure didn't recur in 40 runs, so its cause is unknown; `serious()` now names the neighbour a failed check blames.
+- `comment`'s polyline (#1095): on a first visit the reader could take its own first install for an update. It then offered "A new version… Reload" over the bottom of the page, where the clicks landed. An app bug, fixed in `AppUpdates` ([update-offered-on-first-visit](../bugs/update-offered-on-first-visit/detail.md)).
+- `forms-design` (Firefox, 20 failures in the week): choosing a tool closes the inspector, and the page widens a moment later. The test measured and drew before that. The finger test measured a handle before the inspector came in, and the delete test read the focus before it reached the list. "ends a drag that loses the window" (WebKit) didn't fail in 40 runs after these fixes.
+- `existing-content` (Firefox, resize and restack): the corner handle was taken before it followed the typed move, so the drag moved the picture; picks after an edit came before the page's objects were read again. #1076's own case, `content-edit`'s resize (Chromium, and WebKit once U9f merged), read the inspector's W once, when the history named the step and before the objects were read back; it now waits for the field to follow.
+- `organise-documents` (Firefox) and `form-data` (WebKit and Firefox) passed 40 runs each, and failed in none of the week's 345 Firefox CI logs. Their causes are unknown.
+- The rest of #1090 is the test's. A phone's menu is a sheet that rises over 200 ms, and a menu runs the item a mouse is released over. The test pressed 90 ms after opening it, so it released over the item that had risen under it. A finger's press stays with its item, and no one taps that fast: the test keeps its wait for the sheet to rest, now saying why.
+
+Each file passed 20 runs in a row in its failing browser with `--retry 0`. Found on the way and filed: WebKit often fails `open-fonts` (#1111), and traps in WebAssembly building 1,000 pages (#1110).
 
 X14b (2026-12-10): pull requests' Rust legs run cargo-deny's bans, licences and sources checks; advisories run once a day in the nightly's `advisories` job, whose failure opens the nightly issue. `cargo xtask check rust` run locally and the release lane still check all four.
 

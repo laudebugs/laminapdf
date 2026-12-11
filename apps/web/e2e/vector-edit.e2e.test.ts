@@ -10,7 +10,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, pressUntil, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -103,18 +103,12 @@ async function at(p: Page, x: number, y: number): Promise<{ x: number; y: number
 
 /** Clicks (`x`, `y`) points until what is there is picked: the page's objects are read in the background. */
 async function clickWhenRead(p: Page, x: number, y: number, heading: string): Promise<void> {
-  const title = inspectorOf(p).getByRole("heading", { name: heading });
-  await expect
-    .poll(
-      async () => {
-        const point = await at(p, x, y);
-        await p.mouse.move(point.x, point.y, { steps: 3 });
-        await p.mouse.click(point.x, point.y);
-        return title.isVisible();
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+  const press = async () => {
+    const point = await at(p, x, y);
+    await p.mouse.move(point.x, point.y, { steps: 3 });
+    await p.mouse.click(point.x, point.y);
+  };
+  await pressUntil(press, inspectorOf(p).getByRole("heading", { name: heading }));
 }
 
 /** The count of unsaved changes the top bar says, once it says `count`. */

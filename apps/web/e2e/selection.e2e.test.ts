@@ -9,7 +9,7 @@
 import { type Browser, type BrowserType, chromium, devices, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, heldStill, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FIXTURE = new URL("../../../fixtures/reading-order/two-columns-ordered.pdf", import.meta.url).pathname;
@@ -25,21 +25,10 @@ async function open(watched: Watched): Promise<void> {
   const spans = page.locator('.lamina-page[data-page-index="0"] .lamina-text-layer span');
   await spans.nth(3).waitFor({ timeout: 30_000 });
   // The view settles (its zoom and first scroll) before a drag starts.
-  let last = "";
-  await expect
-    .poll(
-      async () => {
-        const now = JSON.stringify([
-          await page.locator(".lamina-viewer").evaluate((v) => v.scrollTop),
-          await spans.nth(1).boundingBox(),
-        ]);
-        const still = now === last;
-        last = now;
-        return still;
-      },
-      { timeout: 20_000, interval: 300 },
-    )
-    .toBe(true);
+  await heldStill(
+    async () => [await page.locator(".lamina-viewer").evaluate((v) => v.scrollTop), await spans.nth(1).boundingBox()],
+    { interval: 300 },
+  );
 }
 
 /** Page 1's spans wholly in view, by index, top to bottom. */

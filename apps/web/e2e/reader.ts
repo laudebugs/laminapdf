@@ -291,6 +291,48 @@ export async function still(page: Page): Promise<void> {
     .toBe(0);
 }
 
+/**
+ * Waits until `read` gives the same answer twice in a row, `interval` ms apart: for what settles
+ * without an animation to wait on, as a page refitting to the room the panels leave it.
+ */
+export async function heldStill(
+  read: () => Promise<unknown>,
+  { interval = 100, timeout = 20_000 }: { interval?: number; timeout?: number } = {},
+): Promise<void> {
+  let last: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await read());
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { interval, timeout },
+    )
+    .toBe(true);
+}
+
+/**
+ * Presses with `press` until `shown` shows, giving each press 2 s to be answered: a page's objects
+ * are read in the background once it opens and after each edit, and a press before that picks
+ * nothing. Pressing again at once could press what the first press picked, and start editing it.
+ */
+export async function pressUntil(press: () => Promise<void>, shown: Locator): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        await press();
+        return shown.waitFor({ timeout: 2_000 }).then(
+          () => true,
+          () => false,
+        );
+      },
+      { timeout: 30_000, interval: 100 },
+    )
+    .toBe(true);
+}
+
 /** Chooses corpus file `name` with Choose a file, on a page loaded with {@link WITHOUT_PICKER}. */
 export async function chooseFile({ page }: Watched, name: string): Promise<void> {
   const chooser = started(page.waitForEvent("filechooser"));
@@ -330,6 +372,15 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
   });
   await page.evaluate(axe.source);
   return page.evaluate(async (off) => {
+    /** How much of a node's markup a failure shows: enough to tell which node it is. */
+    const MARKUP_SHOWN = 160;
+    /** The messages of a node's failed checks, each with the markup of the nodes it names. */
+    const why = (node: axe.NodeResult) =>
+      [...node.any, ...node.all, ...node.none]
+        .map((check) =>
+          [check.message, ...(check.relatedNodes ?? []).map((r) => r.html.slice(0, MARKUP_SHOWN))].join(" | "),
+        )
+        .join("; ");
     const run = (window as unknown as { axe: typeof axe }).axe;
     const result = await run.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
@@ -338,8 +389,12 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
     return (
       result.violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
-        // Each node with the start of its markup: a React Aria ID alone names nothing in a CI log.
-        .map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 160)}`).join(", ")}`)
+        // Each node with the start of its markup (a React Aria ID alone names nothing in a CI log),
+        // and why it failed with the nodes axe blames beside it: a rare failure can't be rerun to ask.
+        .map(
+          (v) =>
+            `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, MARKUP_SHOWN)} (${why(n)})`).join(", ")}`,
+        )
     );
   }, off);
 }

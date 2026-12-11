@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, selectOption, serious, started, type Watched } from "./reader.ts";
+import { clean, heldStill, load, selectOption, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -106,22 +106,6 @@ async function at(page: Page, x: number, y: number): Promise<{ x: number; y: num
   // The fixture's page is A4: 595 pt wide upright, 842 pt turned a quarter.
   const scale = box.width / (box.height >= box.width ? 595.275591 : 841.889764);
   return { x: box.x + x * scale, y: box.y + y * scale };
-}
-
-/** Waits for page 1's width to hold still: the inspector's going gives the canvas its width back, and the page refits. */
-async function settled(page: Page): Promise<void> {
-  let last = -1;
-  await expect
-    .poll(
-      async () => {
-        const width = (await page.locator(PAGE).boundingBox())?.width ?? 0;
-        const still = width === last;
-        last = width;
-        return still;
-      },
-      { interval: 200, timeout: 20_000 },
-    )
-    .toBe(true);
 }
 
 /** A drag on page 1 through `points` (page points). */
@@ -597,7 +581,8 @@ describe(`Comment mode in ${BROWSER}`, () => {
     // The fill is the rectangle tool's from then on: a new rectangle over text, opaque, hides it.
     await tool(page, "Shapes", "Rectangle");
     await expect.poll(() => inspector.count()).toBe(0);
-    await settled(page);
+    // The inspector's going gives the canvas its width back, and the page refits.
+    await heldStill(async () => (await page.locator(PAGE).boundingBox())?.width, { interval: 200 });
     const [, s0, , s1] = await span(page, 1);
     await drag(page, [
       [x0, s0],
