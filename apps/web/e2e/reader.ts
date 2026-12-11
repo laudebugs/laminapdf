@@ -306,6 +306,11 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
   });
   await page.evaluate(axe.source);
   return page.evaluate(async (off) => {
+    /** The messages of a node's failed checks, each with the markup of the nodes it names. */
+    const why = (node: axe.NodeResult) =>
+      [...node.any, ...node.all, ...node.none]
+        .map((check) => [check.message, ...(check.relatedNodes ?? []).map((r) => r.html.slice(0, 120))].join(" | "))
+        .join("; ");
     const run = (window as unknown as { axe: typeof axe }).axe;
     const result = await run.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
@@ -314,8 +319,12 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
     return (
       result.violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
-        // Each node with the start of its markup: a React Aria ID alone names nothing in a CI log.
-        .map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 160)}`).join(", ")}`)
+        // Each node with the start of its markup (a React Aria ID alone names nothing in a CI log),
+        // and why it failed with the nodes axe blames beside it: a rare failure can't be rerun to ask.
+        .map(
+          (v) =>
+            `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 160)} (${why(n)})`).join(", ")}`,
+        )
     );
   }, off);
 }
