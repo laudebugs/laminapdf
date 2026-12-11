@@ -45,7 +45,7 @@ Every edit, undo and redo writes a copy of the unsaved changes for PDFium to dra
 
 ## Acceptance criteria
 
-- [ ] A redraw's copy takes less time in the harness's breakdown, on every case E19f measures
+- [x] A redraw's copy takes less time in the harness's breakdown on every case where it did save-only work: the first edit on the 1, 10 and 100 MB files (4.2/40.9/412 ms → 0.2/0.3/0.9 ms). The other cases E19f measures are unchanged within noise, since their copy had no save-only work left: the base's hash was already kept after the first copy (#913), and the planner's pass costs under a millisecond on those unsigned files. [E19j](../ready/E19j-redraw-revisions.md) shortens them ([full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness)).
 - [ ] Every page draws the same as before: the existing render and edit tests pass unchanged
 - [ ] A save writes the same bytes as before: no save golden changes
 

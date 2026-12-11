@@ -16,7 +16,7 @@ use common::save::{editable, set_title, tampered_and_repaired, two_pages};
 use common::{fixture, open};
 use laminapdf_cos::OpenOptions;
 use laminapdf_model::PdfDate;
-use laminapdf_ops::{Document, SaveState};
+use laminapdf_ops::{Document, Op, Origin, RemoveEncryption, SaveState, SetEncryption};
 use laminapdf_save::{ConstraintKind, IncrementalOutput, Save, SaveError, SaveMode, SaveOptions, SavePlanner};
 use laminapdf_syntax::Object;
 
@@ -86,6 +86,47 @@ fn differences(saved: &[u8], drawn: &[u8]) -> (bool, BTreeSet<String>) {
         .flat_map(|n| changed_keys(&saved.object(n).unwrap(), &drawn.object(n).unwrap()))
         .collect();
     (same_numbers, keys)
+}
+
+/// What PDFium draws from `bytes`, in page order: each page's content streams and each of its
+/// annotations' normal appearances, as written.
+fn drawn_streams(bytes: &[u8]) -> Vec<Vec<u8>> {
+    fn streams(doc: &laminapdf_cos::Document, object: &Object, out: &mut Vec<Vec<u8>>) {
+        match &*doc.deref(object).unwrap() {
+            Object::Stream(s) => out.push(s.data.clone()),
+            Object::Array(items) => items.iter().for_each(|item| streams(doc, item, out)),
+            _ => {}
+        }
+    }
+    fn page(doc: &laminapdf_cos::Document, node: &Object, out: &mut Vec<Vec<u8>>) {
+        let node = doc.deref(node).unwrap();
+        let dict = node.as_dict().unwrap();
+        if let Some(kids) = dict.get("Kids") {
+            for kid in doc.deref(kids).unwrap().as_array().unwrap() {
+                page(doc, kid, out);
+            }
+            return;
+        }
+        if let Some(contents) = dict.get("Contents") {
+            streams(doc, contents, out);
+        }
+        let annots = dict
+            .get("Annots")
+            .map(|a| doc.deref(a).unwrap().as_array().unwrap().to_vec());
+        for annot in annots.unwrap_or_default() {
+            let annot = doc.deref(&annot).unwrap();
+            let Some(appearance) = annot.as_dict().and_then(|a| a.get("AP")) else {
+                continue;
+            };
+            if let Some(normal) = doc.deref(appearance).unwrap().as_dict().unwrap().get("N") {
+                streams(doc, normal, out);
+            }
+        }
+    }
+    let doc = open(bytes).unwrap();
+    let mut out = Vec::new();
+    page(&doc, doc.catalog().unwrap().get("Pages").unwrap(), &mut out);
+    out
 }
 
 /// The file's `/ID`, as its two strings' bytes.
@@ -201,4 +242,44 @@ fn a_drawing_copy_of_an_encrypted_file_opens_with_its_password() {
         let title = drawn.info().unwrap().and_then(|i| i.title().unwrap());
         assert_eq!(title.as_deref(), Some("Drawn"), "{name}");
     }
+}
+
+#[test]
+fn a_rewritten_drawing_copy_of_a_signed_file_draws_what_its_save_copy_draws() {
+    // A full rewrite moves every signed byte: a save copy removes every signature's value, the
+    // drawing copy keeps them, and PDFium draws neither. The rewrite renumbers (the save copy
+    // drops the signature dictionaries its removed values held), so the pages are compared by
+    // the streams they draw, not by number.
+    let options = SaveOptions::new().with_mode(SaveMode::FullRewrite);
+    let (saved, drawn) = both_copies(&fixture("corpus/tampered.pdf"), &options);
+    assert!(saved.0 == SaveMode::FullRewrite && drawn.0 == SaveMode::FullRewrite);
+    let streams = drawn_streams(&drawn.1);
+    assert!(!streams.is_empty() && drawn_streams(&saved.1) == streams);
+}
+
+#[test]
+fn a_drawing_copy_of_a_pending_protection_opens_with_its_new_password() {
+    let mut doc = editable(&fixture("corpus/hello.pdf"));
+    doc.apply_all(Origin::Local, [Op::from(SetEncryption::new("open-pw", "owner-pw"))])
+        .unwrap();
+    let mut out = Vec::new();
+    let options = SaveOptions::new().with_entropy_seed([7; 32]);
+    let report = doc.draw_copy(&mut out, &options).unwrap();
+    let drawn = laminapdf_model::Document::open(out, OpenOptions::default().with_password("open-pw")).unwrap();
+    assert!(report.mode() == SaveMode::FullRewrite && drawn.is_encrypted());
+}
+
+#[test]
+fn a_drawing_copy_of_a_pending_removal_is_a_plaintext_rewrite() {
+    let mut doc = Document::open(
+        fixture("encrypted/r6-aes-256-empty.pdf"),
+        OpenOptions::default().with_password("owner-pw"),
+    )
+    .unwrap();
+    doc.apply_all(Origin::Local, [Op::from(RemoveEncryption::new())])
+        .unwrap();
+    let mut out = Vec::new();
+    let report = doc.draw_copy(&mut out, &SaveOptions::new()).unwrap();
+    let drawn = laminapdf_model::Document::open(out, OpenOptions::default()).unwrap();
+    assert!(report.mode() == SaveMode::FullRewrite && !drawn.is_encrypted());
 }

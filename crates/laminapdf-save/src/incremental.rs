@@ -120,9 +120,11 @@ impl<'d> IncrementalWriter<'d> {
     }
 
     /// For a copy that is only drawn ([`Save::draw_copy`](crate::Save::draw_copy)): its `/ID[1]`
-    /// hashes the revision alone, so an `AppendedOnly` copy never reads the base. A drawing copy's
-    /// `/ID[1]` only has to be new; nothing that draws reads it (an encrypted file's key comes from
-    /// `/ID[0]`, ISO 32000-2 §7.6.4.3.2).
+    /// hashes the revision alone, so an `AppendedOnly` copy reads only the base's last byte and
+    /// its objects the revision needs, never the whole base, and a source still missing bytes
+    /// fails only if those are missing. A drawing copy's `/ID[1]` only has to be new; nothing
+    /// that draws reads it (an encrypted file's key comes from `/ID[0]`, ISO 32000-2
+    /// §7.6.4.3.2). A base without an `/ID` gets an `/ID[0]` hashed from the revision too.
     pub(crate) const fn for_drawing(mut self) -> Self {
         self.hashes_base = false;
         self
@@ -244,7 +246,8 @@ impl<'d> IncrementalWriter<'d> {
     }
 
     /// The appended revision for a base of `base_len` bytes whose newest section is at
-    /// `prev`, `hash` holding the base; and whether it frees objects.
+    /// `prev`, `hash` holding the base (nothing, for a drawing copy); and whether it frees
+    /// objects.
     fn revision(
         &self,
         base_len: u64,
