@@ -166,14 +166,14 @@ fn a_drawing_copy_keeps_the_files_id() {
     // `/ID[0]` stays, so an encrypted file's key is found; `/ID[1]` hashes the revision alone.
     let (saved, drawn) = both_copies(&two_pages(), &SaveOptions::new());
     let (saved, drawn) = (id(&saved.1), id(&drawn.1));
-    assert!(saved[0] == drawn[0] && saved[1] != drawn[1]);
+    assert_eq!((saved[0] == drawn[0], saved[1] == drawn[1]), (true, false));
 }
 
 #[test]
 fn a_drawing_copy_of_a_repaired_file_is_its_full_rewrite() {
     // The file repairs to its older catalog, which is unsigned: nothing for a save to remove.
     let (saved, drawn) = both_copies(&tampered_and_repaired(), &SaveOptions::new());
-    assert!(saved == drawn && saved.0 == SaveMode::FullRewrite);
+    assert_eq!((saved.0, saved == drawn), (SaveMode::FullRewrite, true));
 }
 
 #[test]
@@ -252,9 +252,10 @@ fn a_rewritten_drawing_copy_of_a_signed_file_draws_what_its_save_copy_draws() {
     // the streams they draw, not by number.
     let options = SaveOptions::new().with_mode(SaveMode::FullRewrite);
     let (saved, drawn) = both_copies(&fixture("corpus/tampered.pdf"), &options);
-    assert!(saved.0 == SaveMode::FullRewrite && drawn.0 == SaveMode::FullRewrite);
+    assert_eq!((saved.0, drawn.0), (SaveMode::FullRewrite, SaveMode::FullRewrite));
     let streams = drawn_streams(&drawn.1);
-    assert!(!streams.is_empty() && drawn_streams(&saved.1) == streams);
+    assert!(!streams.is_empty());
+    assert_eq!(drawn_streams(&saved.1), streams);
 }
 
 #[test]
@@ -266,7 +267,7 @@ fn a_drawing_copy_of_a_pending_protection_opens_with_its_new_password() {
     let options = SaveOptions::new().with_entropy_seed([7; 32]);
     let report = doc.draw_copy(&mut out, &options).unwrap();
     let drawn = laminapdf_model::Document::open(out, OpenOptions::default().with_password("open-pw")).unwrap();
-    assert!(report.mode() == SaveMode::FullRewrite && drawn.is_encrypted());
+    assert_eq!((report.mode(), drawn.is_encrypted()), (SaveMode::FullRewrite, true));
 }
 
 #[test]
@@ -281,5 +282,5 @@ fn a_drawing_copy_of_a_pending_removal_is_a_plaintext_rewrite() {
     let mut out = Vec::new();
     let report = doc.draw_copy(&mut out, &SaveOptions::new()).unwrap();
     let drawn = laminapdf_model::Document::open(out, OpenOptions::default()).unwrap();
-    assert!(report.mode() == SaveMode::FullRewrite && !drawn.is_encrypted());
+    assert_eq!((report.mode(), drawn.is_encrypted()), (SaveMode::FullRewrite, false));
 }
