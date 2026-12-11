@@ -621,14 +621,15 @@ function EngineDebugMenu({ engine }: { engine: Engine }): ReactNode {
 /** What the canvas shows: the home, a link's failure, an open failure, and the view. */
 function Canvas({
   engine,
-  state,
+  view,
   copy,
   viewer,
   recent,
   readerMode,
 }: {
   engine: Engine;
-  state: ReaderState;
+  /** What the canvas shows, as the document switch has it (`useDocumentView`). */
+  view: CanvasView;
   copy: Copy;
   viewer: Viewer | undefined;
   /** The home screen's Recent list. */
@@ -638,9 +639,7 @@ function Canvas({
 }): ReactNode {
   const { reader } = engine;
   const linkProblem = useStoreState(engine, (s) => s.linkProblem);
-  const { settled, opening } = useSettledState(state);
-  // The engine's state as the canvas shows it: opening and closing a document switch views.
-  const shown = useViewSwitch(settled.phase, documentSwitch);
+  const { phase: shown, settled, opening } = view;
   const closed = useClosed(shown, linkProblem !== undefined);
   return (
     <>
@@ -662,6 +661,48 @@ function Canvas({
       {shown === "open" ? readerMode.view : null}
     </>
   );
+}
+
+/** What the canvas shows: its phase as the document switch has it, the settled state, and whether a document opens. */
+interface CanvasView {
+  /** The phase on screen: the settled one's, except for the frame a switch keeps the old one. */
+  readonly phase: ReaderState["phase"];
+  readonly settled: ReaderState;
+  /** Whether a document chosen on the home screen is opening, with the home screen still showing. */
+  readonly opening: boolean;
+}
+
+/** The reader's state and the engine's viewer, which the window shows together. */
+interface DocumentShown {
+  readonly state: ReaderState;
+  readonly viewer: Viewer | undefined;
+}
+
+/**
+ * The reader's state and viewer as the window shows them, and the canvas's view. Opening a document
+ * from the home screen and closing it switch views (`useViewSwitch`): for the frame the browser
+ * captures, the chrome and the canvas both keep what they showed before, and both take the new
+ * state inside the switch. A chrome that changed first would show the new top bar and rail over the
+ * old canvas for a frame, and a home screen laid out beside a rail on its way out. The viewer is
+ * held too: the engine lets it go before the state says the document closed.
+ */
+function useDocumentView(
+  live: DocumentShown,
+): DocumentShown & { readonly reader: ExternalStore<ReaderState>; readonly canvas: CanvasView } {
+  const { settled, opening } = useSettledState(live.state);
+  const phase = useViewSwitch(settled.phase, documentSwitch);
+  const isSwitching = phase !== settled.phase;
+  // What showed before the switch (React's "adjust state when a prop changes" pattern).
+  const [before, setBefore] = useState(live);
+  const isNew = before.state !== live.state || before.viewer !== live.viewer;
+  if (!isSwitching && isNew) setBefore(live);
+  const shown = isSwitching ? before : live;
+  // The top bar reads the reader's state as a store: this one holds the state the window shows.
+  const reader = useMemo<ExternalStore<ReaderState>>(
+    () => ({ getState: () => shown.state, subscribe: () => () => undefined }),
+    [shown.state],
+  );
+  return { state: shown.state, viewer: shown.viewer, reader, canvas: { phase, settled, opening } };
 }
 
 /**
@@ -727,6 +768,8 @@ export interface AppProps {
 function useRailTabs(
   engine: Engine,
   layout: ShellLayout,
+  /** The viewer the window shows (`useDocumentView`), held through a document switch. */
+  viewer: Viewer | undefined,
   open: boolean,
   finding: boolean,
   extra: readonly (RailTab | undefined)[],
@@ -734,7 +777,6 @@ function useRailTabs(
   attachments: AttachmentsContext,
 ) {
   const strip = useStoreState(engine, (s) => s.strip);
-  const viewer = useStoreState(engine, (s) => s.viewer);
   const threaded = useStoreState(engine, (s) => s.threads.length > 0);
   const attached = useStoreState(engine, (s) => s.attachments.length > 0);
   return useMemo(() => {
@@ -786,6 +828,7 @@ function useDocumentChrome(options: {
   const tabs = useRailTabs(
     engine,
     shell.layout,
+    shown,
     open,
     find.open,
     useMemo(() => [editing.fields, editing.tab], [editing.fields, editing.tab]),
@@ -837,9 +880,11 @@ function both(first: ReactNode, second: ReactNode): ReactNode {
 
 /** The reader over `engine`, on `platform`. */
 export function App({ engine, platform, network, updates, debug }: AppProps): ReactNode {
-  const state = useReaderState(engine.reader);
-  // The fields the root shows, each on its own: the engine's state changes with every edit.
-  const viewer = useStoreState(engine, (s) => s.viewer);
+  const { state, viewer, canvas, reader } = useDocumentView({
+    state: useReaderState(engine.reader),
+    // The fields the root shows, each on its own: the engine's state changes with every edit.
+    viewer: useStoreState(engine, (s) => s.viewer),
+  });
   const { shell, palette, setPalette } = useAppShell(platform);
   const { layout, modes } = shell;
   const sidebar = useStoreState(layout, (s) => s.rail.open);
@@ -876,7 +921,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
           notice={both(notice, editing.notice)}
           topBar={
             <ReaderTopBarWithEditItems
-              reader={engine.reader}
+              reader={reader}
               {...(shown === undefined ? {} : { viewer: shown })}
               {...editing.topBar}
               modeArea={editing.modeArea}
@@ -899,7 +944,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
         >
           <Canvas
             engine={engine}
-            state={state}
+            view={canvas}
             copy={copy}
             viewer={viewer}
             recent={recent.home}
