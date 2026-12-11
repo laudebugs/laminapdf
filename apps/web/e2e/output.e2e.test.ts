@@ -12,7 +12,7 @@ import axe from "axe-core";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { type InitScript, load as loadPage, opened, started, type Watched } from "./reader.ts";
+import { fromMore, type InitScript, load as loadPage, opened, started, type Watched } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -310,7 +310,7 @@ describe(`print, download and properties in ${BROWSER}`, () => {
     const watched = await load("/", true, true);
     const { page } = watched;
     await choose(watched, "outline.pdf", readFileSync(new URL("outline.pdf", CORPUS)));
-    await more(page, "Document properties…");
+    await fromMore(page, "Document properties…", "More file actions");
     const dialog = page.getByRole("dialog", { name: "Document properties" });
     // The description is a form on its own tab (O04); the file's other facts are on File.
     await dialog.getByLabel("Title").waitFor();

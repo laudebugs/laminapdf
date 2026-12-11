@@ -224,8 +224,8 @@ export const ROUTES: readonly Route[] = [
     id: "menus",
     title: "Menus, popovers and tooltips",
     components: [],
-    renders: ["Menu", "MenuTrigger", "Popover", "PopoverTrigger", "Tooltip"],
-    states: ["menu", "popover", "tooltip"],
+    renders: ["Menu", "MenuHelpShown", "MenuTrigger", "Popover", "PopoverTrigger", "Tooltip"],
+    states: ["menu", "grouped", "popover", "tooltip"],
   },
   {
     id: "link-preview",

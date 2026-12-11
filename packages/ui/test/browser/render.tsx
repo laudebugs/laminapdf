@@ -50,6 +50,22 @@ export async function settled(): Promise<void> {
   await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
 }
 
+/**
+ * What `read` finds on the first element matching `selector` the moment it is marked data-exiting.
+ * Call it before the key or click that closes the element: a runner's keypress can take longer
+ * than a short exit, which then has ended, and the element gone, by the time the await returns.
+ */
+export function exitOf<T>(selector: string, read: (element: HTMLElement) => T): Promise<T> {
+  return new Promise((resolve) => {
+    new MutationObserver((_, observer) => {
+      const element = document.querySelector<HTMLElement>(`${selector}[data-exiting]`);
+      if (element === null) return;
+      observer.disconnect();
+      resolve(read(element));
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-exiting"] });
+  });
+}
+
 /** Unmounts every rendered element, so overlays undo what they did to the page, then removes the hosts. */
 export function cleanup(): void {
   for (const root of roots.splice(0)) flushSync(() => root.unmount());

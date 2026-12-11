@@ -55,6 +55,10 @@ const EN = {
   "reader.zoom.actualSize": "Actual size",
   "reader.commands": "Commands",
   "reader.more": "More",
+  "more.pages": "Pages",
+  "more.protect": "Protect",
+  "more.file": "More file actions",
+  "more.help": "Help",
   "reader.privacy": "Privacy",
   "about.title": "About",
   "about.version": "Lamina PDF web reader, version {version}",
@@ -118,6 +122,7 @@ const EN = {
   "appearance.motion.help":
     "Reduce motion stops movement: menus and panels fade in place instead of growing or sliding, and scrolling jumps instead of gliding.",
   "appearance.singleKeys": "Single-key shortcuts",
+  "appearance.menuDescriptions": "Show descriptions in menus",
   "appearance.summary.shortcutsOn": "Shortcuts on",
   "appearance.summary.shortcutsOff": "Shortcuts off",
   "settings.title": "Settings",

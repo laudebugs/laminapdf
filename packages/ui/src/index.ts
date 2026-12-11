@@ -177,13 +177,20 @@ export { type Box, selectionBox } from "./overlays/place.js";
 export {
   AnchoredMenu,
   type AnchoredMenuProps,
+  isMenuEntry,
+  MENU_SEPARATOR,
   Menu,
   type MenuEntry,
+  MenuHelpShown,
+  type MenuNode,
   type MenuProps,
+  type MenuSeparator,
   MenuTrigger,
   Popover,
   type PopoverProps,
   PopoverTrigger,
+  type Submenu,
+  tidyMenu,
 } from "./overlays/popover.js";
 export { Presence, type PresenceProps } from "./overlays/presence.js";
 export {

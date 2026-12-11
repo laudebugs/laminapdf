@@ -239,7 +239,7 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices and the transitions above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/ready/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ongoing/U9f-motion-and-feel.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md)
+**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/ongoing/U9f-motion-and-feel.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md)
 
 ### Changes to existing todos
 
@@ -334,7 +334,7 @@ Ticked by the PR that completes them.
 
 ### U9. Menus, themes and fonts from the December review
 
-- [ ] The More and Page marks menus, a setting for descriptions in menus, and Install held until launch (U9a)
+- [x] The More and Page marks menus, a setting for descriptions in menus, and Install held until launch (U9a)
 - [x] Palettes in light and dark: Paper, Clay, Plum, Amethyst, Forest and High contrast (U9b)
 - [x] The edit-text inspector offers a file's open-source fonts (U9c)
 - [ ] The left rail's tabs, designed and built (U9d)

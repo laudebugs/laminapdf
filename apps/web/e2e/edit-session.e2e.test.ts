@@ -1,16 +1,17 @@
 // The edit session in the built reader (todo E1d, Paper O01), in this run's browser: turning a
-// page from the More menu, then undoing and redoing it with the keys, each step checked on the
-// page itself (it lies on its side, then stands again) and in the dirty indicators (the top bar's
-// save state and the tab's "•"); the History tab going back to the file as opened; closing with
+// page from the More menu's Pages ▸, then undoing and redoing it with the keys, each step checked
+// on the page itself (it lies on its side, then stands again) and in the dirty indicators (the top
+// bar's save state and the tab's "•"); the History tab going back to the file as opened; closing with
 // unsaved changes asks first, in the reader and in the browser, and closing a clean document
 // doesn't; and, in Chromium alone, the 500-step limit, which drops the oldest step and says so in
 // the History tab.
-// No CSP violation or other origin throughout.
+// It also checks that the More menu's groups fit a 1,280 × 720 window and that Pages ▸ opens by
+// the keys. No CSP violation or other origin throughout.
 
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, fromMore, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 /** Four portrait pages, the first labelled "i". */
@@ -63,11 +64,11 @@ describe(`the edit session in ${BROWSER}`, () => {
     await browser?.close();
   });
 
-  /** The reader with the four-page file open, in a wide window. */
-  async function opened(): Promise<Watched> {
+  /** The reader with the four-page file open, in a wide window (800 high, unless `height` says otherwise). */
+  async function opened(height = 800): Promise<Watched> {
     const watched = await load(browser, origin, "/", WITHOUT_PICKER, {
       ignoreHTTPSErrors: true,
-      viewport: { width: 1280, height: 800 },
+      viewport: { width: 1280, height },
     });
     const { page } = watched;
     const chooser = started(page.waitForEvent("filechooser"));
@@ -84,7 +85,7 @@ describe(`the edit session in ${BROWSER}`, () => {
     expect([await firstPageTurned(page), await saveState(page)]).toEqual([false, ""]);
     await expect(page.getByRole("button", { name: "Undo", exact: true }).isDisabled()).resolves.toBe(true);
 
-    await more(page, "Rotate page right");
+    await fromMore(page, "Rotate page right", "Pages");
     await expect.poll(() => firstPageTurned(page)).toBe(true);
     await firstPageDrawn(page);
     await expect.poll(() => saveState(page)).toBe("1 unsaved change");
@@ -121,10 +122,64 @@ describe(`the edit session in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("groups More so it fits a 1,280 × 720 window, and reaches Rotate page left through Pages ▸ by the keys", async () => {
+    const watched = await opened(720);
+    const { page } = watched;
+    // The edit items join More once the edit session has loaded.
+    await page.getByRole("button", { name: "More" }).first().click();
+    const more = page.getByRole("menu", { name: "More" });
+    await more.getByRole("menuitem", { name: "Pages", exact: true }).waitFor();
+    const top = await more.evaluate((menu) => ({
+      items: [...menu.children].map((child) =>
+        child.getAttribute("role") === "separator"
+          ? "—"
+          : (child.querySelector(".paper-menu-label")?.textContent ?? ""),
+      ),
+      scrolls: menu.scrollHeight > menu.clientHeight,
+    }));
+    expect(top).toEqual({
+      items: [
+        "View settings",
+        "Reader mode",
+        "Rotate clockwise",
+        "Initial view…",
+        "—",
+        "Show history",
+        "Link",
+        "—",
+        "Pages",
+        "Protect",
+        "—",
+        "Download a copy",
+        "Export…",
+        "Print…",
+        "More file actions",
+        "—",
+        "Close document",
+        "—",
+        "Settings",
+        "Help",
+      ],
+      scrolls: false,
+    });
+    // Undo and Redo are the top bar's.
+    await page.getByRole("button", { name: "Undo", exact: true }).waitFor();
+
+    await more.getByRole("menuitem", { name: "Pages", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("menuitem", { name: "Rotate page right" }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => firstPageTurned(page)).toBe(true);
+    await expect.poll(() => page.getByRole("menu").count()).toBe(0);
+    await expect.poll(() => saveState(page)).toBe("1 unsaved change");
+    await clean(watched);
+  });
+
   it("asks before closing a document with unsaved changes, and not once it is clean", async () => {
     const watched = await opened();
     const { page } = watched;
-    await more(page, "Rotate page right");
+    await fromMore(page, "Rotate page right", "Pages");
     await expect.poll(() => saveState(page)).toBe("1 unsaved change");
 
     // In the reader: More › Close document would leave the document.
@@ -156,7 +211,7 @@ describe(`the edit session in ${BROWSER}`, () => {
     async () => {
       const watched = await opened();
       const { page } = watched;
-      await more(page, "Rotate page right");
+      await fromMore(page, "Rotate page right", "Pages");
       // The command palette turns the page again each time.
       for (let i = 1; i < 501; i++) {
         await page.keyboard.press("ControlOrMeta+K");

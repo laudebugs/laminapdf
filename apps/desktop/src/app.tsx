@@ -15,6 +15,7 @@ import {
   DropOverlay,
   type EditControls,
   FocusModeItem,
+  MenuHelpShown,
   message,
   Notice,
   OpenDropZone,
@@ -371,73 +372,75 @@ export function App({ platform, info, keys, engine }: AppProps): ReactNode {
       keys={keys}
       singleKeys={w.home.settings.singleKeys}
     >
-      <ReaderShell
-        {...w.organising.shell}
-        {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
-        rail={w.sidebar.rail}
-        inspector={w.reading.inspector ?? w.content.inspector ?? w.output.inspector ?? w.network.inspector}
-        tabs={w.strip.strip}
-        notice={w.crashes.notice ?? w.strip.notice}
-        topBar={
-          <DesktopTopBar
-            reader={w.reader}
+      <MenuHelpShown.Provider value={w.home.settings.preferences.menuDescriptions}>
+        <ReaderShell
+          {...w.organising.shell}
+          {...(w.find.bar === undefined ? {} : { secondaryToolbar: w.find.bar })}
+          rail={w.sidebar.rail}
+          inspector={w.reading.inspector ?? w.content.inspector ?? w.output.inspector ?? w.network.inspector}
+          tabs={w.strip.strip}
+          notice={w.crashes.notice ?? w.strip.notice}
+          topBar={
+            <DesktopTopBar
+              reader={w.reader}
+              viewer={w.viewer}
+              history={w.history}
+              keys={keys}
+              organising={w.organising.topBar}
+              layout={w.organising.shell.layout}
+              settings={w.home.settings}
+              reading={w.reading.topBar}
+            />
+          }
+          status={
+            <WindowStatus
+              network={w.network.indicator}
+              repaired={w.repaired}
+              toasts={w.toasts}
+              print={w.output.status}
+              updates={w.home.updates}
+              layout={w.organising.shell.layout}
+              info={info}
+              reading={w.reading.status}
+            />
+          }
+        >
+          {canvas === "start" ? (
+            <OpenDropZone reader={w.reader} keys={keys} busy={opening}>
+              {w.home.recent.home}
+            </OpenDropZone>
+          ) : null}
+          {w.open && w.lost === undefined ? w.fileProblem : null}
+          {w.state.phase === "error" ? (
+            <ErrorPage
+              state={w.state}
+              engine={engine}
+              tabs={w.tabs}
+              reader={w.reader}
+              platform={platform}
+              toasts={w.toasts}
+            />
+          ) : null}
+          {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
+          <ViewerHost viewer={engine?.viewer} visible={viewerShown} covered={w.reading.on} />
+          {w.open && w.lost === undefined ? w.reading.view : null}
+          <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
+          <DesktopContentMode
+            client={engine?.client}
             viewer={w.viewer}
-            history={w.history}
-            keys={keys}
-            organising={w.organising.topBar}
-            layout={w.organising.shell.layout}
-            settings={w.home.settings}
-            reading={w.reading.topBar}
-          />
-        }
-        status={
-          <WindowStatus
-            network={w.network.indicator}
-            repaired={w.repaired}
-            toasts={w.toasts}
-            print={w.output.status}
-            updates={w.home.updates}
-            layout={w.organising.shell.layout}
-            info={info}
-            reading={w.reading.status}
-          />
-        }
-      >
-        {canvas === "start" ? (
-          <OpenDropZone reader={w.reader} keys={keys} busy={opening}>
-            {w.home.recent.home}
-          </OpenDropZone>
-        ) : null}
-        {w.open && w.lost === undefined ? w.fileProblem : null}
-        {w.state.phase === "error" ? (
-          <ErrorPage
-            state={w.state}
-            engine={engine}
-            tabs={w.tabs}
             reader={w.reader}
+            modes={w.organising.shell.modes}
+            registry={w.commands.registry}
+            layout={w.organising.shell.layout}
             platform={platform}
             toasts={w.toasts}
           />
-        ) : null}
-        {w.open && w.lost !== undefined ? <LostNotice lost={w.lost} reader={w.reader} /> : null}
-        <ViewerHost viewer={engine?.viewer} visible={viewerShown} covered={w.reading.on} />
-        {w.open && w.lost === undefined ? w.reading.view : null}
-        <DesktopOrganiseMode {...w.organising.mode} viewer={w.viewer} registry={w.commands.registry} keys={keys} />
-        <DesktopContentMode
-          client={engine?.client}
-          viewer={w.viewer}
-          reader={w.reader}
-          modes={w.organising.shell.modes}
-          registry={w.commands.registry}
-          layout={w.organising.shell.layout}
-          platform={platform}
-          toasts={w.toasts}
-        />
-      </ReaderShell>
-      <WindowOverlays opens={w.opens} placesPictures={w.content.placesPictures} reader={w.reader} toasts={w.toasts}>
-        {w.dialogs}
-        {w.sidebar.dialog}
-      </WindowOverlays>
+        </ReaderShell>
+        <WindowOverlays opens={w.opens} placesPictures={w.content.placesPictures} reader={w.reader} toasts={w.toasts}>
+          {w.dialogs}
+          {w.sidebar.dialog}
+        </WindowOverlays>
+      </MenuHelpShown.Provider>
     </CommandsProvider>
   );
 }
