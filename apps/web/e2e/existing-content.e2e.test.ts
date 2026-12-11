@@ -11,7 +11,7 @@ import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started, type Watched } from "./reader.ts";
+import { clean, load, pressUntil, serious, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -155,18 +155,10 @@ async function click(page: Page, x: number, y: number): Promise<void> {
   await page.mouse.click(point.x, point.y);
 }
 
-/** Clicks (`x`, `y`) points until what is there is picked: the page's objects are read in the background, and a press before that picks nothing. */
-async function clickWhenRead(page: Page, x: number, y: number): Promise<void> {
-  const heading = inspectorOf(page).getByRole("heading").first();
-  await expect
-    .poll(
-      async () => {
-        await click(page, x, y);
-        return heading.isVisible();
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+/** Clicks (`x`, `y`) points until the inspector names what is there: `heading`, or anything. */
+async function clickWhenRead(page: Page, x: number, y: number, heading?: string): Promise<void> {
+  const named = inspectorOf(page).getByRole("heading", heading === undefined ? {} : { name: heading });
+  await pressUntil(() => click(page, x, y), named.first());
 }
 
 /** The count of unsaved changes the top bar says, once it says `count`. */
@@ -264,13 +256,17 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
     expect(await serious(page)).toEqual([]);
 
     // Moved from the inspector, which is what a drag does, typed.
+    const corner = page.locator('[data-content-handle="se"]');
+    const cornerX = async () => (await corner.boundingBox())?.x ?? Number.NaN;
+    const cornerXBefore = await cornerX();
     await setField(page, "X", 400);
     await changes(page, 1);
     expect((await geometry(page)).x).toBe(400);
+    // The handles follow once the moved picture is read back, which can come after the change is
+    // counted: until then the old corner lies inside the moved picture, and a drag there moves it.
+    await expect.poll(cornerX).toBeGreaterThan(cornerXBefore);
 
     // Resized by the corner handle: the width and height change in the inspector.
-    const corner = page.locator('[data-content-handle="se"]');
-    await corner.waitFor();
     const box = await corner.boundingBox();
     if (box === null) throw new Error("no handle");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -280,16 +276,15 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
     await changes(page, 2);
     expect((await geometry(page)).w).toBeGreaterThan(150);
 
-    // The rectangle: picked, then deleted with the key.
-    await click(page, 200, 140);
-    await inspector.getByRole("heading", { name: "Shape" }).waitFor();
+    // The rectangle: picked, then deleted with the key. Each edit has the page's objects read
+    // again, so a pick after one waits for them.
+    await clickWhenRead(page, 200, 140, "Shape");
     await page.keyboard.press("Delete");
     await changes(page, 3);
     await inspector.waitFor({ state: "hidden" });
 
     // The line of text: picked as a block, sent to the back from the context menu.
-    await click(page, 150, 385);
-    await inspector.getByRole("heading", { name: "Text block" }).waitFor();
+    await clickWhenRead(page, 150, 385, "Text block");
     const point = await at(page, 150, 385);
     await page.mouse.click(point.x, point.y, { button: "right" });
     await page.getByRole("menuitem", { name: "Send to back" }).click();
@@ -301,8 +296,7 @@ describe(`Select over what a file already had in ${BROWSER}`, () => {
     await changes(page, 5);
 
     // The picture is cut in from its left edge by the crop's inset field.
-    await click(page, 420, 140);
-    await inspector.getByRole("heading", { name: "Image" }).waitFor();
+    await clickWhenRead(page, 420, 140, "Image");
     const crop = inspector.getByRole("textbox", { name: "Left", exact: true });
     await crop.fill("10");
     await crop.press("Enter");

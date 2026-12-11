@@ -14,6 +14,8 @@ export interface UpdateState {
 /** The parts of `navigator.serviceWorker` used here; tests pass a fake. */
 export interface WorkerContainer {
   register(url: string): Promise<WorkerRegistration>;
+  /** The registration there is now, if any: none before the first install. */
+  getRegistration(): Promise<WorkerRegistration | undefined>;
   readonly controller: unknown;
   addEventListener(type: "controllerchange", listener: () => void): void;
 }
@@ -72,11 +74,13 @@ export class AppUpdates implements ExternalStore<UpdateState> {
       }
       hadController = true;
     });
+    // A version was already in charge (a hard reload left this page uncontrolled): a later claim
+    // is another tab's update, not the first install. This is read before registering: by the time
+    // register() answers, the first install may have activated, and its own claim isn't an update.
+    const previouslyActive = (await container.getRegistration())?.active;
+    if (previouslyActive !== null && previouslyActive !== undefined) hadController = true;
     const registration = await container.register("/sw.js");
     this.#registration = registration;
-    // A version was already in charge (a hard reload left this page uncontrolled): a later claim
-    // is another tab's update, not the first install.
-    if (registration.active !== null && registration.active !== undefined) hadController = true;
     // A version that installed while no page was watching (a reload, a second tab) already waits.
     if (registration.waiting !== null && container.controller !== null) this.#set({ ready: true });
     registration.addEventListener("updatefound", () => {

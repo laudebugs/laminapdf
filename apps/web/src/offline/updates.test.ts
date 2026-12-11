@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppUpdates, type WorkerContainer, type WorkerRegistration } from "./updates.ts";
 
-/** A container and registration that the test drives. */
-function fakes(options: { controlled: boolean; waiting: boolean; active?: boolean }) {
+/**
+ * A container and registration that the test drives. `active`: a version is active once
+ * register() answers; `registered`: one was before the page registered (by default, when active).
+ */
+function fakes(options: { controlled: boolean; waiting: boolean; active?: boolean; registered?: boolean }) {
   const listeners: Record<string, () => void> = {};
   const posted: unknown[] = [];
   const installingListeners: (() => void)[] = [];
@@ -20,6 +23,7 @@ function fakes(options: { controlled: boolean; waiting: boolean; active?: boolea
   };
   const container: WorkerContainer = {
     register: async () => registration,
+    getRegistration: async () => ((options.registered ?? options.active === true) ? registration : undefined),
     controller: options.controlled ? {} : null,
     addEventListener: (type, l) => {
       listeners[type] = l;
@@ -53,6 +57,16 @@ describe("AppUpdates", () => {
     await updates.start();
     later.install();
     expect(updates.getState().ready).toBe(true);
+  });
+
+  it("offers nothing when the first install has taken over by the time it registered", async () => {
+    // A first visit whose worker installed and activated before register() answered: it is
+    // active then, though no version was before, and its claim is the first install's.
+    const { container, listeners } = fakes({ controlled: false, waiting: false, active: true, registered: false });
+    const updates = new AppUpdates(container, () => undefined);
+    await updates.start();
+    listeners.controllerchange?.();
+    expect(updates.getState().ready).toBe(false);
   });
 
   it("offers a version that was already waiting when the page loaded", async () => {

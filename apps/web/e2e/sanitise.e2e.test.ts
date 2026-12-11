@@ -33,9 +33,9 @@ const SIGNED = new URL("../../../fixtures/signed/approval.pdf", import.meta.url)
 /** The markers `tools/fixtures/sanitise.py` writes into what the sanitiser removes. */
 const MARKERS = /SENTINEL-[A-Z]+-7f3a|LAMINA-OCR-7f3a/;
 
-/** The reader at `width` × 900 with `file` (a path) open. */
-async function reader(file: string, width = 1400): Promise<Watched> {
-  const watched = await load(
+/** The reader at `width` × 900, with no file open; it opens and saves through file inputs and downloads. */
+function emptyReader(width = 1400): Promise<Watched> {
+  return load(
     browser,
     origin,
     "/",
@@ -48,6 +48,11 @@ async function reader(file: string, width = 1400): Promise<Watched> {
     } as never,
     { ignoreHTTPSErrors: true, viewport: { width, height: 900 }, bypassCSP: true, permissions: [] },
   );
+}
+
+/** The reader at `width` × 900 with `file` (a path) open. */
+async function reader(file: string, width = 1400): Promise<Watched> {
+  const watched = await emptyReader(width);
   const { page } = watched;
   const chooser = started(page.waitForEvent("filechooser"));
   await page.getByRole("button", { name: "Choose a file" }).click();
@@ -73,6 +78,9 @@ async function fromMore(page: Page): Promise<Locator> {
 async function fromPalette(page: Page): Promise<Locator> {
   await page.keyboard.press("ControlOrMeta+K");
   await page.keyboard.type("Sanitise document");
+  // The command comes with the editing code the reader loads once a file is open: until then the
+  // palette says no command matches, and Enter runs nothing. A person presses Enter on the row.
+  await page.getByRole("option", { name: /^Sanitise document…/ }).waitFor();
   await page.keyboard.press("Enter");
   return page.getByRole("dialog", { name: "Sanitise document" });
 }
@@ -261,6 +269,31 @@ describe("sanitise", () => {
     await exporting.getByText(/This file contains \d+ attachments? and \d+ scripts?\. Sanitise first\?/).waitFor();
     await exporting.getByRole("button", { name: "Sanitise…" }).click();
     await page.getByRole("dialog", { name: "Sanitise document" }).waitFor();
+    await clean(watched);
+  });
+
+  it("makes the offer when Sanitise document… loads after Export… was chosen", async () => {
+    const watched = await emptyReader();
+    const { page } = watched;
+    // The reader loads Sanitise document… with the rest of the editing once a file is open: hold that
+    // back. The chunk is later.ts's (apps/web/src/later.ts); renaming it breaks this pattern.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/later-[^/]+\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const chooser = started(page.waitForEvent("filechooser"));
+    await page.getByRole("button", { name: "Choose a file" }).click();
+    await (await chooser).setFiles(HIDDEN.pathname);
+    await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Export…" }).click();
+    // Export… was chosen while Sanitise document… had yet to load: once it loads, the dialog offers it.
+    release();
+    const exporting = page.getByRole("dialog", { name: "Export" });
+    await exporting.getByText(/This file contains \d+ attachments? and \d+ scripts?\. Sanitise first\?/).waitFor();
     await clean(watched);
   });
 });

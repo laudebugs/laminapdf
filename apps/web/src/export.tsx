@@ -7,7 +7,7 @@ import { downloadStem } from "@laminapdf/comment/download-name";
 import type { Platform, ToastQueue } from "@laminapdf/ui";
 import type * as Dialogs from "@laminapdf/ui/dialogs";
 import type { ExportChoice, ExportCounts, ExportKind, OfferPreview } from "@laminapdf/ui/dialogs";
-import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { ExportRunning } from "./export-run.ts";
 import type { OutputDocument } from "./output.tsx";
 import type { Engine } from "./session.ts";
@@ -61,14 +61,11 @@ function readCounts(engine: Engine): Promise<ExportCounts> {
 
 /**
  * What the file holds that sharing passes on (attachments, scripts), for G07's offer to sanitise
- * first; undefined when the reader can't sanitise (`sanitise` undefined: no offer, so nothing is
- * read) or the file can't be read (an encrypted file).
+ * first; undefined when the reader can't sanitise (no offer, so nothing is read) or the file can't
+ * be read (an encrypted file).
  */
-export function readOffer(
-  engine: Pick<Engine, "view">,
-  sanitise: (() => void) | undefined,
-): Promise<OfferPreview | undefined> {
-  if (sanitise === undefined) return Promise.resolve(undefined);
+export function readOffer(engine: Pick<Engine, "view">, canSanitise: boolean): Promise<OfferPreview | undefined> {
+  if (!canSanitise) return Promise.resolve(undefined);
   return engine
     .view()
     .then(({ client }) => client.previewSanitise(["attachments", "active-content"]))
@@ -76,16 +73,24 @@ export function readOffer(
 }
 
 /**
- * What the file holds for the offer, and the call that reads it again (as the dialog opens): read
- * only where the reader can sanitise, since without that there is no offer to make.
+ * What the file holds for the offer, read each time the dialog opens: read only where the reader
+ * can sanitise, since without that there is no offer to make. Sanitise document… can arrive after
+ * the dialog opened (the reader loads it once a document is open), and the file is read then.
  */
-function useOffer(engine: Engine, sanitise: (() => void) | undefined): readonly [OfferPreview | undefined, () => void] {
+function useOffer(engine: Engine, canSanitise: boolean, open: boolean): OfferPreview | undefined {
   const [found, setFound] = useState<OfferPreview>();
-  const read = () => {
+  useEffect(() => {
     setFound(undefined);
-    void readOffer(engine, sanitise).then(setFound);
-  };
-  return [found, read];
+    if (!open) return;
+    let isStillWanted = true;
+    void readOffer(engine, canSanitise).then((preview) => {
+      if (isStillWanted) setFound(preview);
+    });
+    return () => {
+      isStillWanted = false;
+    };
+  }, [engine, open, canSanitise]);
+  return found;
 }
 
 /** The dialog's offer, once the file is read and the reader can sanitise: Sanitise… closes Export… first. */
@@ -115,10 +120,10 @@ export function useExport(
   sanitise: (() => void) | undefined,
 ): Exporting {
   const [open, setOpen] = useState(false);
+  const found = useOffer(engine, sanitise !== undefined, open);
   const [kind, setKind] = useState<ExportKind>();
   const [pages, setPages] = useState<readonly number[]>();
   const [counts, setCounts] = useState<ExportCounts>();
-  const [found, readFound] = useOffer(engine, sanitise);
   const [running, setRunning] = useState<ExportRunning>();
   const controller = useRef<AbortController | undefined>(undefined);
 
@@ -130,7 +135,6 @@ export function useExport(
     setCounts(undefined);
     setOpen(true);
     void readCounts(engine).then(setCounts);
-    readFound();
   };
 
   // The work loads with the dialog it follows; it runs in the lazily loaded chunk.
