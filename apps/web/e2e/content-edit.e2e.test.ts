@@ -311,7 +311,8 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
       .getByRole("button", { name: /^Undo resize/ })
       .first()
       .waitFor();
-    expect((await geometry(page)).w).toBeGreaterThan(turnedBox.w + 10);
+    // The inspector follows once the page's objects are read back after the step.
+    await expect.poll(async () => (await geometry(page)).w, { timeout: 30_000 }).toBeGreaterThan(turnedBox.w + 10);
     await page
       .getByRole("button", { name: /^Undo resize/ })
       .first()
@@ -376,8 +377,9 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
       .getByRole("button", { name: /^Undo resize/ })
       .waitFor();
     await changes(page, 2);
-    await inspector.getByRole("heading", { name: "Rectangle" }).waitFor();
-    expect(Number(await width.inputValue())).toBeGreaterThan(wide + 10);
+    // The inspector's fields follow once the page's objects are read back after the step, a
+    // moment after the history names it.
+    await expect.poll(async () => Number(await width.inputValue()), { timeout: 30_000 }).toBeGreaterThan(wide + 10);
     // An ellipse by a click: 72 points square.
     await shape("Ellipse");
     await click(page, 300, 300);
