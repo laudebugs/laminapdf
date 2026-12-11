@@ -58,7 +58,6 @@ fn every_regressions_folder_is_a_fuzz_target() {
                 | "markdown"
                 | "engine_protocol_decode"
                 | "xfdf"
-                | "redact"
                 | "fdf"
                 | "sign_cert"
                 | "signature_parse"
