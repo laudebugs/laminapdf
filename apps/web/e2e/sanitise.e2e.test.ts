@@ -12,7 +12,17 @@ import { env } from "node:process";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, fromProtect, load, selectButton, selectOption, serious, started, still, type Watched } from "./reader.ts";
+import {
+  clean,
+  fromProtect,
+  load,
+  selectButton,
+  selectOption,
+  serious,
+  started,
+  still,
+  type Watched,
+} from "./reader.ts";
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
