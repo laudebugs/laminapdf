@@ -11,7 +11,7 @@
 | Branch | `feat/u9k-calm-palettes-and-choices` |
 | PR title | `feat(ui): calmer dark palettes, no Clay, and the palette's choices chosen with the arrow keys` |
 | Size | L (tokens are generated and don't count) |
-| PR | — |
+| PR | [#1112](https://github.com/laudebugs/laminapdf/pull/1112) |
 
 ## Goal
 
