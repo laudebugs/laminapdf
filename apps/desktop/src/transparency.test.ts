@@ -8,6 +8,7 @@ import {
   markTranslucent,
   REDUCE_TRANSPARENCY_EVENT,
   type SystemTransparency,
+  TRANSPARENCIES,
 } from "./transparency.ts";
 
 describe("isTranslucent", () => {
@@ -21,11 +22,7 @@ describe("isTranslucent", () => {
   });
 
   it("stays solid without the material behind the window, or until Rust says it is there", () => {
-    expect(["system", "on", "off"].map((choice) => isTranslucent(choice as "on", "absent"))).toEqual([
-      false,
-      false,
-      false,
-    ]);
+    expect(TRANSPARENCIES.map((choice) => isTranslucent(choice, "absent"))).toEqual([false, false, false]);
     expect(isTranslucent("on", "unread")).toBe(false);
   });
 });

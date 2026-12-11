@@ -19,17 +19,25 @@ export const REDUCE_TRANSPARENCY_EVENT = "chrome://reduce-transparency";
 
 /**
  * What the window knows of macOS's Reduce transparency: `unread` until Rust answers, `absent` off
- * macOS (no material behind the window), else whether the setting is on.
+ * macOS (no material behind the window), `reduced` while Reduce transparency is on, and `full`
+ * while it is off.
  */
 export type SystemTransparency = "unread" | "absent" | "reduced" | "full";
+
+/** What macOS's Reduce transparency says, where the window has the material behind it. */
+export type MaterialTransparency = Extract<SystemTransparency, "reduced" | "full">;
+
+/** Whether the material lies behind the window, known from Rust's answer: only on macOS. */
+export function hasMaterial(system: SystemTransparency): system is MaterialTransparency {
+  return system === "reduced" || system === "full";
+}
 
 /**
  * Whether the bars are translucent. Never without the material behind the window, nor before Rust
  * says it is there: until then they stay solid, so a Windows or Linux window never shows through.
  */
 export function isTranslucent(choice: Transparency, system: SystemTransparency): boolean {
-  const hasMaterial = system === "reduced" || system === "full";
-  if (!hasMaterial) return false;
+  if (!hasMaterial(system)) return false;
   if (choice === "system") return system === "full";
   return choice === "on";
 }
@@ -78,6 +86,7 @@ export function followSystemTransparency(shell: DesktopShell, show: (system: Sys
       if (stopped) stop();
       else unlisten = stop;
     }, reportFailure("follow Reduce transparency"))
+    // Read even if listening failed: the first reading still sets the bars.
     .then(() => shell.invoke<boolean | null>("system_transparency"))
     .then(showFirst, reportFailure("read Reduce transparency"));
   return () => {
@@ -94,17 +103,18 @@ function useSystemTransparency(shell: DesktopShell | undefined): SystemTranspare
 }
 
 /**
- * Keeps the bars translucent or solid as `choice` and macOS's Reduce transparency say.
+ * Keeps the bars translucent or solid as `choice` and macOS's Reduce transparency say, through
+ * the root's `data-translucent`.
  * @returns What the window knows of Reduce transparency, for Settings to offer the choice only
  *   where the window shows through.
  */
-export function useTranslucentBars(shell: DesktopShell | undefined, choice: Transparency): SystemTransparency {
+export function useTranslucentBarsAndSystem(shell: DesktopShell | undefined, choice: Transparency): SystemTransparency {
   const system = useSystemTransparency(shell);
   const translucent = isTranslucent(choice, system);
   useEffect(() => {
     const root = document.documentElement;
     markTranslucent(root, translucent);
-    return () => root.removeAttribute("data-translucent");
+    return () => markTranslucent(root, false);
   }, [translucent]);
   return system;
 }

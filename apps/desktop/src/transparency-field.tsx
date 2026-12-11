@@ -3,7 +3,7 @@
 
 import { Radio, RadioGroup } from "@laminapdf/ui";
 import type { ReactNode } from "react";
-import { type SystemTransparency, TRANSPARENCIES, type Transparency } from "./transparency.ts";
+import { type MaterialTransparency, TRANSPARENCIES, type Transparency } from "./transparency.ts";
 
 const WORDS = {
   label: "Transparency",
@@ -20,7 +20,7 @@ export interface TransparencyFieldProps {
   /** The saved choice. */
   readonly value: Transparency;
   /** What macOS's Reduce transparency says, for "Match this device" to tell. */
-  readonly system: SystemTransparency;
+  readonly system: MaterialTransparency;
   /** Called with the new choice. */
   readonly onChange: (transparency: Transparency) => void;
 }

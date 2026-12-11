@@ -48,7 +48,7 @@ import type { DesktopShell } from "./engine/desktop-engine-client.ts";
 import { type Graphics, useGraphicsSection } from "./graphics.tsx";
 import { useMotion } from "./motion.ts";
 import { clearRecentList, setPreferences as setPreferencesIn } from "./recent-picker.ts";
-import { type Transparency, useTranslucentBars } from "./transparency.ts";
+import { hasMaterial, type Transparency, useTranslucentBarsAndSystem } from "./transparency.ts";
 import { TransparencyField } from "./transparency-field.tsx";
 import { words } from "./update-words.ts";
 import { type DesktopUpdates, UpdateSettings, updatesSummary } from "./updates.tsx";
@@ -75,7 +75,7 @@ interface Preferences {
   readonly pageLayout: PageArrangement;
   /** Settings › Motion: the system's, or reduced whatever it says. */
   readonly motion: Motion;
-  /** Settings › Transparency (macOS): the bars follow Reduce transparency, or are translucent or solid whatever it says. */
+  /** Settings › Transparency, macOS only: the bars follow Reduce transparency, or are translucent or solid whatever it says. */
   readonly transparency: Transparency;
   /** Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4). */
   readonly singleKeys: boolean;
@@ -304,9 +304,7 @@ function useDesktopAppearance(
   );
   const { appearance, changeAppearance } = useAppearancePreferences(preferences, patch);
   const effectiveMotion = useMotion(shell, preferences.motion);
-  const systemTransparency = useTranslucentBars(shell, preferences.transparency);
-  // Only a macOS window has the material behind it for the bars to let through.
-  const offersTransparency = systemTransparency === "reduced" || systemTransparency === "full";
+  const systemTransparency = useTranslucentBarsAndSystem(shell, preferences.transparency);
   useEffect(() => {
     applyAppearance(document.documentElement, { ...appearance, motion: effectiveMotion });
   }, [appearance, effectiveMotion]);
@@ -321,7 +319,7 @@ function useDesktopAppearance(
     () => (
       <div className="paper-settings-fields">
         <AppearanceSettings appearance={appearance} onChange={changeAppearance} />
-        {offersTransparency ? (
+        {hasMaterial(systemTransparency) ? (
           <TransparencyField
             value={preferences.transparency}
             system={systemTransparency}
