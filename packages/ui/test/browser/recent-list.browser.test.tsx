@@ -118,3 +118,33 @@ describe("an entry the app can't reopen on its own", () => {
     expect(opened).toEqual(["b"]);
   });
 });
+
+describe("the row a document opens from and closes into", () => {
+  it("is marked for the view switch, under Continue reading as in the list, and no other row is", async () => {
+    const marked = () =>
+      [...document.querySelectorAll(".paper-recent-row[data-document-origin]")].map((row) => row.textContent);
+    renderIn(
+      <RecentList
+        entries={[REPORT, NOTES]}
+        continueReading={{ entry: REPORT, page: 11, pageCount: 24 }}
+        onOpen={() => {}}
+        onClear={() => {}}
+        origin={NOTES.id}
+      />,
+    );
+    await page.getByRole("heading", { name: "Recent" }).element();
+    expect(marked()).toEqual([expect.stringContaining("notes.pdf")]);
+    cleanup();
+    renderIn(
+      <RecentList
+        entries={[REPORT, NOTES]}
+        continueReading={{ entry: REPORT, page: 11, pageCount: 24 }}
+        onOpen={() => {}}
+        onClear={() => {}}
+        origin={REPORT.id}
+      />,
+    );
+    await page.getByRole("heading", { name: "Continue reading" }).element();
+    expect(marked()).toEqual([expect.stringContaining("report.pdf")]);
+  });
+});

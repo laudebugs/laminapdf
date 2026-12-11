@@ -182,23 +182,33 @@ function moreEntries(
 /**
  * Mounts `viewer` into a box that fills the canvas, and shows it while `visible`. While
  * `covered` (reader mode's column is over it) it keeps its size and place, unseen and inert, so
- * leaving reader mode can move it at once.
+ * leaving reader mode can move it at once. While shown and `paired`, it carries
+ * `data-document-view`, which a view switch pairs with the document's Recent row (motion.md §3).
  */
 function ViewerHost({
   viewer,
   visible,
   covered,
+  paired,
 }: {
   viewer: Viewer | undefined;
   visible: boolean;
   covered: boolean;
+  paired: boolean;
 }): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (viewer !== undefined && host.current !== null) viewer.mount(host.current);
   }, [viewer]);
   return (
-    <div ref={host} className="web-viewer" hidden={!visible} inert={covered} data-covered={covered || undefined} />
+    <div
+      ref={host}
+      className="web-viewer"
+      hidden={!visible}
+      inert={covered}
+      data-covered={covered || undefined}
+      data-document-view={(visible && !covered && paired) || undefined}
+    />
   );
 }
 
@@ -638,8 +648,8 @@ function Canvas({
   view: CanvasView;
   copy: Copy;
   viewer: Viewer | undefined;
-  /** The home screen's Recent list. */
-  recent: ReactNode;
+  /** The home screen's Recent list, and whether the document has a row on it. */
+  recent: Recent;
   /** Reader mode's column, or the object inspector, over the covered view while either is on. */
   readerMode: ReaderMode;
 }): ReactNode {
@@ -651,7 +661,7 @@ function Canvas({
     <>
       {phase === "empty" && linkProblem === undefined ? (
         <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed} busy={opening}>
-          {recent}
+          {recent.home}
           <p className="web-privacy">{message("reader.open.privacy")}</p>
         </OpenDropZone>
       ) : null}
@@ -663,7 +673,7 @@ function Canvas({
         />
       ) : null}
       {phase === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
-      <ViewerHost viewer={viewer} visible={phase === "open"} covered={readerMode.on} />
+      <ViewerHost viewer={viewer} visible={phase === "open"} covered={readerMode.on} paired={recent.hasRow} />
       {phase === "open" ? readerMode.view : null}
     </>
   );
@@ -949,7 +959,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
             view={canvas}
             copy={copy}
             viewer={viewer}
-            recent={recent.home}
+            recent={recent}
             readerMode={menu.cover === null ? reading : { ...reading, on: true, view: menu.cover }}
           />
           <ReaderDialogs engine={engine} platform={platform} copy={copy} />

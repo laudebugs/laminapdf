@@ -33,6 +33,11 @@ import { readChoices, type StorageChoices, saveChoices } from "./storage-choices
 export interface Recent {
   /** The home screen's list. */
   readonly home: ReactNode;
+  /**
+   * Whether the document opening, open or last closed has a row on the home screen, which it
+   * grows out of and shrinks back into (docs/guidelines/motion.md §3).
+   */
+  readonly hasRow: boolean;
   /** `file.open-recent`, `file.clear-recent` and `file.clear-reading-positions`. */
   readonly actions: Readonly<Partial<Record<CommandId, (args: unknown) => void>>>;
 }
@@ -205,6 +210,7 @@ export function useRecent(
   const { entries } = listing;
   useRecording(platform, engine, state, choices, refresh);
   const fingerprint = useDocumentFingerprint(engine);
+  const origin = fingerprint === undefined ? undefined : entries.find((e) => e.fingerprint === fingerprint)?.id;
   const clear = useCallback(
     async (all: boolean) => {
       await platform.recent.clear();
@@ -250,8 +256,10 @@ export function useRecent(
         continueReading={choices.rememberPositions ? continuing(listing, fingerprint) : undefined}
         onOpen={open}
         onClear={() => void clear(false).catch(reportError)}
+        origin={origin}
       />
     ),
+    hasRow: origin !== undefined,
     actions: {
       "file.clear-recent": () => void clear(false).catch(reportError),
       "file.clear-reading-positions": forgetWithToast,

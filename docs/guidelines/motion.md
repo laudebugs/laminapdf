@@ -44,8 +44,8 @@ A view switch changes what a whole region shows. Lamina has four, each a kind th
 
 | Kind | When | What moves |
 | --- | --- | --- |
-| `open` | A document opens from the home screen | The home screen: it fades out over `duration-exit-panel`, sliding 16 px towards the start of the line, over the live document |
-| `close` | The last document closes | The home screen: it fades in over `duration-view` from 16 px towards the start |
+| `open` | A document opens from the home screen | The home screen fades out where it stands over `duration-exit-panel`, over the live document. A document with a row on the Recent list grows out of that row: the row's box moves and grows into the document's over `duration-view`, and the document fades in over it |
+| `close` | The last document closes | The home screen fades in over `duration-view`. A document with a row on the Recent list shrinks back into that row |
 | `mode` | Read, Comment, Fill & Sign, Edit or Organise is chosen | The mode's toolbar row cross-fades in place; the canvas is not captured, and the inspector opens and closes with its panel motion (§4) |
 | `reader` | The Reader toggle | The canvas: the reading column rises 8 px as it fades in |
 
@@ -55,6 +55,8 @@ While a switch runs, the root carries `data-view-switch="<kind>"`, and `view-swi
 - **MUST:** a new kind names only the parts it moves and adds its row to this table. The page canvas is named only by `reader`, whose switch changes what the canvas holds.
 - **MUST:** under reduced motion, where `document.startViewTransition` is missing, or while the page is hidden, the switch is a plain update. `switchView` checks all three; nothing else does.
 - **SHOULD:** a part of a view that opens or closes (a panel, a menu) uses CSS transitions (§4), not a view switch. A view transition freezes the parts it captures, and a panel's own motion would play inside the frozen picture.
+
+A document's row is the Recent entry with the document's fingerprint, whether the document opened from that row, from Open recent or from the file picker. The row carries `data-document-origin`, and the box that shows the document carries `data-document-view`. During `open` and `close` both take the name `paper-document`, so the browser pairs them; only then is the document's box captured, at the cost of one picture of the window. A document with no row (a link, a file opened for the first time, Remember recent files off) names nothing, and the home screen only fades. The pair's picture changes size between the two boxes, which §2 otherwise forbids. The rule protects the page's layout, and here only a picture over the page resizes: nothing on the page moves. It is also the one switch whose motion says something, where the document came from and where it goes back to.
 
 When a document opens from the home screen, the home screen stays (inert, `aria-busy`) until the document is open, so the canvas switches straight from one to the other rather than through an empty frame.
 
