@@ -204,11 +204,12 @@ body {
 }
 
 /* macOS translucency (design language §7.33): the window is transparent over the sidebar
-   material, and the tab strip, the top bar and the docked rail (a drawer rail stays solid) paint the
-   palette's ground at an alpha that keeps every text colour on them at 4.5:1 over a white or a
-   black desktop (test/window-bars-alpha.test.ts checks each palette): 93% in light and 90% in dark. The page area, the panels, the status bar and the
-   secondary toolbar stay solid. High contrast and forced colours stay solid, and so does
-   everything while Reduce transparency is on, when the root loses `data-translucent`. */
+   material, and the tab strip, the top bar and the docked rail (a drawer rail stays solid) paint
+   the palette's ground at an alpha that keeps every text colour on them at 4.5:1 over a white or
+   a black desktop (test/window-bars-alpha.test.ts checks each palette): 93% in light and 90% in
+   dark. The page area, the panels, the status bar and the secondary toolbar stay solid. High
+   contrast and forced colours stay solid, and so does everything while Reduce transparency is
+   on, when the root loses `data-translucent`. */
 :root {
   --desktop-bar-alpha-light: 93%;
   --desktop-bar-alpha-dark: 90%;

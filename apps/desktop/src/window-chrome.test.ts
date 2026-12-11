@@ -89,7 +89,8 @@ describe("watchMacChrome", () => {
     await expect.poll(() => heard.handler).toBeDefined();
     heard.handler?.(true);
     answer(false);
-    await Promise.resolve();
+    // Past every step of the reading's chain: a task, not a microtask, later.
+    await new Promise((resolve) => setTimeout(resolve));
     expect(attributes.has("data-translucent")).toBe(false);
   });
 
