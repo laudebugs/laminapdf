@@ -27,8 +27,9 @@ const EDIT_MENU = {
 export type EditMenuId = keyof typeof EDIT_MENU | "link";
 
 /**
- * The More menu's edit items: Link first, then the registered commands' (ADR 0024 §3), each with
- * its title, shortcut and whether it can run now. Plain data only: `useEditMenu` keeps them as JSON.
+ * The More menu's edit items: Link, then the registered commands' (ADR 0024 §3), each with its
+ * title, shortcut and whether it can run now; `arrangeMore` puts each in its group. Plain data
+ * only: `useEditMenu` keeps them as JSON.
  */
 export function editMenuItems(registry: CommandRegistry, context: CommandContext): GatedEntry<EditMenuId>[] {
   const commandItems = (Object.entries(EDIT_MENU) as [keyof typeof EDIT_MENU, CommandId][]).flatMap(
@@ -49,7 +50,6 @@ export function editMenuItems(registry: CommandRegistry, context: CommandContext
     },
   );
   const link = context.edits === undefined ? undefined : linkItem(context.edits);
-  // Link first, after the bar's own View settings and Reader mode (design language §7.1).
   return link === undefined ? commandItems : [link, ...commandItems];
 }
 

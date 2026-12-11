@@ -1,5 +1,6 @@
-//! The worker's job queue: document requests first, then visible tiles and print bands, then
-//! prefetched tiles, each in arrival order. The router pushes and cancels; the worker pops.
+//! The worker's job queue: document requests first, then visible tiles and print bands, then Edit
+//! mode's reads of a page, then prefetched tiles, each in arrival order. The router pushes and
+//! cancels; the worker pops.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -35,6 +36,8 @@ pub(crate) enum Job {
         req: ReqId,
         doc: DocId,
         query: Query,
+        /// A person waits on it: an Edit mode read of a page that goes before the tiles.
+        urgent: bool,
     },
     AddSource {
         req: ReqId,
@@ -83,24 +86,51 @@ impl Job {
         }
     }
 
-    /// Higher goes first: a document request blocks everything the user waits for after it.
-    const fn class(&self) -> u8 {
+    /// A document request blocks everything the user waits for after it.
+    const fn class(&self) -> Class {
         match self {
             Self::Render(TileRequest {
                 priority: Priority::Prefetch,
                 ..
-            }) => 0,
+            }) => Class::Prefetch,
+            // After an edit, Edit mode reads the pages again while the person waits for the
+            // edited page's pixels: those reads go after the tiles on screen, unless a person
+            // waits on one.
+            Self::Query {
+                query, urgent: false, ..
+            } if is_page_read(query) => Class::PageRead,
             // A print band waits for the user like a tile on screen does. The Properties dialog's
             // read may scan the whole file, so the tiles already waiting for the screen go first.
-            Self::Render(_) | Self::Print(_) | Self::Properties { .. } => 1,
-            _ => 2,
+            Self::Render(_) | Self::Print(_) | Self::Properties { .. } => Class::OnScreen,
+            _ => Class::Document,
         }
     }
 }
 
+/// Where a job goes in line ([`Job::class`]): declared in the order they go, last first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Class {
+    /// Tiles drawn ahead of the scroll.
+    Prefetch,
+    /// Edit mode's reads of a page, which wait for the tiles on screen.
+    PageRead,
+    /// Tiles on screen, print bands and the Properties dialog's read.
+    OnScreen,
+    /// Every other request about the document.
+    Document,
+}
+
+/// Whether `query` is one of Edit mode's reads of a page, which wait for the tiles on screen.
+const fn is_page_read(query: &Query) -> bool {
+    matches!(
+        query,
+        Query::AddedObjects { .. } | Query::ContentObjects { .. } | Query::TextRuns { .. } | Query::PathDetails { .. }
+    )
+}
+
 /// A job and its place in line.
 struct Queued {
-    class: u8,
+    class: Class,
     seq: u64,
     job: Job,
 }
@@ -285,6 +315,45 @@ mod tests {
         queue.push(tile(1, Priority::Prefetch));
         queue.push(print_band(2));
         assert_eq!(order(&queue, 1), vec![Some(ReqId(2))]);
+    }
+
+    fn content_objects(req: u64, urgent: bool) -> Job {
+        Job::Query {
+            req: ReqId(req),
+            doc: DocId(1),
+            query: Query::ContentObjects { index: 0 },
+            urgent,
+        }
+    }
+
+    #[test]
+    fn a_visible_tile_should_go_before_the_page_reads_queued_ahead_of_it() {
+        let queue = Queue::default();
+        queue.push(content_objects(1, false));
+        queue.push(tile(2, Priority::Prefetch));
+        queue.push(tile(3, Priority::Visible));
+        assert_eq!(order(&queue, 3), [Some(ReqId(3)), Some(ReqId(1)), Some(ReqId(2))]);
+    }
+
+    #[test]
+    fn an_urgent_page_read_should_go_before_visible_tiles() {
+        let queue = Queue::default();
+        queue.push(tile(1, Priority::Visible));
+        queue.push(content_objects(2, true));
+        assert_eq!(order(&queue, 2), [Some(ReqId(2)), Some(ReqId(1))]);
+    }
+
+    #[test]
+    fn a_read_that_is_not_a_page_read_should_go_before_visible_tiles() {
+        let queue = Queue::default();
+        queue.push(tile(1, Priority::Visible));
+        queue.push(Job::Query {
+            req: ReqId(2),
+            doc: DocId(1),
+            query: Query::Outline,
+            urgent: false,
+        });
+        assert_eq!(order(&queue, 2), [Some(ReqId(2)), Some(ReqId(1))]);
     }
 
     fn order(queue: &Queue, n: usize) -> Vec<Option<ReqId>> {

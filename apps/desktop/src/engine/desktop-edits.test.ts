@@ -12,8 +12,37 @@ const OPEN = written.files["r6-user.pdf"].password;
 const OWNER = written.owner_password;
 const USER = listed.files["r4-aes-128-user.pdf"].user;
 
+/**
+ * Undoes or redoes `steps` entries with `revert` in one call, as the engine's walk does: one that
+ * fails takes back those before it, newest first, and the call fails, unless one before it was
+ * skipped, when the walk ends there. `report` makes the answer.
+ */
+function walk(
+  revert: (way: "undo" | "redo") => EditOutcome,
+  report: (touched: string[], reversal: EditOutcome["reversal"]) => EditOutcome,
+  way: "undo" | "redo",
+  steps: number,
+): EditOutcome {
+  const walked: NonNullable<EditOutcome["reversal"]>[] = [];
+  const touched = new Set<string>();
+  try {
+    for (let n = 0; n < steps; n++) {
+      const outcome = revert(way);
+      if (outcome.reversal === null) throw new Error("history-mismatch");
+      walked.push(outcome.reversal);
+      for (const id of outcome.touched) touched.add(id);
+    }
+  } catch (e) {
+    // A skipped move left nothing to take back: the walk ends before the failing move instead.
+    if (walked.includes("skipped")) return { ...report([...touched], walked.at(-1) ?? null), walked };
+    for (const _ of walked) revert(way === "undo" ? "redo" : "undo");
+    throw e;
+  }
+  return { ...report([...touched], walked.at(-1) ?? null), walked };
+}
+
 /** A stand-in engine: three pages, `rotatePage` ops, and undo/redo stacks of rotations. */
-function engine(options: { readonly failRedoAfter?: number } = {}) {
+function engine(options: { readonly failRedoAfter?: number; readonly skipRedoOfPage?: number } = {}) {
   const rotations = [0, 0, 0];
   /** The file on disk: the rotations a restarted engine opens. */
   const file = [0, 0, 0];
@@ -73,6 +102,8 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
     const [from, to] = way === "undo" ? [done, undone] : [undone, done];
     const entry = from.pop();
     if (entry === undefined) return report([], null, false);
+    // A redo that a later change replaced restores nothing, and its entry goes.
+    if (way === "redo" && entry.page === options.skipRedoOfPage) return report([], "skipped", false);
     rotations[entry.page] = way === "undo" ? entry.before : entry.after;
     to.push(entry);
     return report([`p${entry.page + 1}.0`], "applied");
@@ -100,6 +131,7 @@ function engine(options: { readonly failRedoAfter?: number } = {}) {
       if (request.kind === "security" || request.kind === "authenticateOwner") throw new Error("not this engine");
       const done = barrier(request);
       if (done !== undefined) return Promise.resolve(done);
+      if (request.kind === "walk") return Promise.resolve(walk(revert, report, request.way, request.steps));
       return Promise.resolve(request.kind === "apply" ? apply(request.log) : revert(request.kind as "undo" | "redo"));
     } catch (e) {
       return Promise.reject(e);
@@ -273,6 +305,72 @@ describe("the desktop edit session", () => {
       expect([fake.state.rewrite, fake.rotations[0], fake.calls.at(-1)]).toEqual([true, 0, "undo"]);
     });
 
+    it("moves over plain steps in one engine call each way, as single undos and redos would", async () => {
+      const fake = engine();
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      for (const page of [1, 2, 3]) await edits.apply(turn(page), `Rotate page ${page}`);
+      fake.calls.length = 0;
+      const back = await edits.goTo(0);
+      const atStart = { calls: [...fake.calls], rotations: [...fake.rotations], position: edits.history().position };
+      fake.calls.length = 0;
+      await edits.goTo(3);
+      expect({
+        atStart,
+        reverted: back.reverted?.map((m) => m.step.label),
+        touched: back.pages.map((page) => page.id).sort(),
+        atEnd: { calls: [...fake.calls], rotations: [...fake.rotations], position: edits.history().position },
+      }).toEqual({
+        atStart: { calls: ["walk"], rotations: [0, 0, 0], position: 0 },
+        reverted: ["Rotate page 3", "Rotate page 2", "Rotate page 1"],
+        touched: ["p1.0", "p2.0", "p3.0"],
+        atEnd: { calls: ["walk"], rotations: [90, 90, 90], position: 3 },
+      });
+    });
+
+    it("walks only as far as the goal a skipped redo lowered, before a rewrite step and plain steps", async () => {
+      const fake = engine({ skipRedoOfPage: 0 });
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      await edits.apply(turn(1), "A");
+      await edits.apply(sanitise, "R");
+      await edits.apply(turn(2), "C");
+      await edits.apply(turn(3), "D");
+      await edits.apply(turn(2, 180), "E");
+      await edits.goTo(0);
+      // A's redo is skipped and A goes: four steps done becomes R, C and D, with E still undone.
+      await edits.goTo(4);
+      const { steps, position } = edits.history();
+      expect([steps.map((s) => s.label), position, [...fake.rotations]]).toEqual([
+        ["R", "C", "D", "E"],
+        3,
+        [0, 90, 90],
+      ]);
+    });
+
+    it("takes back a move whose walk ended early at a failure after a skipped redo, without diverging", async () => {
+      const fake = engine({ skipRedoOfPage: 0, failRedoAfter: 2 });
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      for (const page of [1, 2, 3]) await edits.apply(turn(page), `Rotate page ${page}`);
+      await edits.goTo(0);
+      // Page 1's redo is skipped, page 2's goes, page 3's fails: the walk answers two, then page 3's redo alone fails.
+      await expect(edits.goTo(3)).rejects.toThrow("render-failed");
+      const { steps, position, diverged } = edits.history();
+      expect([steps.map((s) => s.label), position, diverged, [...fake.rotations]]).toEqual([
+        ["Rotate page 2", "Rotate page 3"],
+        0,
+        false,
+        [0, 0, 0],
+      ]);
+    });
+
+    it("leaves the document and the history as they were when a move over plain steps fails half way", async () => {
+      const fake = engine({ failRedoAfter: 1 });
+      const edits = new DesktopEdits(fake.run, fake.pages);
+      for (const page of [1, 2, 3]) await edits.apply(turn(page), `Rotate page ${page}`);
+      await edits.goTo(0);
+      await expect(edits.goTo(3)).rejects.toThrow("render-failed");
+      expect([edits.history().position, [...fake.rotations]]).toEqual([0, [0, 0, 0]]);
+    });
+
     it("jumps over [R1, E2, R3] in one call each way, the rewrite following", async () => {
       const fake = engine();
       const edits = new DesktopEdits(fake.run, fake.pages);
@@ -394,11 +492,8 @@ describe("the desktop edit session", () => {
     await edits.apply(turn(2), "two");
     await edits.goTo(0);
     await expect(edits.goTo(2)).rejects.toThrow("render-failed");
-    expect([edits.history().position, fake.rotations, fake.calls.slice(-3)]).toEqual([
-      0,
-      [0, 0, 0],
-      ["redo", "redo", "undo"],
-    ]);
+    // Both moves go as one walk each; the engine takes back the redo that went before the failure.
+    expect([edits.history().position, fake.rotations, fake.calls.slice(-2)]).toEqual([0, [0, 0, 0], ["walk", "walk"]]);
   });
 
   it("runs calls in order: an undo sent with an edit waits for it", async () => {
@@ -566,8 +661,8 @@ describe("the desktop edit session", () => {
       createdOutlineItems: [],
       createdAnnotations: [],
       outlineRepaired: false,
-      // `sanitised` is left out when no sanitise ran, as in the fixture.
-    } satisfies Record<Exclude<keyof EditOutcome, "sanitised" | "security">, unknown>;
+      // `sanitised` is left out when no sanitise ran, and `walked` for a call that isn't a walk, as in the fixture.
+    } satisfies Record<Exclude<keyof EditOutcome, "sanitised" | "security" | "walked">, unknown>;
     expect([Object.keys(fixture).sort(), ["applied", "partial", "skipped"].includes(fixture.reversal)]).toEqual([
       Object.keys(sample).sort(),
       true,

@@ -562,6 +562,7 @@ fn an_edit_outcome_should_reach_the_webview_in_the_shape_its_client_reads() {
         outline_repaired: false,
         sanitised: None,
         security: None,
+        walked: Vec::new(),
     });
     assert_eq!(serde_json::to_value(outcome).unwrap(), fixture);
 }
