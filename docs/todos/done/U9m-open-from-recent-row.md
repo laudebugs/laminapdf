@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9m` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9f](../done/U9f-motion-and-feel.md) |
+| Depends on | [U9f](./U9f-motion-and-feel.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9m-open-from-card` |
 | PR title | `feat(ui): a document grows out of its Recent row and shrinks back into it` |
 | Size | S |
-| PR | — |
+| PR | [#1121](https://github.com/laudebugs/laminapdf/pull/1121) |
 
 ## Goal
 
@@ -40,18 +40,18 @@ U9f opens a document from the home screen (#1118 runs that switch for the whole 
 
 ## Tasks
 
-- [ ] `RecentList` marks the row of the entry the app names (`origin`) with `data-document-origin`
-- [ ] The web reader names that entry by the fingerprint of the document opening, open or last closed, and marks the viewer with `data-document-view` while its document has a row
-- [ ] `view-switch.css`: during `open` and `close`, the marked row and viewer pair as `paper-document`, above the home screen; the home screen only fades
-- [ ] Browser tests for the pairing and its fallback
-- [ ] `docs/guidelines/motion.md` §3
+- [x] `RecentList` marks the row of the entry the app names (`origin`) with `data-document-origin`
+- [x] The web reader names that entry by the fingerprint of the document opening, open or last closed, and marks the viewer with `data-document-view` while its document has a row
+- [x] `view-switch.css`: during `open` and `close`, the marked row and viewer pair as `paper-document`, above the home screen; the home screen only fades
+- [x] Browser tests for the pairing and its fallback
+- [x] `docs/guidelines/motion.md` §3
 
 ## Acceptance criteria
 
-- [ ] Opening a listed document captures the row and the viewer under one name, and the row's group ends on the viewer's box
-- [ ] Closing it ends on the row's box
-- [ ] A document with no row names nothing but the home screen, which fades with no slide
-- [ ] Every switch still finishes within 300 ms, and under reduced motion nothing is captured
+- [x] Opening a listed document captures the row and the viewer under one name, and the row's group ends on the viewer's box
+- [x] Closing it ends on the row's box
+- [x] A document with no row names nothing but the home screen, which fades with no slide
+- [x] Every switch still finishes within 300 ms, and under reduced motion nothing is captured
 
 ## Post-merge checks
 
@@ -59,7 +59,7 @@ None.
 
 ## Tests
 
-A browser test in `packages/ui` for the row's mark; e2e tests in `apps/web` that read the view transition's named parts on open and close, with and without a listed row.
+A browser test in `packages/ui` for the row's mark, and view-switch browser tests for the pair and for a document with no row; e2e tests in `apps/web` (`recent-row-motion.e2e.test.ts`) that measure how far the document box's move gets on open and close, with and without a row, and from Continue reading at startup. Under reduced motion every switch is a plain update, which the existing view-switch tests check for every kind.
 
 ## Docs to update
 
