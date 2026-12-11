@@ -7,6 +7,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/empty-state.js";
+import { LoadingStatus, Skeleton, Skeletons } from "../components/progress.js";
 import { message } from "../messages.js";
 import type { ShellLayout } from "../shell/layout.js";
 import { RAIL_DRAWER_QUERY, type RailTab } from "../shell/left-rail.js";
@@ -146,14 +147,56 @@ function OutlinePanel({
     void source.goToOutlineItem(id);
     closeIfCovering();
   };
-  if (outline === "failed") {
-    return (
-      <EmptyState title={message("reader.outline.failed")} headingLevel={3} icon="list">
-        {message("reader.outline.usePages")}
-      </EmptyState>
-    );
-  }
-  if (typeof outline !== "object") return null;
+  const loading = outline === undefined || outline === "loading";
+  return (
+    <>
+      <LoadingStatus loading={loading} label={message("reader.outline.loading")} />
+      {loading ? <OutlineSkeletons /> : null}
+      {outline === "failed" ? (
+        <EmptyState title={message("reader.outline.failed")} headingLevel={3} icon="list">
+          {message("reader.outline.usePages")}
+        </EmptyState>
+      ) : null}
+      {typeof outline === "object" ? <OutlineView items={items} current={current} go={go} editor={editor} /> : null}
+    </>
+  );
+}
+
+/** The widths of the outline's placeholder rows, and which are nested: a short book's first chapters. */
+const OUTLINE_ROWS = [
+  { id: "a", inlineSize: "70%", nested: false },
+  { id: "b", inlineSize: "55%", nested: true },
+  { id: "c", inlineSize: "62%", nested: true },
+  { id: "d", inlineSize: "78%", nested: false },
+  { id: "e", inlineSize: "50%", nested: true },
+  { id: "f", inlineSize: "66%", nested: false },
+] as const;
+
+/** The outline's rows while it is read. */
+function OutlineSkeletons(): ReactNode {
+  return (
+    <Skeletons className="paper-outline-skeletons">
+      {OUTLINE_ROWS.map((row) => (
+        <span key={row.id} className="paper-outline-skeleton" data-nested={row.nested || undefined}>
+          <Skeleton inlineSize={row.inlineSize} />
+        </span>
+      ))}
+    </Skeletons>
+  );
+}
+
+/** The outline once read: the tree, or the empty state when the file has none, with the editor once it has loaded. */
+function OutlineView({
+  items,
+  current,
+  go,
+  editor,
+}: {
+  items: readonly OutlineTreeItem[];
+  current: string | undefined;
+  go: (id: string) => void;
+  editor: OutlineEditorSlot | undefined;
+}): ReactNode {
   const view =
     items.length === 0 ? (
       <EmptyState title={message("reader.outline.none")} headingLevel={3} icon="list">

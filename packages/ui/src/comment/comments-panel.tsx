@@ -21,6 +21,7 @@ import { Checkbox } from "../components/choice.js";
 import { EmptyState } from "../components/empty-state.js";
 import { Select, TextInput } from "../components/field.js";
 import { Notice } from "../components/notice.js";
+import { LoadingStatus, Skeleton, Skeletons } from "../components/progress.js";
 import type { KeyPlatform } from "../components/shortcut-chip.js";
 import { laterCountMessage, laterMessage } from "../later-messages.js";
 import { Menu, type MenuEntry, POPOVER_LAYER } from "../overlays/popover.js";
@@ -66,6 +67,8 @@ export interface CommentFilterSection {
 
 /** Props of `CommentsPanel`. */
 export interface CommentsPanelProps {
+  /** The threads are still being read: the panel shows placeholder cards and says it is loading. */
+  readonly loading?: boolean;
   /** The threads in the file that show on screen, and how many of them are open. */
   readonly total: number;
   readonly open: number;
@@ -305,9 +308,34 @@ function usePanelFocus({ focus, onFocused }: CommentsPanelProps) {
   return root;
 }
 
+/** Placeholder cards while the threads are read: an author line and two lines of text each. */
+const SKELETON_CARDS = ["a", "b", "c"] as const;
+
+/** The list's placeholder cards. */
+function CommentSkeletons(): ReactNode {
+  return (
+    <Skeletons className="paper-comments-skeletons">
+      {SKELETON_CARDS.map((id) => (
+        <span key={id} className="paper-comments-skeleton">
+          <Skeleton inlineSize="40%" />
+          <Skeleton />
+          <Skeleton inlineSize="70%" />
+        </span>
+      ))}
+    </Skeletons>
+  );
+}
+
+/** The header's count: none while the threads load, how many a filter shows, or how many there are. */
+function countLine(props: CommentsPanelProps, filtered: boolean, shown: number): string | null {
+  if (props.loading) return null;
+  if (filtered) return laterMessage("comments.shown", { shown, count: props.total });
+  return laterCountMessage(props.total, { one: "comments.count.one", many: "comments.count" }, { open: props.open });
+}
+
 /** The Comments panel (C04). */
 export function CommentsPanel(props: CommentsPanelProps): ReactNode {
-  const { total, groups } = props;
+  const { total, groups, loading = false } = props;
   const shown = groups.flatMap((g) => g.threads);
   // Shown comments that the counts include. "Select all shown" ticks only these; a hidden one is ticked by hand.
   const counted = shown.filter((t) => t.hidden !== true);
@@ -326,10 +354,9 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
             {laterMessage("comments.title")}
           </h2>
           <p className="paper-comments-count" aria-live="polite">
-            {filtered
-              ? laterMessage("comments.shown", { shown: counted.length, count: total })
-              : laterCountMessage(total, { one: "comments.count.one", many: "comments.count" }, { open: props.open })}
+            {countLine(props, filtered, counted.length)}
           </p>
+          <LoadingStatus loading={loading} label={laterMessage("comments.loading")} />
         </div>
         <div className="paper-comments-header-buttons">
           <MoreMenu props={props} />
@@ -338,7 +365,9 @@ export function CommentsPanel(props: CommentsPanelProps): ReactNode {
           )}
         </div>
       </header>
-      {empty ? (
+      {loading ? (
+        <CommentSkeletons />
+      ) : empty ? (
         <EmptyState title={laterMessage("comments.empty.title")} headingLevel={3}>
           {laterMessage("comments.empty.body")}
         </EmptyState>

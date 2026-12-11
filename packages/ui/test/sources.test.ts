@@ -74,7 +74,7 @@ const SECTIONS: Record<string, string[]> = {
   "7.19 Form controls": ["TextInput", "TextArea", "Select", "Checkbox", "RadioGroup", "Radio", "Switch"],
   "7.20 Toast and notice": ["Notice", "Toast"],
   "7.21 Empty state": ["EmptyState"],
-  "7.22 Progress": ["ProgressBar", "Skeleton"],
+  "7.22 Progress": ["ProgressBar", "Skeletons", "Skeleton"],
   "7.9 Selection mini toolbar": ["SelectionToolbar", "SelectionToolbarDivider"],
   "7.10 Command palette": ["CommandPalette"],
   "7.16 Bottom sheet": ["BottomSheet"],
@@ -102,6 +102,7 @@ describe("the design language's §7", () => {
     const parts = new Set([
       "TabPanel",
       "Radio",
+      "Skeleton",
       "Dialog",
       "ToastRegion",
       "Menu",

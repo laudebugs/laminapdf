@@ -13,6 +13,7 @@ import type { ShellLayout } from "../shell/layout.js";
 import type { ModeRegistry, ModesState } from "../shell/modes.js";
 import { usePhone } from "../shell/phone.js";
 import { type ExternalStore, useStoreState } from "../state/hooks.js";
+import { useViewSwitch } from "../view-switch.js";
 
 /** Props of `ReaderShell`. */
 export interface ReaderShellProps {
@@ -51,14 +52,29 @@ function useFocus(layout: ShellLayout | undefined): boolean {
   return useStoreState<{ readonly focus: boolean }, boolean>(layout ?? NO_LAYOUT, (s) => s.focus);
 }
 
+/** No modes, the same object at every read, as `useSyncExternalStore` needs. */
+const NO_MODES_STATE: ModesState = { modes: [], current: undefined };
+
 const NO_MODES: ExternalStore<ModesState> = {
-  getState: () => ({ modes: [], current: undefined }),
+  getState: () => NO_MODES_STATE,
   subscribe: () => () => undefined,
 };
 
-/** The current mode's toolbar, or undefined without modes or for a mode without one. */
+/**
+ * The current mode's toolbar, or undefined without modes or for a mode without one. A switch of
+ * mode cross-fades it: the registry switches at once, so commands act in the new mode straight
+ * away, and only the row on screen keeps the old toolbar for the frame the browser captures.
+ */
 function useModeToolbar(modes: ModeRegistry | undefined): (() => ReactNode) | undefined {
-  return useStoreState(modes ?? NO_MODES, (s) => s.modes.find((m) => m.id === s.current)?.toolbar);
+  const store = modes ?? NO_MODES;
+  const current = useStoreState(store, (s) => s.current ?? "");
+  const registered = useStoreState(store, (s) => s.modes);
+  // A mode that left the registry (its document closing) is no switch: it would cut short the
+  // close's own view switch.
+  const shown = useViewSwitch(current, (from, to) =>
+    from === to || !registered.some((m) => m.id === from) ? undefined : "mode",
+  );
+  return registered.find((m) => m.id === shown)?.toolbar;
 }
 
 /**

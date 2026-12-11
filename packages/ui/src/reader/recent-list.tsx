@@ -12,6 +12,7 @@
 import { type ReactNode, useId } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { Button } from "../components/button.js";
+import { LoadingStatus, Skeleton, Skeletons } from "../components/progress.js";
 import { countMessage, message } from "../messages.js";
 import type { RecentFile } from "../platform/types.js";
 
@@ -24,6 +25,8 @@ export interface ContinueReading {
 
 /** Props of `RecentList`. */
 export interface RecentListProps {
+  /** The list is still being read from storage: placeholder rows show, and the list says it is loading. */
+  loading?: boolean;
   /** Newest first. */
   entries: readonly RecentFile[];
   /** An entry was pressed. */
@@ -185,7 +188,62 @@ export function RecentList({
   stoppedAt,
   continueReading,
   locale,
+  loading = false,
 }: RecentListProps): ReactNode {
+  return (
+    <>
+      <LoadingStatus loading={loading} label={message("recent.loading")} />
+      {loading ? (
+        <RecentSkeletons />
+      ) : (
+        <RecentSections
+          entries={entries}
+          onOpen={onOpen}
+          onClear={onClear}
+          {...(onRemove === undefined ? {} : { onRemove })}
+          {...(stoppedAt === undefined ? {} : { stoppedAt })}
+          continueReading={continueReading}
+          {...(locale === undefined ? {} : { locale })}
+        />
+      )}
+    </>
+  );
+}
+
+/** Placeholder rows while the list is read: a name and the line under it, as wide as a short file's. */
+const SKELETON_ROWS = [
+  { id: "a", name: "45%", meta: "30%" },
+  { id: "b", name: "60%", meta: "25%" },
+  { id: "c", name: "38%", meta: "32%" },
+] as const;
+
+/** The Recent section's placeholder: its title and three rows. */
+function RecentSkeletons(): ReactNode {
+  return (
+    <Skeletons className="paper-recent">
+      <Skeleton inlineSize="6em" />
+      <div className="paper-recent-list">
+        {SKELETON_ROWS.map((row) => (
+          <div key={row.id} className="paper-recent-skeleton">
+            <Skeleton inlineSize={row.name} />
+            <Skeleton inlineSize={row.meta} />
+          </div>
+        ))}
+      </div>
+    </Skeletons>
+  );
+}
+
+/** Continue reading and the Recent section, or nothing while the list is empty. */
+function RecentSections({
+  entries,
+  onOpen,
+  onClear,
+  onRemove,
+  stoppedAt,
+  continueReading,
+  locale,
+}: Omit<RecentListProps, "loading">): ReactNode {
   const heading = useId();
   const rest = entries.filter((entry) => entry.id !== continueReading?.entry.id);
   if (rest.length === 0 && continueReading === undefined) return null;

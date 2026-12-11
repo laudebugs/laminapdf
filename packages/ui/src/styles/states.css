@@ -89,6 +89,18 @@
     }
   }
 
+  /* Press feedback: the controls people press most shrink a little while held (motion-press-scale,
+     1 under reduced motion), at once like the pressed fill, and grow back with it on release. The
+     scale is listed with the colours, so release animates it too; it is a transform, so nothing
+     around the control moves. */
+  :where(.paper-button, .paper-icon-button, .paper-toggle, .paper-tool-toggle, .paper-swatch) {
+    transition-property: --ui-state-layer, background-color, border-color, color, scale;
+
+    &[data-pressed]:not([data-disabled], [data-pending]) {
+      scale: var(--paper-motion-press-scale);
+    }
+  }
+
   /* Hover as a fill: buttons, toggles, status items, swatches, page-appearance chips, colour
      palette cards and outline rows. Tabs and modes darken their label instead, and a menu item or
      command palette row's focus tint already follows the pointer. */
