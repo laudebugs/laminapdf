@@ -62,6 +62,25 @@ export interface Settings {
   readonly registry: SettingsRegistry;
 }
 
+/** The choices in use now, by command, which the command palette and the menus tick. */
+function useChecked(
+  appearance: Appearance,
+  pageAppearance: PageAppearanceControls["current"],
+  pageLayout: PageLayout["current"],
+): Settings["checked"] {
+  const { theme, palette, accent } = appearance;
+  return useMemo(
+    () => ({
+      "view.theme": theme,
+      "view.palette": palette,
+      "view.accent": accent,
+      "view.page-appearance": pageAppearance,
+      "view.page-layout": pageLayout,
+    }),
+    [theme, palette, accent, pageAppearance, pageLayout],
+  );
+}
+
 /**
  * The appearance, the View settings popover (with `page`'s Page appearance section), View ▸ Page
  * layout (`layout`), the Settings dialog with its Appearance section and the Keyboard shortcuts
@@ -133,10 +152,7 @@ export function useSettings(openPalette: () => void, page: PageAppearanceControl
       />
     </>
   );
-  const checked = useMemo(
-    () => ({ "view.theme": appearance.theme, "view.palette": appearance.palette, "view.accent": appearance.accent }),
-    [appearance.theme, appearance.palette, appearance.accent],
-  );
+  const checked = useChecked(appearance, page.current, layout.current);
   return { appearance, actions, checked, viewButton, dialogs, registry };
 }
 

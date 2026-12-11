@@ -6,7 +6,7 @@
 // one ticked, the highlighted one previewed where the command can. The shell (`CommandPalette`)
 // draws it.
 
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/empty-state.js";
 import { message } from "../messages.js";
 import { CommandPalette, type PaletteItem, type PaletteSection } from "../overlays/palette.js";
@@ -223,6 +223,8 @@ interface ChoiceStep {
   readonly open: (id: CommandId) => void;
   /** Previews the choice on the row `rowId`, if the command can. */
   readonly preview: (rowId: string) => void;
+  /** Puts back the look a preview replaced, staying in the step: the query changed, and the previewed row may be gone. */
+  readonly unpreview: () => void;
   /** Leaves the step; the look it previewed goes back. */
   readonly leave: () => void;
   /** Ends the preview without putting the old look back: the command about to run sets the previewed look, and restoring the old one first would make the window flash. */
@@ -241,6 +243,8 @@ function useChoiceStep({ registry, context }: Scope): ChoiceStep {
     undoPreview.current?.();
     undoPreview.current = undefined;
   };
+  // A palette that goes away mid-step (its window's document closed) leaves no preview behind.
+  useEffect(() => () => undoPreview.current?.(), []);
   return {
     command,
     title: command === undefined ? undefined : registry.title(command, context),
@@ -252,6 +256,7 @@ function useChoiceStep({ registry, context }: Scope): ChoiceStep {
       undo();
       undoPreview.current = preview(value);
     },
+    unpreview: undo,
     leave: () => {
       undo();
       setId(undefined);
@@ -348,6 +353,7 @@ export function RegistryPalette({ isOpen, onOpenChange, recent: given }: Registr
       onQueryChange={(next) => {
         setQuery(next);
         argumentStep.retype();
+        choiceStep.unpreview();
       }}
       sections={sections}
       onAction={onAction}
