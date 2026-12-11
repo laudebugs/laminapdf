@@ -32,7 +32,7 @@ The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/arti
 - Plum, Amethyst and Forest's dark colours: the ground, surface, gutter, hairline and accent tint at about a third of their chroma in OKLCH, the text at half, the accent at 60%, each darkened or lightened until every contrast pair the token checks hold still passes
 - Clay removed from the tokens, the reader, the desktop's menus and window colours and the tests; a stored `clay` (web and desktop) reads as Paper
 - The palette's second step: a command with `choices` opens a list of them, with the command's name as a chip in the field; ↑ ↓ and Enter pick, the current choice is ticked, typing filters, Backspace in the empty field goes back, Esc closes
-- Mode and Theme declare their choices; Theme's rows show each palette's ground and accent as a swatch, and the highlighted theme previews behind the palette, put back on Esc
+- Mode and Palette declare their choices; Palette's rows show each palette's ground and accent as a swatch, and the highlighted choice previews behind the palette, put back on Esc
 - Typed arguments keep working: "theme dark" and Enter still sets Dark
 
 **Out of scope** (and which todo covers it)
@@ -45,14 +45,14 @@ The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/arti
 - [ ] Tokens: the three dark palettes' new colours; Clay's palette removed; contrast tables regenerated
 - [ ] Reader and desktop: Clay out of `UI_PALETTES`, the messages, `appearance.js`, `Palette` and `menus.json`; a stored `clay` reads as Paper
 - [ ] The palette's second step, its keys, filtering and current choice
-- [ ] Mode and Theme's choices; Theme's swatches and its live preview, reverted on Esc
+- [ ] Mode and Palette's choices; Palette's swatches and the live preview, reverted on Esc
 - [ ] Design language: the palettes (§2.9) and the command palette's second step
 
 ## Acceptance criteria
 
-- [ ] In the palette, Mode, Enter, ↓ Enter sets the next mode with no typing; the same for Theme
+- [ ] In the palette, Mode, Enter, ↓ ↓ Enter sets Dark, the second mode, with no typing; the same for Palette
 - [ ] Esc while previewing a theme puts the previous theme back
-- [ ] The second step is announced as a listbox named after the command, and the current choice as selected
+- [ ] The second step is announced as a listbox named after the command, and the current choice with "Current" in its description
 - [ ] "theme dark" and Enter still sets Dark
 - [ ] A stored Clay opens as Paper, on the web and on the desktop
 - [ ] Every palette passes the token contrast checks in light and dark
