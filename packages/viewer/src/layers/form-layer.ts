@@ -212,17 +212,18 @@ function focusedWidget(element: Element | null): string | undefined {
  * `change`, and on `blur` too, since Firefox fires no `change` for an input with a list or one
  * whose focus moves away in a key handler. Each text is handed over once; a text `end` refuses
  * (the host said no) can be typed again. A control taken out of the page by a remount hands
- * nothing over: it goes back in, and its visit goes on. The result's `reset` says what the control
+ * nothing over (`moving`): it goes back in, and its visit goes on. The result's `reset` says what the control
  * holds now without having been typed (a value put back, or shown for editing).
  */
 function onVisitEnd(
   el: HTMLInputElement | HTMLTextAreaElement,
   shown: string,
   end: (typed: string) => Promise<boolean>,
+  moving: () => boolean,
 ): { reset: (text: string) => void } {
   let handed = shown;
   const done = () => {
-    if (!el.isConnected || el.value === handed) return;
+    if (!el.isConnected || moving() || el.value === handed) return;
     handed = el.value;
     void end(el.value).then((taken) => {
       if (!taken) handed = el.value;
@@ -282,6 +283,13 @@ export class FormLayer implements PageLayer {
    * taken out of the page loses what was typed without a `change`. It goes back in its place.
    */
   #kept: HTMLElement | undefined;
+  /**
+   * The focus element of a control taken out of the page by a remount while focused, until the
+   * layer focuses it again. Its blur and its focus then belong to the same visit, which goes on:
+   * browsers report the removal differently (Chromium blurs it as the focus next moves, when it is
+   * back in the page; WebKit and Firefox don't blur it), so the layer says, not the events.
+   */
+  readonly #moving = new WeakSet<HTMLElement>();
 
   constructor(viewer: FormViewer, options: FormLayerOptions) {
     this.#viewer = viewer;
@@ -385,6 +393,7 @@ export class FormLayer implements PageLayer {
     if (focused !== undefined) {
       this.#refocus = { id: focused, reveal: false };
       this.#kept = this.#controlIn(view.box, focused);
+      if (this.#kept !== undefined) this.#moving.add(focusOf(this.#kept));
     }
     view.box.remove();
     this.#pages.delete(page);
@@ -485,6 +494,7 @@ export class FormLayer implements PageLayer {
     this.#refocus = undefined;
     if (refocus.reveal) reveal(el);
     else focusOf(el).focus({ preventScroll: true });
+    this.#moving.delete(focusOf(el));
   }
 
   /** The access field `field` has now: agreed locks are open. */
@@ -608,7 +618,12 @@ export class FormLayer implements PageLayer {
     el.readOnly = frozen(access);
     if (el.readOnly) el.setAttribute("aria-readonly", "true");
     this.#shape(el, behaviour);
-    const visit = onVisitEnd(el, el.value, (typed) => this.#finishVisit(field, el, typed));
+    const visit = onVisitEnd(
+      el,
+      el.value,
+      (typed) => this.#finishVisit(field, el, typed),
+      () => this.#moving.has(el),
+    );
     if (checked && !el.readOnly) this.#editable(field, el, visit);
     return el;
   }
@@ -637,14 +652,19 @@ export class FormLayer implements PageLayer {
   /**
    * A field with a format shows its value as the format writes it, and as it is stored while it is
    * being edited (as Acrobat does). Its entry is checked when the visit ends.
+   *
+   * The stored value goes in when a visit starts: an edit to another field remounts the page,
+   * which takes the focused control out and puts it back, and the layer focuses it again. That
+   * blur and focus are the same visit (`#moving`), and what was typed stays.
    */
   #editable(field: FormField, el: HTMLInputElement | HTMLTextAreaElement, visit: { reset: (t: string) => void }): void {
     el.addEventListener("focus", () => {
-      if (this.#problems.has(field.id)) return;
+      if (this.#moving.has(el) || this.#problems.has(field.id)) return;
       el.value = textOf(this.#valueOf(field));
       visit.reset(el.value);
     });
     el.addEventListener("blur", () => {
+      if (this.#moving.has(el)) return;
       // An entry that changed is shown as the host answers it; one that didn't, as it was.
       if (this.#problems.has(field.id) || el.value !== textOf(this.#valueOf(field))) return;
       el.value = this.#shown[field.id]?.shown ?? el.value;
@@ -722,9 +742,14 @@ export class FormLayer implements PageLayer {
     return undefined;
   }
 
-  /** Field `field` refused `typed`: it keeps the text, shows `message`, and hands nothing over. */
+  /**
+   * Field `field` refused `typed`: it keeps the text, shows `message`, and hands nothing over. The
+   * answer comes after the visit ends, so an edit to another field may have made the control anew
+   * meanwhile, showing the stored value: the typed text goes back in.
+   */
   #refuse(field: FormField, typed: string, message: string): void {
     this.#problems.set(field.id, { typed, message, announced: false });
+    for (const el of this.#textControlsOf(field.id)) if (el.value !== typed) el.value = typed;
     this.#decorateAll();
     this.#options.onProblem?.(field, message);
   }
@@ -746,18 +771,21 @@ export class FormLayer implements PageLayer {
     }
   }
 
+  /** The text controls of field `id` on the mounted pages. */
+  #textControlsOf(id: string): (HTMLInputElement | HTMLTextAreaElement)[] {
+    return [...this.#pages.values()].flatMap((view) => [
+      ...view.box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(`[data-field-id="${CSS.escape(id)}"]`),
+    ]);
+  }
+
   /** Forgets every refused entry and shows each field's last valid value: the person chose to go on without them. */
   discardProblems(): void {
     const ids = [...this.#problems.keys()];
     this.#problems.clear();
     for (const id of ids) {
-      for (const view of this.#pages.values()) {
-        for (const el of view.box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-          `[data-field-id="${CSS.escape(id)}"]`,
-        )) {
-          const stored = textOf(this.#values.get(id));
-          el.value = this.#shown[id]?.shown ?? stored;
-        }
+      for (const el of this.#textControlsOf(id)) {
+        const stored = textOf(this.#values.get(id));
+        el.value = this.#shown[id]?.shown ?? stored;
       }
     }
     this.#decorateAll();
@@ -892,13 +920,14 @@ export class FormLayer implements PageLayer {
       chosen[0] === undefined ? "" : (field.options.find((o) => o.export === chosen[0])?.display ?? chosen[0]);
     input.readOnly = frozen(access);
     Object.assign(input.style, { width: "100%", height: "100%", boxSizing: "border-box" });
-    onVisitEnd(input, input.value, (typed) => {
+    const end = (typed: string) => {
       const known = field.options.find((o) => o.display === typed)?.export ?? typed;
       return this.#commit(field, typed === "" ? { type: "clear" } : { type: "choice", value: [known] }, () => {
         const now = choicesOf(this.#valueOf(field))[0];
         input.value = now === undefined ? "" : (field.options.find((o) => o.export === now)?.display ?? now);
       });
-    });
+    };
+    onVisitEnd(input, input.value, end, () => this.#moving.has(input));
     wrap.append(input, list);
     return wrap;
   }
