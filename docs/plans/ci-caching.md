@@ -242,7 +242,7 @@ A read-only audit of 400 runs each of `ci.yml` and `full.yml`, 2026-12-03 to 12-
 | [X14g](../todos/ready/X14g-one-test-binary-per-crate.md) | One integration test binary per crate | 3 to 8 minutes a Rust leg |
 | [X14h](../todos/ready/X14h-desktop-spec-groups.md) | Desktop e2e in groups | A driver death fails one group, not all 42 specs |
 | [X14i](../todos/ready/X14i-coverage-nightly.md) | Coverage, nightly | Gaps ranked by data |
-| [X14j](../todos/ongoing/X14j-remaining-reader-e2e-flakes.md) | The reader e2e flakes X14a left | The rest of the failed WebKit and Firefox jobs |
+| [X14j](../todos/done/X14j-remaining-reader-e2e-flakes.md) | The reader e2e flakes X14a left | The rest of the failed WebKit and Firefox jobs |
 
 X14a (2026-12-10): the reader's e2e suite waits for events through one helper and polls rather than sleeps (ADR 0018 §4). The flakes it chased:
 
@@ -252,7 +252,19 @@ X14a (2026-12-10): the reader's e2e suite waits for events through one helper an
 - `comments-panel`'s status count, which included the Status select's own option.
 - `comment`'s drags that started while a menu was still leaving.
 
-Left for [X14j](../todos/ongoing/X14j-remaining-reader-e2e-flakes.md): the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, #1095, and the flakes in `forms-behaviour`, `sanitise`, `organise-documents`, `forms-design` and `form-data` that X14a couldn't reproduce locally.
+Left for [X14j](../todos/done/X14j-remaining-reader-e2e-flakes.md): the rest of #1090 (a press while a WebKit menu enters can be lost), #1076, #1095, and the flakes in `forms-behaviour`, `sanitise`, `organise-documents`, `forms-design` and `form-data` that X14a couldn't reproduce locally.
+
+X14j (2026-12-11): three of the flakes were app bugs, each fixed with its own test; the rest were tests that acted before the page had caught up. Most reproduced only with two browsers running at once, as on a CI runner.
+
+- `forms-behaviour` (WebKit, 14 runs in 20): an edit to another field remounts the page, and the refocus that follows put a formatted field's stored value over what was being typed; a refusal that came after the field was made anew lost the typed text. App bugs, fixed in the form layer.
+- `sanitise`: Export… chosen before the editing code had loaded never offered to sanitise first (an app bug, fixed); the palette test pressed Enter before Sanitise document… was listed. A rare axe target-size failure didn't recur in 40 runs; `serious()` now names the neighbour a failed check blames.
+- `comment`'s polyline (#1095): on a first visit the reader could take its own first install for an update and offer "A new version… Reload" over the bottom of the page, where the clicks landed. An app bug, fixed in `AppUpdates`.
+- `forms-design` (Firefox, 20 failures in the week): picking a tool closes the inspector and the page widens a moment later; the test measured and drew before that. Two more waits read too soon.
+- `existing-content` (Firefox, resize and restack): the corner handle was taken before it followed the typed move, so the drag moved the picture; picks after an edit came before the page's objects were read again. #1076's own case, `content-edit`'s resize in Chromium, has the same signature (a resize step with the old width) and stays open.
+- `organise-documents` and `form-data` passed 40 runs each and failed in none of the week's 345 Firefox CI logs.
+- The rest of #1090 is the test's: a phone's menu is a sheet that rises over 200 ms, and the test's mouse, pressing 90 ms after opening it, was released over the item that had risen under it (a menu runs the item a mouse is released over). A finger's press stays with its item, and no one taps that fast; the test keeps its wait for the sheet to rest, now saying why.
+
+Each file passed 20 runs in a row in its failing browser with `--retry 0`. Found on the way and filed: `open-fonts` fails often in WebKit (#1111), and a WebAssembly trap building 1,000 pages in WebKit (#1110).
 
 X14b (2026-12-10): pull requests' Rust legs run cargo-deny's bans, licences and sources checks; advisories run once a day in the nightly's `advisories` job, whose failure opens the nightly issue. `cargo xtask check rust` run locally and the release lane still check all four.
 

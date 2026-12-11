@@ -37,7 +37,7 @@ In the week of 2026-12-03, WebKit failed 47 of 147 browser runs and Firefox and 
 **Out of scope** (and which todo covers it)
 
 - Running e2e files in parallel ([X14f](../ready/X14f-parallel-e2e-files.md))
-- The flakes this todo couldn't reproduce locally or didn't reach, listed in [X14j](../ongoing/X14j-remaining-reader-e2e-flakes.md) (moved there on 2026-12-10)
+- The flakes this todo couldn't reproduce locally or didn't reach, listed in [X14j](X14j-remaining-reader-e2e-flakes.md) (moved there on 2026-12-10)
 
 ## Tasks
 
@@ -47,7 +47,7 @@ In the week of 2026-12-03, WebKit failed 47 of 147 browser runs and Firefox and 
 ## Acceptance criteria
 
 - [x] No `waitForTimeout` left in `apps/web/e2e`, or each one left says why it can't be a poll
-- [x] Each test this todo fixed passes 20 runs in a row in its failing browser (the rest moved to [X14j](../ongoing/X14j-remaining-reader-e2e-flakes.md))
+- [x] Each test this todo fixed passes 20 runs in a row in its failing browser (the rest moved to [X14j](X14j-remaining-reader-e2e-flakes.md))
 - [x] The `waitForEvent` helper is the only way the suite waits for an event
 
 ## Post-merge checks

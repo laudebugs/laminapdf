@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `X14j` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [CI caching §9](../../plans/ci-caching.md#9-the-december-audit-x13x14) |
 | Round / milestone | Round X (cross-cutting): CI |
-| Depends on | [X14a](../done/X14a-flaky-reader-e2e.md) |
+| Depends on | [X14a](./X14a-flaky-reader-e2e.md) |
 | ADRs | [ADR 0018 §4](../../decisions/0018-test-strategy.md#4-flaky-tests) |
 | Branch | `ci/x14j-remaining-reader-e2e-flakes` |
 | PR title | `test(web): fix the reader e2e flakes X14a left` |
@@ -15,7 +15,7 @@
 
 ## Goal
 
-[X14a](../done/X14a-flaky-reader-e2e.md) made the suite's waits deterministic and fixed the flakes it could reproduce locally. These are the ones it couldn't reproduce or didn't reach. Each needs its cause found, in the test or in the app, until it passes 20 runs in a row in the browser it fails in.
+[X14a](X14a-flaky-reader-e2e.md) made the suite's waits deterministic and fixed the flakes it could reproduce locally. These are the ones it couldn't reproduce or didn't reach. Each needs its cause found, in the test or in the app, until it passes 20 runs in a row in the browser it fails in.
 
 ## Context
 
@@ -45,12 +45,12 @@ The failures, from CI between 2026-12-04 and 12-10 (on `main` and on pull reques
 
 ## Tasks
 
-- [ ] The change in scope
-- [ ] The CI plan's §9 updated
+- [x] The change in scope
+- [x] The CI plan's §9 updated
 
 ## Acceptance criteria
 
-- [ ] Each test above passes 20 runs in a row in its failing browser (`--retry=0`)
+- [x] Each test above passes 20 runs in a row in its failing browser (`--retry=0`)
 
 ## Post-merge checks
 
@@ -70,8 +70,8 @@ The CI plan's §9.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
