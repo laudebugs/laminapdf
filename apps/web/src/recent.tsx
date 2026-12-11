@@ -139,23 +139,30 @@ function useRecording(
   }, [file, pages, fingerprint, choices, platform, refresh]);
 }
 
-/** The fingerprint of the document opening or open, else of the one last closed; none before the first. */
-function useDocumentFingerprint(engine: Engine): string | undefined {
-  const current = useStoreState(engine, (s) => s.fingerprint);
-  const [last, setLast] = useState(current);
+/** The fingerprints of the document opening or open, and of the one last closed while none is. */
+interface DocumentFingerprints {
+  readonly open: string | undefined;
+  readonly lastClosed: string | undefined;
+}
+
+/** The engine's document fingerprint now, and the last one it had once no document is open. */
+function useDocumentFingerprints(engine: Engine): DocumentFingerprints {
+  const open = useStoreState(engine, (s) => s.fingerprint);
+  const [last, setLast] = useState(open);
   // React's "adjust state when a prop changes" pattern: remember each document's fingerprint.
-  if (current !== undefined && current !== last) setLast(current);
-  return current ?? last;
+  if (open !== undefined && open !== last) setLast(open);
+  return { open, lastClosed: open === undefined ? last : undefined };
 }
 
 /**
- * The document to continue, unless it is the one just closed (`closed`, its fingerprint): closing
- * removes the session record, and the listing read again without it lists the document under
- * Recent. Until that read ends, the home screen already shows it there, not under Continue reading.
+ * The document to continue, unless it is the one just closed (`lastClosed`, its fingerprint):
+ * closing removes the session record, and the listing read again without it lists the document
+ * under Recent. Until that read ends, the home screen already shows it there, not under Continue
+ * reading. A document opening from Continue reading stays there until the home screen goes.
  */
-function continuing(listing: Listing, closed: string | undefined): ContinueReading | undefined {
+function continuing(listing: Listing, lastClosed: string | undefined): ContinueReading | undefined {
   const reading = listing.continueReading;
-  return closed !== undefined && reading?.entry.fingerprint === closed ? undefined : reading;
+  return lastClosed !== undefined && reading?.entry.fingerprint === lastClosed ? undefined : reading;
 }
 
 /** Reopens `entry`: from its kept handle, or the picker. */
@@ -209,8 +216,10 @@ export function useRecent(
   const listing = loadedListing ?? NOTHING_LISTED;
   const { entries } = listing;
   useRecording(platform, engine, state, choices, refresh);
-  const fingerprint = useDocumentFingerprint(engine);
-  const origin = fingerprint === undefined ? undefined : entries.find((e) => e.fingerprint === fingerprint)?.id;
+  const { open: opened, lastClosed } = useDocumentFingerprints(engine);
+  // The row a document opens from and closes back into: the open document's, else the closed one's.
+  const current = opened ?? lastClosed;
+  const origin = current === undefined ? undefined : entries.find((e) => e.fingerprint === current)?.id;
   const clear = useCallback(
     async (all: boolean) => {
       await platform.recent.clear();
@@ -253,7 +262,7 @@ export function useRecent(
         loading={loadedListing === undefined}
         entries={entries}
         stoppedAt={listing.stoppedAt}
-        continueReading={choices.rememberPositions ? continuing(listing, fingerprint) : undefined}
+        continueReading={choices.rememberPositions ? continuing(listing, lastClosed) : undefined}
         onOpen={open}
         onClear={() => void clear(false).catch(reportError)}
         origin={origin}

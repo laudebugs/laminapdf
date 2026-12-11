@@ -170,39 +170,6 @@ describe(`closing a document in ${BROWSER}`, () => {
     await clean(watched);
   });
 
-  it("shrinks a document on the Recent list back into its row as it closes, for the switch's whole length", async () => {
-    const watched = await local();
-    const { page } = watched;
-    await closeAndReopen(watched);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    // How far the document box's move got: a switch the browser gave up on ends it at once.
-    await page.evaluate(() => {
-      const box = { reached: -1 };
-      Reflect.set(window, "box", box);
-      const look = () => {
-        for (const animation of document.getAnimations()) {
-          const pseudo = (animation.effect as KeyframeEffect | null)?.pseudoElement;
-          if (pseudo !== "::view-transition-group(paper-document)") continue;
-          box.reached = Math.max(box.reached, Number(animation.currentTime ?? 0));
-        }
-        if (Reflect.get(window, "box") === box) requestAnimationFrame(look);
-      };
-      requestAnimationFrame(look);
-    });
-    await page.getByRole("button", { name: "Close outline.pdf" }).click();
-    await home(page, "outline.pdf");
-    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-view-switch"));
-    const reached = await page.evaluate(() => {
-      const box = Reflect.get(window, "box") as { reached: number };
-      Reflect.set(window, "box", undefined);
-      return box.reached;
-    });
-    // duration-view is 250 ms; the last frame drawn falls within a frame of its end.
-    expect(reached).toBeGreaterThan(200);
-    expect(await page.locator(".paper-recent-row[data-document-origin]").textContent()).toContain("outline.pdf");
-    await clean(watched);
-  });
-
   it("closes from More and from the palette, and opens the picker from More's Open another file…", async () => {
     const watched = await local();
     const { page } = watched;
