@@ -42,7 +42,7 @@
   }
 
   /* The row and the document's box: the group moves and resizes between them over the home screen,
-     on the ground, its edge drawn in a hairline that fades as the box arrives. Each picture keeps
+     on the ground. Each picture keeps
      its own size and stays at the start of the box, so the row's words never stretch and the
      document is revealed, not squeezed. */
   :root[data-view-switch]::view-transition-group(paper-document) {
@@ -54,7 +54,6 @@
   :root[data-view-switch]::view-transition-image-pair(paper-document) {
     overflow: clip;
     background-color: var(--paper-ground);
-    animation: paper-document-edge var(--paper-duration-view) var(--paper-ease-exit) backwards;
   }
 
   :root[data-view-switch]::view-transition-old(paper-document),
@@ -84,15 +83,6 @@
 
   :root[data-view-switch]::view-transition-new(paper-document) {
     animation: paper-view-fade-in var(--paper-duration-view) var(--paper-ease-enter) backwards;
-  }
-
-  @keyframes paper-document-edge {
-    from {
-      box-shadow: inset 0 0 0 var(--paper-border-width) var(--paper-hairline);
-    }
-    to {
-      box-shadow: inset 0 0 0 var(--paper-border-width) transparent;
-    }
   }
 
   /* The Reader toggle swaps what the canvas holds: the reading column, or the pages again, rises
