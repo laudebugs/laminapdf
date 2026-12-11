@@ -64,7 +64,7 @@ export const THEMES = ["light", "dark", "high-contrast"] as const;
 export const ACCENTS = ["teal", "blue", "plum", "green"] as const;
 export const APPEARANCES = ["original", "sepia", "dark", "high-contrast"] as const;
 /** The palettes beside Paper (whose colours are `theme` and `accent`), each with its own accent. */
-export const PALETTES_BESIDE_PAPER = ["clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+export const PALETTES_BESIDE_PAPER = ["plum", "amethyst", "forest", "high-contrast"] as const;
 /** The modes every palette has a set of colours for. */
 export const MODES = ["light", "dark"] as const;
 /** The accent a `followsAccent` token names in tokens.json; the generator swaps in each one. */

@@ -448,23 +448,35 @@ button[data-open-modal][disabled] {
   color: var(--paper-text);
 }
 
-/* The current page in the sidebar: a selected row, `accent-tint` with `text` (§2.1), not a
-   solid accent block. The accent bar on the left and the underline (motion plan §3, 9) keep it
-   visible without colour alone. Unlayered, it wins over Starlight's hover and focus colours for
-   the current page (SidebarSublist.astro, Starlight 0.42.8). The contents rail's current heading
-   (aria-current="true", in the accent from Starlight) takes the same underline. */
-.sidebar-content a[aria-current="page"] {
+/* The current page in the sidebar, and the current heading in the contents rail and its
+   dropdown below 72rem: a tinted row, `accent-tint` with `text` (§2.1), in bold, with no bar and
+   no underline (the owner's choice, 2026-12-11, U9l). The bold marks it for readers who can't rely
+   on colour. Unlayered, the rule wins over Starlight's hover and focus colours for the current
+   page (SidebarSublist.astro) and over Starlight's accent colour for the current heading, checked
+   against Starlight 0.43.1. */
+.sidebar-content a[aria-current="page"],
+:is(starlight-toc, mobile-starlight-toc) a[aria-current="true"] {
   background-color: var(--paper-accent-tint);
   color: var(--paper-text);
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--paper-accent);
 }
-.sidebar-content a[aria-current="page"],
-starlight-toc a[aria-current="true"] {
-  text-decoration-line: underline;
-  text-decoration-color: var(--paper-accent);
-  text-decoration-thickness: var(--paper-selected-underline-width);
-  text-underline-offset: 0.25em;
+/* The sidebar's current page changes only when a new page loads, so it takes the font's 600. */
+.sidebar-content a[aria-current="page"] {
+  font-weight: 600;
+}
+/* The current heading changes as the reader scrolls, and selection never moves layout (motion
+   plan §3, 7): the font's 600 is wider and could re-wrap a heading, so a stroke draws the weight
+   and the box keeps its width. 0.035em is about the step from 400 to 600 at the rail's size. */
+:is(starlight-toc, mobile-starlight-toc) a[aria-current="true"] {
+  -webkit-text-stroke: 0.035em currentColor;
+}
+/* Forced colours drop the tint: an outline in the link colour marks the row instead, except while
+   the row has keyboard focus, so the focus ring shows. */
+@media (forced-colors: active) {
+  .sidebar-content a[aria-current="page"]:not(:focus-visible),
+  :is(starlight-toc, mobile-starlight-toc) a[aria-current="true"]:not(:focus-visible) {
+    outline: 1px solid LinkText;
+    outline-offset: -1px;
+  }
 }
 
 /* The version the docs describe, before the search (plugins/release.mjs): control text (§3) in

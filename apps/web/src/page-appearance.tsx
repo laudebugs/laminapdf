@@ -37,6 +37,8 @@ export interface PageAppearanceControls {
   readonly section: ReactNode;
   /** `view.page-appearance` with its argument. */
   readonly actions: { readonly "view.page-appearance": (appearance: unknown) => void };
+  /** The appearance the pages show now, which the command palette ticks. */
+  readonly current: PageAppearance;
 }
 
 /** The open document's key, and whether its choice may be kept. */
@@ -118,5 +120,6 @@ export function usePageAppearance(
       />
     ),
     actions,
+    current: name,
   };
 }

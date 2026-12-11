@@ -15,7 +15,7 @@
   }
   if (["light", "dark"].includes(stored.theme)) root.setAttribute("data-theme", stored.theme);
   const palette = stored.theme === "high-contrast" ? "high-contrast" : stored.palette;
-  if (["clay", "plum", "amethyst", "forest", "high-contrast"].includes(palette)) {
+  if (["plum", "amethyst", "forest", "high-contrast"].includes(palette)) {
     root.setAttribute("data-palette", palette);
   }
   root.setAttribute("data-accent", ["teal", "blue", "plum", "green"].includes(stored.accent) ? stored.accent : "teal");

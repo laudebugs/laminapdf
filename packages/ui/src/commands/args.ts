@@ -123,15 +123,24 @@ export const urlArgs = (): ArgsSchema<string> => ({
   parse: (text) => parseUrl(text),
 });
 
+/** What a choice command may add to its choices: see `ArgsSchema`. */
+export interface ChoiceOptions {
+  readonly optional?: boolean;
+  readonly preview?: ArgsSchema<string>["preview"];
+  readonly swatch?: ArgsSchema<string>["swatch"];
+}
+
 /** A choice among `values`, labelled from the catalogue as `choice.<value>`. */
 export function choiceArgs<Value extends string>(
   values: readonly Value[],
-  options: { optional?: boolean } = {},
+  options: ChoiceOptions = {},
 ): ArgsSchema<Value> {
   const label = (value: Value) => message(`choice.${value}` as MessageId);
   return {
     prompt: message("command.args.choice.prompt", { choices: values.map(label).join(", ") }),
     ...(options.optional === true ? { optional: true } : {}),
+    ...(options.preview === undefined ? {} : { preview: options.preview }),
+    ...(options.swatch === undefined ? {} : { swatch: options.swatch }),
     choices: values,
     parse: (text) => parseChoice(text, values, label),
   };
