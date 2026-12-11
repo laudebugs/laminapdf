@@ -30,3 +30,5 @@ packages/fonts/fonts.css linguist-generated=true
 apps/site/src/data/progress.json linguist-generated=true
 # Byte goldens: XMP packets compared byte for byte, padding and all (E1b).
 fixtures/golden/xmp/** -text
+# Fuzz crashes are raw bytes: a line-ending change makes another input than the one that failed.
+fixtures/regressions/** -text
