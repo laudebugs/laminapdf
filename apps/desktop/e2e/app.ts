@@ -495,15 +495,18 @@ export async function startOver(home: string): Promise<void> {
 }
 
 /**
- * Marks the button of the select labelled `field` inside the first element matching `within` with
- * `data-e2e-select`, in the page, and says whether there is one.
+ * Marks the button of the select labelled `field` inside an element matching `within` with
+ * `data-e2e-select`, in the page, and says whether there is one. Every match is searched, but not
+ * one on its way out: a dialog that just closed stays in the page for its exit, ahead of the one
+ * that opened after it.
  */
 function markSelect(within: string, field: string): Promise<boolean> {
   return browser.execute(
     (scope, name) => {
       const document = globalThis.document;
       for (const marked of document.querySelectorAll("[data-e2e-select]")) marked.removeAttribute("data-e2e-select");
-      const buttons = document.querySelector(scope)?.querySelectorAll('button[aria-haspopup="listbox"]') ?? [];
+      const scopes = [...document.querySelectorAll(scope)].filter((el) => el.closest("[data-exiting]") === null);
+      const buttons = scopes.flatMap((el) => [...el.querySelectorAll('button[aria-haspopup="listbox"]')]);
       // A select with a visible label names its button by that label's id; one without (a table
       // cell's) by an aria-label on the button itself.
       const labelled = (button: Element) =>
