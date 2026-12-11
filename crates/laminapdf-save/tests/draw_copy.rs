@@ -254,7 +254,7 @@ fn a_rewritten_drawing_copy_of_a_signed_file_draws_what_its_save_copy_draws() {
     let (saved, drawn) = both_copies(&fixture("corpus/tampered.pdf"), &options);
     assert_eq!((saved.0, drawn.0), (SaveMode::FullRewrite, SaveMode::FullRewrite));
     let streams = drawn_streams(&drawn.1);
-    assert!(!streams.is_empty());
+    assert_ne!(streams, Vec::<Vec<u8>>::new());
     assert_eq!(drawn_streams(&saved.1), streams);
 }
 
