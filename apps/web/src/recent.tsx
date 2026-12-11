@@ -103,6 +103,7 @@ function useRecording(
   state: ReaderState,
   choices: StorageChoices,
   refresh: () => void,
+  onRecorded: (id: RecentFile["id"]) => void,
 ): void {
   const file = state.phase === "open" ? state.file : undefined;
   const pages = state.phase === "open" ? engine.getState().pages.length : 0;
@@ -128,6 +129,7 @@ function useRecording(
     const record = async () => {
       const recentId = await platform.recent.add(file, details);
       if (!current) return;
+      onRecorded(recentId);
       // Coming back to the last document is part of remembering where the reader stopped.
       if (choices.rememberPositions) await platform.storage.set(SESSION_KEY, { recentId });
       else await platform.storage.delete(SESSION_KEY);
@@ -136,7 +138,7 @@ function useRecording(
     return () => {
       current = false;
     };
-  }, [file, pages, fingerprint, choices, platform, refresh]);
+  }, [file, pages, fingerprint, choices, platform, refresh, onRecorded]);
 }
 
 /** The fingerprints of the document opening or open, and of the one last closed while none is. */
@@ -163,6 +165,39 @@ function useDocumentFingerprints(engine: Engine): DocumentFingerprints {
 function continuing(listing: Listing, lastClosed: string | undefined): ContinueReading | undefined {
   const reading = listing.continueReading;
   return lastClosed !== undefined && reading?.entry.fingerprint === lastClosed ? undefined : reading;
+}
+
+/**
+ * The row of the document with `fingerprint`: `knownId`'s, the entry last pressed or recorded, when
+ * it is that document's, else the first entry with its fingerprint. Two copies of one file are two
+ * entries with one fingerprint, and the document grows out of the one the reader pressed.
+ */
+function rowOf(
+  entries: readonly RecentFile[],
+  fingerprint: string | undefined,
+  knownId: RecentFile["id"] | undefined,
+): RecentFile["id"] | undefined {
+  if (fingerprint === undefined) return undefined;
+  const known = entries.find((e) => e.id === knownId);
+  if (known?.fingerprint === fingerprint) return known.id;
+  return entries.find((e) => e.fingerprint === fingerprint)?.id;
+}
+
+/** The document's row on the Recent list, and how the list learns which entry is the document's. */
+interface DocumentRow {
+  /** The row a document opens from and closes back into: the open document's, else the closed one's. */
+  readonly originId: RecentFile["id"] | undefined;
+  /** The fingerprint of the document last closed, while none is open. */
+  readonly lastClosed: string | undefined;
+  /** Notes an entry pressed or recorded: of two copies with one fingerprint, the reader's. */
+  readonly know: (id: RecentFile["id"]) => void;
+}
+
+/** The row of the document opening, open or last closed, among `entries`. */
+function useDocumentRow(engine: Engine, entries: readonly RecentFile[]): DocumentRow {
+  const [knownId, know] = useState<RecentFile["id"] | undefined>(undefined);
+  const { open, lastClosed } = useDocumentFingerprints(engine);
+  return { originId: rowOf(entries, open ?? lastClosed, knownId), lastClosed, know };
 }
 
 /** Reopens `entry`: from its kept handle, or the picker. */
@@ -215,11 +250,8 @@ export function useRecent(
   const [loadedListing, refresh] = useListing(platform);
   const listing = loadedListing ?? NOTHING_LISTED;
   const { entries } = listing;
-  useRecording(platform, engine, state, choices, refresh);
-  const { open: opened, lastClosed } = useDocumentFingerprints(engine);
-  // The row a document opens from and closes back into: the open document's, else the closed one's.
-  const current = opened ?? lastClosed;
-  const originId = current === undefined ? undefined : entries.find((e) => e.fingerprint === current)?.id;
+  const { originId, lastClosed, know } = useDocumentRow(engine, entries);
+  useRecording(platform, engine, state, choices, refresh, know);
   const clear = useCallback(
     async (all: boolean) => {
       await platform.recent.clear();
@@ -255,7 +287,10 @@ export function useRecent(
     onClear: clearWithToast,
     onForgetPositions: forgetWithToast,
   });
-  const open = (entry: RecentFile) => void reopen(entry, platform, engine.reader).catch(reportError);
+  const open = (entry: RecentFile) => {
+    know(entry.id);
+    void reopen(entry, platform, engine.reader).catch(reportError);
+  };
   return {
     home: (
       <RecentList

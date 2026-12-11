@@ -4,6 +4,7 @@
 // for the first time has no row yet, so its box doesn't move; the document to continue stays under
 // Continue reading until the home screen goes.
 
+import { readFileSync } from "node:fs";
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
@@ -134,6 +135,36 @@ describe(`the Recent row a document opens from and closes into, in ${BROWSER}`, 
     await reopen(watched);
     expect(await moved()).toBeGreaterThan(WHOLE_SWITCH_MS);
     expect(await page.evaluate(() => Reflect.get(window, "removedSections") as string[])).toEqual([]);
+    await clean(watched);
+  });
+
+  it("grows a document out of the copy pressed, of two listed copies with one fingerprint", async () => {
+    const watched = await reader();
+    const { page } = watched;
+    const buffer = readFileSync(new URL("outline.pdf", CORPUS));
+    const copy = (name: string) => ({ name, mimeType: "application/pdf", buffer });
+    // Two names, one content: two entries on the list with one fingerprint.
+    for (const name of ["copy-a.pdf", "copy-b.pdf"]) {
+      const chooser = started(page.waitForEvent("filechooser"));
+      await page.getByRole("button", { name: "Choose a file" }).click();
+      await (await chooser).setFiles(copy(name));
+      await opened(watched, "Outline fixture");
+      await page.getByRole("button", { name: `Close ${name}` }).click();
+      await page.getByRole("heading", { name: "Open a PDF" }).waitFor();
+    }
+    // The row marked as the switch starts is the one the browser captures.
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.documentElement.getAttribute("data-view-switch") !== "open") return;
+        const row = document.querySelector(".paper-recent-row[data-document-origin]");
+        Reflect.set(window, "grewFrom", row?.querySelector(".paper-recent-name")?.textContent);
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-view-switch"] });
+    });
+    const chooser = started(page.waitForEvent("filechooser"));
+    await page.getByRole("button", { name: /^copy-a\.pdf/ }).click();
+    await (await chooser).setFiles(copy("copy-a.pdf"));
+    await opened(watched, "Outline fixture");
+    expect(await page.evaluate(() => Reflect.get(window, "grewFrom"))).toBe("copy-a.pdf");
     await clean(watched);
   });
 });
