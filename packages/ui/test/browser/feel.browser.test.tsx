@@ -1,10 +1,11 @@
 // The feel of the shared controls and panels (docs/guidelines/motion.md §4, §5): buttons, toggles
 // and swatches shrink a little while pressed, at once, and grow back on release, but not under
 // reduced motion; the docked rail slides in and out at its width while it takes no input as it
-// leaves; a loading panel shows still skeletons that fade in after a moment, with one status
-// outside them, mounted across loading and loaded.
+// leaves, and leaves at once when its document closes; a loading panel shows still skeletons that
+// fade in after a moment, with one status outside them, mounted across loading and loaded.
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { Button, IconButton, LeftRail, RecentList, ShellLayout, SwatchGroup, ToolToggle } from "../../src/index.ts";
@@ -134,6 +135,25 @@ describe("the docked rail", () => {
     layout.toggleRail();
     await expect.poll(exit).toEqual({ inert: true, properties: ["opacity", "translate"] });
     await expect.poll(() => host.querySelector(".paper-left-rail")).toBe(null);
+  });
+
+  it("leaves at once, with no exit, when its document closes", async () => {
+    await prefer("no-preference");
+    const layout = new ShellLayout();
+    let closeDocument = () => {};
+    /** A rail whose tabs go when its document closes, as the reader's do. */
+    function RailOfDocument(): ReactNode {
+      const [tabs, setTabs] = useState<typeof TABS>(TABS);
+      closeDocument = () => setTabs([]);
+      return <LeftRail layout={layout} tabs={tabs} />;
+    }
+    const host = renderIn(<RailOfDocument />);
+    const exit = recordExit(host);
+    layout.toggleRail();
+    await expect.poll(() => host.querySelector(".paper-left-rail")).not.toBe(null);
+    await settled();
+    flushSync(closeDocument);
+    expect([host.querySelector(".paper-left-rail"), exit()]).toEqual([null, undefined]);
   });
 
   it("only fades under reduced motion", async () => {
