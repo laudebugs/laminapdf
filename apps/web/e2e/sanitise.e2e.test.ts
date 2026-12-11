@@ -68,6 +68,9 @@ async function fromMore(page: Page): Promise<Locator> {
 async function fromPalette(page: Page): Promise<Locator> {
   await page.keyboard.press("ControlOrMeta+K");
   await page.keyboard.type("Sanitise document");
+  // The command comes with the editing code the reader loads once a file is open: until then the
+  // palette says no command matches, and Enter runs nothing. A person presses Enter on the row.
+  await page.getByRole("option", { name: /^Sanitise document…/ }).waitFor();
   await page.keyboard.press("Enter");
   return page.getByRole("dialog", { name: "Sanitise document" });
 }
