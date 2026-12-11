@@ -144,6 +144,7 @@ describe("the docked rail", () => {
     /** A rail whose tabs go when its document closes, as the reader's do. */
     function RailOfDocument(): ReactNode {
       const [tabs, setTabs] = useState<typeof TABS>(TABS);
+      // setTabs is the same function on every render; the test calls it to close the document.
       closeDocument = () => setTabs([]);
       return <LeftRail layout={layout} tabs={tabs} />;
     }
@@ -153,7 +154,8 @@ describe("the docked rail", () => {
     await expect.poll(() => host.querySelector(".paper-left-rail")).not.toBe(null);
     await settled();
     flushSync(closeDocument);
-    expect([host.querySelector(".paper-left-rail"), exit()]).toEqual([null, undefined]);
+    expect(host.querySelector(".paper-left-rail")).toBe(null);
+    expect(exit()).toBeUndefined();
   });
 
   it("only fades under reduced motion", async () => {

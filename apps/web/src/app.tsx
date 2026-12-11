@@ -204,7 +204,12 @@ function ViewerHost({
 
 /** A history with nowhere to go, for a top bar without a view. */
 const NOWHERE: HistoryState = { current: undefined, back: undefined, forward: undefined };
-const NO_HISTORY: ExternalStore<HistoryState> = { getState: () => NOWHERE, subscribe: () => () => undefined };
+const NO_HISTORY: ExternalStore<HistoryState> = fixedStore(NOWHERE);
+
+/** A store whose state never changes, so it has nothing to tell: a new state needs a new store. */
+function fixedStore<State>(state: State): ExternalStore<State> {
+  return { getState: () => state, subscribe: () => () => undefined };
+}
 
 /**
  * Back and Forward (R07): where each goes, as page labels, and their handlers. Both step the
@@ -639,70 +644,67 @@ function Canvas({
 }): ReactNode {
   const { reader } = engine;
   const linkProblem = useStoreState(engine, (s) => s.linkProblem);
-  const { phase: shown, settled, opening } = view;
-  const closed = useClosed(shown, linkProblem !== undefined);
+  const { phase, settled, opening } = view;
+  const closed = useClosed(phase, linkProblem !== undefined);
   return (
     <>
-      {shown === "empty" && linkProblem === undefined ? (
+      {phase === "empty" && linkProblem === undefined ? (
         <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed} busy={opening}>
           {recent}
           <p className="web-privacy">{message("reader.open.privacy")}</p>
         </OpenDropZone>
       ) : null}
-      {shown === "empty" && linkProblem !== undefined ? (
+      {phase === "empty" && linkProblem !== undefined ? (
         <RemoteFailure
           reason={linkProblem}
           onHome={() => engine.dismissLinkProblem()}
           onChooseFile={() => void reader.openFromPicker()}
         />
       ) : null}
-      {shown === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
-      <ViewerHost viewer={viewer} visible={shown === "open"} covered={readerMode.on} />
-      {shown === "open" ? readerMode.view : null}
+      {phase === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
+      <ViewerHost viewer={viewer} visible={phase === "open"} covered={readerMode.on} />
+      {phase === "open" ? readerMode.view : null}
     </>
   );
 }
 
 /** What the canvas shows: its phase as the document switch has it, the settled state, and whether a document opens. */
 interface CanvasView {
-  /** The phase on screen: the settled one's, except for the frame a switch keeps the old one. */
+  /** The phase on screen: `settled.phase`, except for the frame a starting switch keeps the previous phase. */
   readonly phase: ReaderState["phase"];
   readonly settled: ReaderState;
   /** Whether a document chosen on the home screen is opening, with the home screen still showing. */
   readonly opening: boolean;
 }
 
-/** The reader's state and the engine's viewer, which the window shows together. */
-interface DocumentShown {
+/** The reader's state as the window shows it (`useDocumentView`). */
+interface DocumentView {
+  /** The state the chrome draws: while a document switch starts, the one from before it. */
   readonly state: ReaderState;
-  readonly viewer: Viewer | undefined;
+  /** `state` as a store, for the top bar. */
+  readonly shownReader: ExternalStore<ReaderState>;
+  readonly canvas: CanvasView;
 }
 
 /**
- * The reader's state and viewer as the window shows them, and the canvas's view. Opening a document
- * from the home screen and closing it switch views (`useViewSwitch`): for the frame the browser
- * captures, the chrome and the canvas both keep what they showed before, and both take the new
- * state inside the switch. A chrome that changed first would show the new top bar and rail over the
- * old canvas for a frame, and a home screen laid out beside a rail on its way out. The viewer is
- * held too: the engine lets it go before the state says the document closed.
+ * The reader's state as the window draws it: while a document switch starts, the state from
+ * before it, for the chrome and the canvas alike.
+ *
+ * Opening a document from the home screen and closing it are view switches (`useViewSwitch`). The
+ * canvas keeps its old view for the frame the browser captures, and takes the new one inside the
+ * switch; the chrome must change in that same frame. A chrome that changed first would show the
+ * home screen's top bar over the document for a frame.
  */
-function useDocumentView(
-  live: DocumentShown,
-): DocumentShown & { readonly reader: ExternalStore<ReaderState>; readonly canvas: CanvasView } {
-  const { settled, opening } = useSettledState(live.state);
+function useDocumentView(live: ReaderState): DocumentView {
+  const { settled, opening } = useSettledState(live);
   const phase = useViewSwitch(settled.phase, documentSwitch);
   const isSwitching = phase !== settled.phase;
-  // What showed before the switch (React's "adjust state when a prop changes" pattern).
-  const [before, setBefore] = useState(live);
-  const isNew = before.state !== live.state || before.viewer !== live.viewer;
-  if (!isSwitching && isNew) setBefore(live);
-  const shown = isSwitching ? before : live;
-  // The top bar reads the reader's state as a store: this one holds the state the window shows.
-  const reader = useMemo<ExternalStore<ReaderState>>(
-    () => ({ getState: () => shown.state, subscribe: () => () => undefined }),
-    [shown.state],
-  );
-  return { state: shown.state, viewer: shown.viewer, reader, canvas: { phase, settled, opening } };
+  // The last state drawn outside a switch, kept while one starts ("adjust state when a prop changes").
+  const [lastOutsideSwitch, setLastOutsideSwitch] = useState(live);
+  if (!isSwitching && lastOutsideSwitch !== live) setLastOutsideSwitch(live);
+  const state = isSwitching ? lastOutsideSwitch : live;
+  const shownReader = useMemo(() => fixedStore(state), [state]);
+  return { state, shownReader, canvas: { phase, settled, opening } };
 }
 
 /**
@@ -768,8 +770,6 @@ export interface AppProps {
 function useRailTabs(
   engine: Engine,
   layout: ShellLayout,
-  /** The viewer the window shows (`useDocumentView`), held through a document switch. */
-  viewer: Viewer | undefined,
   open: boolean,
   finding: boolean,
   extra: readonly (RailTab | undefined)[],
@@ -777,6 +777,7 @@ function useRailTabs(
   attachments: AttachmentsContext,
 ) {
   const strip = useStoreState(engine, (s) => s.strip);
+  const viewer = useStoreState(engine, (s) => s.viewer);
   const threaded = useStoreState(engine, (s) => s.threads.length > 0);
   const attached = useStoreState(engine, (s) => s.attachments.length > 0);
   return useMemo(() => {
@@ -828,7 +829,6 @@ function useDocumentChrome(options: {
   const tabs = useRailTabs(
     engine,
     shell.layout,
-    shown,
     open,
     find.open,
     useMemo(() => [editing.fields, editing.tab], [editing.fields, editing.tab]),
@@ -880,11 +880,9 @@ function both(first: ReactNode, second: ReactNode): ReactNode {
 
 /** The reader over `engine`, on `platform`. */
 export function App({ engine, platform, network, updates, debug }: AppProps): ReactNode {
-  const { state, viewer, canvas, reader } = useDocumentView({
-    state: useReaderState(engine.reader),
-    // The fields the root shows, each on its own: the engine's state changes with every edit.
-    viewer: useStoreState(engine, (s) => s.viewer),
-  });
+  const { state, shownReader, canvas } = useDocumentView(useReaderState(engine.reader));
+  // The fields the root shows, each on its own: the engine's state changes with every edit.
+  const viewer = useStoreState(engine, (s) => s.viewer);
   const { shell, palette, setPalette } = useAppShell(platform);
   const { layout, modes } = shell;
   const sidebar = useStoreState(layout, (s) => s.rail.open);
@@ -921,7 +919,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
           notice={both(notice, editing.notice)}
           topBar={
             <ReaderTopBarWithEditItems
-              reader={reader}
+              reader={shownReader}
               {...(shown === undefined ? {} : { viewer: shown })}
               {...editing.topBar}
               modeArea={editing.modeArea}

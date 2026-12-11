@@ -138,9 +138,9 @@ export function LeftRail({ layout, tabs }: LeftRailProps): ReactNode {
     );
   }
   if (!drawer) {
-    // With its document gone (no tabs), the docked rail leaves at once: the view switch that closes
-    // the document moves the screen, and a rail sliding out at its width would hold the home screen
-    // off centre while the switch captures it, to jump back when the rail went.
+    // With its document gone (no tabs), the docked rail leaves at once (motion.md §4): the view
+    // switch that closes the document captures the home screen, and a rail sliding out at its width
+    // would hold that picture off centre, so the home screen jumps back once the rail is gone.
     if (tabs.length === 0) return null;
     // Closed by the person, the docked rail stays for its exit (Presence), sliding out at its width.
     return (
