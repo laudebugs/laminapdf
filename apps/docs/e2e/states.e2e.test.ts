@@ -155,3 +155,49 @@ describe(`the docs under reduced motion in ${BROWSER}`, () => {
     await moving.context().close();
   });
 });
+
+describe(`the docs' current page in ${BROWSER}`, () => {
+  it("marks the sidebar's current page as a tinted row in bold, with no bar or underline", async () => {
+    const page = await open("/start/first-pdf/", DESKTOP);
+    const current = await page.evaluate(() => {
+      const link = document.querySelector<HTMLElement>('.sidebar-content a[aria-current="page"]');
+      if (link === null) throw new Error("no current page in the sidebar");
+      const style = getComputedStyle(link);
+      const tint = getComputedStyle(document.documentElement).getPropertyValue("--paper-accent-tint").trim();
+      const probe = document.createElement("span");
+      probe.style.color = tint;
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        background: style.backgroundColor === expected,
+        weight: style.fontWeight,
+        bar: style.boxShadow,
+        underline: style.textDecorationLine,
+      };
+    });
+    expect(current).toEqual({ background: true, weight: "600", bar: "none", underline: "none" });
+    await page.context().close();
+  });
+
+  // Selection never moves layout (motion plan §3, 7): the contents rail's current heading changes
+  // as the reader scrolls, so becoming current must keep its box.
+  it("keeps a contents heading's box as it becomes current", async () => {
+    const page = await open("/start/first-pdf/", DESKTOP);
+    const boxes = await page.evaluate(() => {
+      const links = [...document.querySelectorAll<HTMLElement>("starlight-toc a")];
+      const link = links.find((a) => a.getAttribute("aria-current") !== "true");
+      if (link === undefined) throw new Error("no contents heading to make current");
+      const box = () => {
+        const { width, height } = link.getBoundingClientRect();
+        const text = link.firstElementChild?.getBoundingClientRect().width ?? 0;
+        return { width, height, text };
+      };
+      const before = box();
+      link.setAttribute("aria-current", "true");
+      return { before, after: box() };
+    });
+    expect(boxes.after).toEqual(boxes.before);
+    await page.context().close();
+  });
+});
