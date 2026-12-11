@@ -212,18 +212,18 @@ function focusedWidget(element: Element | null): string | undefined {
  * `change`, and on `blur` too, since Firefox fires no `change` for an input with a list or one
  * whose focus moves away in a key handler. Each text is handed over once; a text `end` refuses
  * (the host said no) can be typed again. A control taken out of the page by a remount hands
- * nothing over (`moving`): it goes back in, and its visit goes on. The result's `reset` says what the control
+ * nothing over (`isAwaitingRefocus`): it goes back in, and its visit goes on. The result's `reset` says what the control
  * holds now without having been typed (a value put back, or shown for editing).
  */
 function onVisitEnd(
   el: HTMLInputElement | HTMLTextAreaElement,
   shown: string,
   end: (typed: string) => Promise<boolean>,
-  moving: () => boolean,
+  isAwaitingRefocus: () => boolean,
 ): { reset: (text: string) => void } {
   let handed = shown;
   const done = () => {
-    if (!el.isConnected || moving() || el.value === handed) return;
+    if (!el.isConnected || isAwaitingRefocus() || el.value === handed) return;
     handed = el.value;
     void end(el.value).then((taken) => {
       if (!taken) handed = el.value;
@@ -285,11 +285,11 @@ export class FormLayer implements PageLayer {
   #kept: HTMLElement | undefined;
   /**
    * The focus element of a control taken out of the page by a remount while focused, until the
-   * layer focuses it again. Its blur and its focus then belong to the same visit, which goes on:
-   * browsers report the removal differently (Chromium blurs it as the focus next moves, when it is
-   * back in the page; WebKit and Firefox don't blur it), so the layer says, not the events.
+   * layer focuses something again: its blur and its focus then belong to the same visit, which goes
+   * on. Browsers report the removal differently (Chromium blurs it as the focus next moves, when it
+   * is back in the page; WebKit and Firefox don't blur it), so the layer keeps track, not the events.
    */
-  readonly #moving = new WeakSet<HTMLElement>();
+  #awaitingRefocus: HTMLElement | undefined;
 
   constructor(viewer: FormViewer, options: FormLayerOptions) {
     this.#viewer = viewer;
@@ -345,6 +345,8 @@ export class FormLayer implements PageLayer {
     const control = this.#control(id);
     if (control === undefined) {
       this.#refocus = { id, reveal: true };
+      // The person moved on: a control a remount took out no longer waits to be focused again.
+      this.#awaitingRefocus = undefined;
       return false;
     }
     reveal(control);
@@ -393,7 +395,7 @@ export class FormLayer implements PageLayer {
     if (focused !== undefined) {
       this.#refocus = { id: focused, reveal: false };
       this.#kept = this.#controlIn(view.box, focused);
-      if (this.#kept !== undefined) this.#moving.add(focusOf(this.#kept));
+      this.#awaitingRefocus = this.#kept === undefined ? undefined : focusOf(this.#kept);
     }
     view.box.remove();
     this.#pages.delete(page);
@@ -494,7 +496,7 @@ export class FormLayer implements PageLayer {
     this.#refocus = undefined;
     if (refocus.reveal) reveal(el);
     else focusOf(el).focus({ preventScroll: true });
-    this.#moving.delete(focusOf(el));
+    this.#awaitingRefocus = undefined;
   }
 
   /** The access field `field` has now: agreed locks are open. */
@@ -622,7 +624,7 @@ export class FormLayer implements PageLayer {
       el,
       el.value,
       (typed) => this.#finishVisit(field, el, typed),
-      () => this.#moving.has(el),
+      () => this.#awaitingRefocus === el,
     );
     if (checked && !el.readOnly) this.#editable(field, el, visit);
     return el;
@@ -655,16 +657,16 @@ export class FormLayer implements PageLayer {
    *
    * The stored value goes in when a visit starts: an edit to another field remounts the page,
    * which takes the focused control out and puts it back, and the layer focuses it again. That
-   * blur and focus are the same visit (`#moving`), and what was typed stays.
+   * blur and focus are the same visit (`#awaitingRefocus`), and what was typed stays.
    */
   #editable(field: FormField, el: HTMLInputElement | HTMLTextAreaElement, visit: { reset: (t: string) => void }): void {
     el.addEventListener("focus", () => {
-      if (this.#moving.has(el) || this.#problems.has(field.id)) return;
+      if (this.#awaitingRefocus === el || this.#problems.has(field.id)) return;
       el.value = textOf(this.#valueOf(field));
       visit.reset(el.value);
     });
     el.addEventListener("blur", () => {
-      if (this.#moving.has(el)) return;
+      if (this.#awaitingRefocus === el) return;
       // An entry that changed is shown as the host answers it; one that didn't, as it was.
       if (this.#problems.has(field.id) || el.value !== textOf(this.#valueOf(field))) return;
       el.value = this.#shown[field.id]?.shown ?? el.value;
@@ -927,7 +929,7 @@ export class FormLayer implements PageLayer {
         input.value = now === undefined ? "" : (field.options.find((o) => o.export === now)?.display ?? now);
       });
     };
-    onVisitEnd(input, input.value, end, () => this.#moving.has(input));
+    onVisitEnd(input, input.value, end, () => this.#awaitingRefocus === input);
     wrap.append(input, list);
     return wrap;
   }

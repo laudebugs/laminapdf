@@ -84,6 +84,20 @@ describe("the form layer's text controls through a remount", () => {
     expect([control("due")?.value, document.activeElement?.getAttribute("aria-label")]).toEqual(["nonsense", "due"]);
   });
 
+  it("hands over a later visit's answer after Go to field moved on during a remount", async () => {
+    const committed: string[] = [];
+    const { layer, slot } = mounted({ onCommit: (field) => committed.push(field.name) });
+    await typeIn("due", "nonsense");
+    // The page goes while due has the focus, and Go to field picks price before it is back.
+    layer.onUnmount(0, slot);
+    layer.focusWidget(PRICE.widgets[0]?.id ?? "");
+    layer.onMount(0, slot);
+    // Back to due, a new answer, and away: the visit ends and hands it over.
+    await typeIn("due", "12/01/2026");
+    await typeIn("price", "12");
+    await expect.poll(() => committed).toContain("due");
+  });
+
   it("puts a refused entry back in a control made anew while the answer was on its way", async () => {
     let answer: (verdict: EntryVerdict) => void = () => {};
     const { layer } = mounted({ check: () => new Promise((resolve) => (answer = resolve)) });
