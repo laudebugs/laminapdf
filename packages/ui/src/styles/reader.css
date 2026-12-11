@@ -352,6 +352,10 @@
     block-size: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* Opaque, so that opening a document, whose switch captures only the home screen, fades it out
+       over the document rather than showing the document's pages through it from the first frame
+       (view-switch.css). */
+    background: var(--paper-ground);
   }
 
   .paper-open {
