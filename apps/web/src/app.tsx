@@ -266,8 +266,8 @@ function useReaderCommands(
     Output["actions"] &
     SelectionSurfaces["actions"] &
     ReaderMode["actions"],
-  /** The handlers that work with or without a document: the settings'. */
-  appActions: Settings["actions"],
+  /** The handlers that work with or without a document (the settings'), and the values they hold now. */
+  app: Pick<Settings, "actions" | "checked">,
   edits: Editing["edits"],
 ): { registry: CommandRegistry; context: CommandContext } {
   const { registry } = shell;
@@ -283,12 +283,13 @@ function useReaderCommands(
       actions: {
         ...shellActions(shell.layout, shell.modes, { rail }),
         "palette.open": shell.openPalette,
-        ...appActions,
+        ...app.actions,
         ...(viewer === undefined ? {} : documentActions),
         "privacy.network-activity": () => shell.layout.openInspector({ id: NETWORK_PANEL, selection: false }),
       },
+      checked: app.checked,
     }),
-    [platform, reader, viewer, shell, modes, rail, documentActions, appActions, edits],
+    [platform, reader, viewer, shell, modes, rail, documentActions, app.actions, app.checked, edits],
   );
   return { registry, context };
 }
@@ -771,10 +772,15 @@ function useDocumentChrome(options: {
   readonly state: ReaderState;
   readonly shown: Viewer | undefined;
   readonly editing: Editing;
-  readonly menu: { readonly output: Output; readonly appActions: Settings["actions"]; readonly inspecting: Inspecting };
+  readonly menu: {
+    readonly output: Output;
+    readonly appActions: Settings["actions"];
+    readonly appChecked: Settings["checked"];
+    readonly inspecting: Inspecting;
+  };
 }) {
   const { engine, platform, shell, state, shown, editing } = options;
-  const { output, appActions } = options.menu;
+  const { output, appActions, appChecked } = options.menu;
   const open = state.phase === "open";
   const pages = useStoreState(engine, (s) => s.pages);
   const inEditMode = useSyncExternalStore(
@@ -819,7 +825,16 @@ function useDocumentChrome(options: {
       inspectActions,
     ],
   );
-  const commands = useReaderCommands(platform, engine.reader, shown, shell, rail, actions, appActions, editing.edits);
+  const commands = useReaderCommands(
+    platform,
+    engine.reader,
+    shown,
+    shell,
+    rail,
+    actions,
+    { actions: appActions, checked: appChecked },
+    editing.edits,
+  );
   return { find, tabs, rail, history, selection, reading, commands };
 }
 
@@ -850,7 +865,8 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
   const editing = useEditing({ engine, shell, viewer: shown, toasts, fileName, keys: KEYS, platform });
   const menu = useDocumentMenu(engine, platform, state, shown, settings, { updates, toasts }, editing);
   const { labels, output, recent } = menu;
-  const chrome = useDocumentChrome({ engine, platform, shell, state, shown, editing, menu });
+  const menuParts = { ...menu, appChecked: settings.checked };
+  const chrome = useDocumentChrome({ engine, platform, shell, state, shown, editing, menu: menuParts });
   const { find, tabs, rail, history, selection, reading, commands } = chrome;
   useWindowTitle(engine, fileName, editing.unsaved);
   const liveRegions = useDocumentAnnouncements(engine, shown, state);

@@ -1,9 +1,12 @@
 // The command palette over the registry (ADR 0024 §3): Cmd/Ctrl+K opens it; it ranks the
 // commands this shell has by title and keywords, recent ones first, with each row's shortcut and
 // disabled ones showing why; it parses arguments inline (`go to 12`, `zoom 150`), and a command
-// that needs them and got none pushes a page that asks. The shell (`CommandPalette`) draws it.
+// that needs them and got none pushes a page that asks. A command that takes one of a fixed few
+// lists them instead (U9k): its name as a chip in the field, its choices as rows with the current
+// one ticked, the highlighted one previewed where the command can. The shell (`CommandPalette`)
+// draws it.
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { EmptyState } from "../components/empty-state.js";
 import { message } from "../messages.js";
 import { CommandPalette, type PaletteItem, type PaletteSection } from "../overlays/palette.js";
@@ -111,6 +114,35 @@ function paletteSections(
   ];
 }
 
+/** Whether choosing `command` lists its choices: it needs one of a fixed few to run. */
+function listsChoices(command: AnyCommand | undefined): boolean {
+  const args = command?.args;
+  return args?.choices !== undefined && args.optional !== true && args.secret !== true;
+}
+
+/**
+ * The list while `command`'s choices show: each choice the query matches, by its name, the one
+ * chosen now ticked. A row's id is an inline-argument row's, so choosing it runs the command with
+ * that choice as its typed text.
+ */
+function choiceSections(scope: Scope, command: AnyCommand, query: string): PaletteSection[] {
+  const args = command.args;
+  if (args?.choices === undefined) return [];
+  const current = command.checked?.(scope.context);
+  const named = args.choices.map((value) => {
+    const parsed = args.parse(value, scope.context);
+    return { id: value, title: parsed.ok ? parsed.summary : value };
+  });
+  const items = rankCommands(query, named).map(({ item, ranges }) => ({
+    id: `${command.id}${INLINE}${item.id}`,
+    title: item.title,
+    matches: ranges,
+    ...(item.id === current ? { isCurrent: true } : {}),
+    ...(args.swatch === undefined ? {} : { swatch: args.swatch(item.id) }),
+  }));
+  return [{ id: "choices", title: scope.registry.title(command, scope.context), items }];
+}
+
 /** A row id as the command's id and, for an inline-argument row, the text typed after it. */
 function parseRowId(id: string): [CommandId, string | undefined] {
   const at = id.indexOf(INLINE);
@@ -140,16 +172,105 @@ function ArgumentsPage({
   );
 }
 
-/** The hints, and the result count for screen readers while the list shows. */
-function Footer({ asking, count }: { asking: boolean; count: number }): ReactNode {
+/** What the palette shows: every command, a page asking for arguments, or one command's choices. */
+type Step = "commands" | "asking" | "choosing";
+
+/** The hints, and the result count for screen readers while a list shows. */
+function Footer({ step, count }: { step: Step; count: number }): ReactNode {
+  const hints = { commands: "palette.footer", asking: "palette.pageFooter", choosing: "palette.choiceFooter" } as const;
+  const counted =
+    step === "choosing"
+      ? message(count === 1 ? "palette.choiceCountOne" : "palette.choiceCount", { count })
+      : message(count === 1 ? "palette.countOne" : "palette.count", { count });
   return (
     <>
-      <span>{message(asking ? "palette.pageFooter" : "palette.footer")}</span>
+      <span>{message(hints[step])}</span>
       <span className="paper-visually-hidden" role="status">
-        {asking ? "" : message(count === 1 ? "palette.countOne" : "palette.count", { count })}
+        {step === "asking" ? "" : counted}
       </span>
     </>
   );
+}
+
+/** The list the palette shows: none (`undefined`, the arguments page shows), every command, or one command's choices. */
+function sectionsFor(
+  scope: Scope,
+  list: "commands" | AnyCommand | undefined,
+  query: string,
+  recent: RecentCommands,
+): PaletteSection[] {
+  if (list === undefined) return [];
+  if (list !== "commands") return choiceSections(scope, list, query);
+  // Worked out on each render: a few dozen commands, and their availability follows the reader.
+  const { registry, context } = scope;
+  const shown = registry.list().filter((command) => registry.availability(command.id, context).state !== "hidden");
+  return paletteSections(scope, shown, query, recent.list());
+}
+
+/**
+ * The choice step: the command whose choices the list holds, and the look its highlighted choice
+ * previews, put back when the step ends without a choice.
+ */
+function useChoiceStep({ registry, context }: Scope) {
+  const [id, setId] = useState<CommandId | undefined>(undefined);
+  const undoPreview = useRef<(() => void) | undefined>(undefined);
+  const command = id === undefined ? undefined : registry.get(id);
+  const undo = () => {
+    undoPreview.current?.();
+    undoPreview.current = undefined;
+  };
+  return {
+    command,
+    title: command === undefined ? undefined : registry.title(command, context),
+    open: (next: CommandId) => setId(next),
+    /** Previews the choice on the row `rowId`, if the command can. */
+    preview: (rowId: string) => {
+      const preview = command?.args?.preview;
+      const [, value] = parseRowId(rowId);
+      if (preview === undefined || value === undefined) return;
+      undo();
+      undoPreview.current = preview(value);
+    },
+    /** Leaves the step; the look it previewed goes back. */
+    leave: () => {
+      undo();
+      setId(undefined);
+    },
+    /** Keeps the look previewed now: the command about to run sets it, and putting the old one back first would flash it. */
+    keepPreview: () => {
+      undoPreview.current = undefined;
+    },
+  };
+}
+
+/**
+ * The arguments page: the command it asks for, why the last try didn't parse, and Enter, which
+ * runs it once the typed text parses.
+ */
+function useArgumentsStep({ registry, context }: Scope) {
+  const [asking, setAsking] = useState<{ id: CommandId; error?: string } | undefined>(undefined);
+  const command = asking === undefined ? undefined : registry.get(asking.id);
+  const args = command?.args;
+  return {
+    args,
+    open: (id: CommandId) => setAsking({ id }),
+    leave: () => setAsking(undefined),
+    /** The query changed: an error about the old text no longer applies. */
+    retype: () => {
+      if (asking?.error !== undefined) setAsking({ id: asking.id });
+    },
+    /** Runs the command with `query` through `run`, or says why `query` doesn't parse. */
+    submit: (query: string, run: (id: CommandId, text: string) => void) => {
+      if (command === undefined || args === undefined) return;
+      const parsed = args.parse(query, context);
+      if (parsed.ok) run(command.id, query);
+      else setAsking({ id: command.id, error: parsed.error });
+    },
+    page:
+      command === undefined || args === undefined ? undefined : (
+        <ArgumentsPage title={registry.title(command, context)} prompt={args.prompt} error={asking?.error} />
+      ),
+  };
 }
 
 /** The palette over the provider's registry. */
@@ -158,68 +279,64 @@ export function RegistryPalette({ isOpen, onOpenChange, recent: given }: Registr
   const scope = { registry, context };
   const [recent] = useState(() => given ?? new RecentCommands());
   const [query, setQuery] = useState("");
-  /** The command whose arguments the page asks for, and why the last try didn't parse. */
-  const [asking, setAsking] = useState<{ id: CommandId; error?: string } | undefined>(undefined);
+  const asking = useArgumentsStep(scope);
+  const choices = useChoiceStep(scope);
   const close = () => {
+    choices.leave();
+    asking.leave();
     onOpenChange(false);
     setQuery("");
-    setAsking(undefined);
   };
   const run = (id: CommandId, text?: string) => {
+    choices.keepPreview();
     close();
     recent.add(id);
     registry.run(id, context, text === undefined ? {} : { text }).catch(() => undefined);
   };
-  // Worked out on each render: a few dozen commands, and their availability follows the reader.
-  const shown = registry.list().filter((command) => registry.availability(command.id, context).state !== "hidden");
-  const sections = asking === undefined ? paletteSections(scope, shown, query, recent.list()) : [];
+  const step: Step = asking.page !== undefined ? "asking" : choices.command !== undefined ? "choosing" : "commands";
+  const sections = sectionsFor(scope, step === "asking" ? undefined : (choices.command ?? "commands"), query, recent);
   const onAction = (id: string) => {
     const [commandId, text] = parseRowId(id);
-    const args = registry.get(commandId)?.args;
+    const command = registry.get(commandId);
+    const args = command?.args;
     if (text !== undefined) return run(commandId, text);
-    if (args !== undefined && args.optional !== true && args.secret !== true) {
-      setQuery("");
-      return setAsking({ id: commandId });
-    }
+    setQuery("");
+    if (listsChoices(command)) return choices.open(commandId);
+    if (args !== undefined && args.optional !== true && args.secret !== true) return asking.open(commandId);
     run(commandId);
   };
-  const askingCommand = asking === undefined ? undefined : registry.get(asking.id);
-  const askingArgs = askingCommand?.args;
-  const submitPage = () => {
-    if (askingCommand === undefined || askingArgs === undefined) return;
-    const parsed = askingArgs.parse(query, context);
-    if (parsed.ok) run(askingCommand.id, query);
-    else setAsking({ id: askingCommand.id, error: parsed.error });
-  };
-  const count = sections.find((section) => section.id === "commands")?.items.length ?? 0;
+  const count = sections.find((section) => section.id === (step === "choosing" ? "choices" : "commands"))?.items.length;
+  const placeholder =
+    asking.args?.prompt ?? message(step === "choosing" ? "palette.choicePlaceholder" : "palette.placeholder");
   return (
     <CommandPalette
       isOpen={isOpen}
       onOpenChange={(open) => (open ? onOpenChange(true) : close())}
       aria-label={message("reader.commands")}
-      placeholder={askingArgs?.prompt ?? message("palette.placeholder")}
+      placeholder={placeholder}
       query={query}
       onQueryChange={(next) => {
         setQuery(next);
-        if (asking?.error !== undefined) setAsking({ id: asking.id });
+        asking.retype();
       }}
       sections={sections}
       onAction={onAction}
       platform={keys}
       empty={<EmptyState title={message("palette.empty")} headingLevel={2} />}
-      {...(askingCommand === undefined || askingArgs === undefined
+      {...(asking.page === undefined ? {} : { page: asking.page, onPageSubmit: () => asking.submit(query, run) })}
+      footer={<Footer step={step} count={count ?? 0} />}
+      currentLabel={message("palette.current")}
+      onHighlight={choices.preview}
+      {...(choices.title === undefined
         ? {}
         : {
-            page: (
-              <ArgumentsPage
-                title={registry.title(askingCommand, context)}
-                prompt={askingArgs.prompt}
-                error={asking?.error}
-              />
-            ),
-            onPageSubmit: submitPage,
+            scope: choices.title,
+            listLabel: choices.title,
+            onBack: () => {
+              setQuery("");
+              choices.leave();
+            },
           })}
-      footer={<Footer asking={askingCommand !== undefined} count={count} />}
     />
   );
 }

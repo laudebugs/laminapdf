@@ -64,6 +64,17 @@
     outline-offset: var(--paper-focus-ring-offset-tight);
   }
 
+  /* The command whose choices the list holds (§7.10, U9k): a tag before the input. */
+  .paper-palette-scope {
+    flex: none;
+    padding: var(--paper-space-2) var(--paper-space-8);
+    border-radius: var(--paper-radius-4);
+    background: var(--paper-accent-tint);
+    color: var(--paper-accent);
+    font: var(--paper-type-body);
+    font-weight: 600;
+  }
+
   .paper-palette-input {
     flex: 1;
     min-inline-size: 0;
@@ -102,6 +113,26 @@
     padding-inline: var(--paper-space-12);
     border-radius: var(--paper-radius-4);
     outline: none;
+  }
+
+  .paper-palette-row-swatched {
+    grid-template-columns: auto 1fr auto auto;
+  }
+
+  /* A look's ground and accent, split on the diagonal, at an icon's size; the edge keeps a white ground visible. */
+  .paper-palette-swatch {
+    inline-size: var(--paper-icon-size-toolbar);
+    block-size: var(--paper-icon-size-toolbar);
+    border: var(--paper-border-width) solid var(--paper-chip-border);
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--swatch-ground) 0 50%, var(--swatch-accent) 50% 100%);
+  }
+
+  .paper-palette-current {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--paper-space-4);
+    color: var(--paper-accent);
   }
 
   .paper-palette-title {
@@ -144,6 +175,10 @@
 
   .paper-palette-row[data-focused] .paper-palette-group {
     color: var(--paper-text-3);
+  }
+
+  .paper-palette-row[data-focused] .paper-palette-current {
+    color: var(--paper-accent);
   }
 
   .paper-palette-row[data-focused] .paper-shortcut-chip {

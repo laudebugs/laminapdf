@@ -60,6 +60,8 @@ function setup(viewer = new FakeViewer({ currentPage: 2 })) {
     ...base,
     platform: fakePlatform({ flags: { canReopenRecent: true, canOpenUrl: true, canShare: true } }),
     actions,
+    // What the reader's settings hold now: the palette ticks them among the choices.
+    checked: { "view.theme": "light", "view.palette": "paper" },
   };
   const shell = { setOpen: (_open: boolean) => {} };
   openPalette = () => shell.setOpen(true);
@@ -209,6 +211,96 @@ describe("RegistryPalette", () => {
     await frame();
     expect(palette()).toBeNull();
     expect(viewer.calls).toEqual([{ method: "jumpToPage", value: 11 }]);
+  });
+
+  it("lists a command's choices, chosen with the arrow keys and Enter, with no typing", async () => {
+    const { app, calls } = setup();
+    renderIn(app);
+    await search("Mode");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    expect(document.querySelector(".paper-palette-scope")?.textContent).toBe("Mode");
+    expect(document.querySelector(".paper-palette-list")?.getAttribute("aria-label")).toBe("Mode");
+    expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual([
+      "Light",
+      "Dark",
+      "Match this device",
+    ]);
+    expect(rows()[0]?.textContent).toContain("Current");
+    expect(document.querySelector(".paper-palette-footer [role=status]")?.textContent).toBe("3 choices");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await frame();
+    expect(palette()).toBeNull();
+    expect(calls).toEqual([{ id: "view.theme", args: "dark" }]);
+  });
+
+  it("filters the choices as you type, and goes back to every command on Backspace", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("for");
+    await frame();
+    expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual(["Forest"]);
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+    await frame();
+    expect(rows()).toHaveLength(5);
+    await userEvent.keyboard("{Backspace}");
+    await frame();
+    expect(document.querySelector(".paper-palette-scope")).toBeNull();
+    expect(document.querySelector(".paper-palette-overline")?.textContent).toBe("Commands");
+  });
+
+  it("previews the highlighted palette, and puts the look back on Esc", async () => {
+    const root = document.documentElement;
+    onTestFinished(() => root.removeAttribute("data-palette"));
+    const { app, calls } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    // Each row shows its palette's ground and accent.
+    expect(rows().every((row) => row.querySelector(".paper-palette-swatch") !== null)).toBe(true);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("plum");
+    await userEvent.keyboard("{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("amethyst");
+    await userEvent.keyboard("{Escape}");
+    await frame();
+    expect(palette()).toBeNull();
+    expect(root.hasAttribute("data-palette")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps the previewed palette when it is chosen", async () => {
+    const root = document.documentElement;
+    onTestFinished(() => root.removeAttribute("data-palette"));
+    const { app, calls } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await frame();
+    expect(calls).toEqual([{ id: "view.palette", args: "plum" }]);
+    expect(root.getAttribute("data-palette")).toBe("plum");
+  });
+
+  it("passes axe with a command's choices open", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Mode");
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    const { violations } = await axe.run(document.body, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      rules: { "label-content-name-mismatch": { enabled: false } },
+    });
+    const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 
   it("shows a disabled command with why, each row's shortcut, and the result count", async () => {

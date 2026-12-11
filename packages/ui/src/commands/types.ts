@@ -108,6 +108,13 @@ export interface ArgsSchema<Args> {
    * Each one's name is the message `choice.<value>`.
    */
   readonly choices?: readonly string[];
+  /**
+   * For choices that change the look: shows `value` until the returned function puts back what
+   * was there. The palette previews its highlighted choice with it.
+   */
+  preview?(value: string): () => void;
+  /** For choices that are looks: each one's ground and accent, which the palette draws as a swatch. */
+  swatch?(value: string): { readonly ground: string; readonly accent: string };
   /** Reads the typed text; the error says what to type instead. */
   parse(text: string, ctx: CommandContext): ParseResult<Args>;
 }

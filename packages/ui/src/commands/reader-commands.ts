@@ -4,7 +4,7 @@
 // once it has the feature (find, print, the sidebar), and stays out of every view until then.
 
 import { message } from "../messages.js";
-import { ACCENTS, UI_PALETTES, UI_THEMES } from "../reader/appearance.js";
+import { ACCENTS, paletteSwatch, previewPalette, previewTheme, UI_PALETTES, UI_THEMES } from "../reader/appearance.js";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -487,7 +487,7 @@ function viewSettingCommands(): AnyCommand[] {
       keywords: ["theme", "dark", "light", "appearance"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(UI_THEMES),
+      args: choiceArgs(UI_THEMES, { preview: previewTheme }),
     }),
     delegated({
       id: "view.palette",
@@ -495,7 +495,7 @@ function viewSettingCommands(): AnyCommand[] {
       keywords: ["theme", "colour", "color", "contrast", "appearance"],
       group: "view",
       home: ["view-settings"],
-      args: choiceArgs(UI_PALETTES),
+      args: choiceArgs(UI_PALETTES, { preview: previewPalette, swatch: paletteSwatch }),
     }),
     delegated({
       id: "view.accent",

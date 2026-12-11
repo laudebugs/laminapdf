@@ -5,6 +5,7 @@
 // `prefers-reduced-motion`. The page's own colours are the page appearance's, never these.
 
 import { Icon } from "@laminapdf/icons/react";
+import { PALETTES, THEMES } from "@laminapdf/tokens";
 import type { ReactNode } from "react";
 import { Radio as AriaRadio, RadioGroup as AriaRadioGroup, Label, Text } from "react-aria-components";
 import { Radio, RadioGroup, Switch } from "../components/choice.js";
@@ -137,6 +138,49 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance): void
 function setOrRemove(element: HTMLElement, name: string, value: string | null): void {
   if (value === null) element.removeAttribute(name);
   else element.setAttribute(name, value);
+}
+
+/**
+ * Shows the mode `theme` on the document element until the returned function puts back the mode
+ * it showed before. The command palette previews its highlighted mode with it; choosing one sets
+ * the stored look, which `applyAppearance` then writes over the preview.
+ */
+export function previewTheme(theme: string): () => void {
+  return previewAttribute("data-theme", theme === "system" ? null : theme);
+}
+
+/** As `previewTheme`, for the palette `palette`. */
+export function previewPalette(palette: string): () => void {
+  return previewAttribute("data-palette", palette === "paper" ? null : palette);
+}
+
+function previewAttribute(name: string, value: string | null): () => void {
+  const root = document.documentElement;
+  const before = root.getAttribute(name);
+  suppressMotion(root);
+  setOrRemove(root, name, value);
+  return () => {
+    suppressMotion(root);
+    setOrRemove(root, name, before);
+  };
+}
+
+/**
+ * The palette `palette`'s ground and accent in the mode the document shows now: the swatch beside
+ * it in the command palette. Paper's accent is the one chosen in Settings.
+ */
+export function paletteSwatch(palette: string): { ground: string; accent: string } {
+  const root = document.documentElement;
+  const themeAttribute = root.getAttribute("data-theme");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const mode = themeAttribute === "dark" || (themeAttribute === null && prefersDark) ? "dark" : "light";
+  if (palette !== "paper" && palette in PALETTES) {
+    const colours = PALETTES[palette as keyof typeof PALETTES][mode];
+    return { ground: colours.ground, accent: colours.accent };
+  }
+  const accentAttribute = root.getAttribute("data-accent");
+  const accent = isAccent(accentAttribute) ? accentAttribute : "teal";
+  return { ground: THEMES[mode][accent].ground, accent: THEMES[mode][accent].accent };
 }
 
 /** Props of the appearance controls. */

@@ -9,6 +9,7 @@ import {
   AppearanceSettings,
   appearanceSummary,
   applyAppearance,
+  type CommandContext,
   type CommandId,
   isAccent,
   isPalette,
@@ -51,6 +52,8 @@ function saveAppearance(appearance: Appearance): void {
 export interface Settings {
   readonly appearance: Appearance;
   readonly actions: Readonly<Partial<Record<CommandId, (args: unknown) => void>>>;
+  /** The mode, palette and accent chosen now: the command palette ticks them among their commands' choices. */
+  readonly checked: NonNullable<CommandContext["checked"]>;
   /** The top bar's View button with its popover. */
   readonly viewButton: ReactNode;
   /** The Settings and Keyboard shortcuts dialogs. */
@@ -130,7 +133,11 @@ export function useSettings(openPalette: () => void, page: PageAppearanceControl
       />
     </>
   );
-  return { appearance, actions, viewButton, dialogs, registry };
+  const checked = useMemo(
+    () => ({ "view.theme": appearance.theme, "view.palette": appearance.palette, "view.accent": appearance.accent }),
+    [appearance.theme, appearance.palette, appearance.accent],
+  );
+  return { appearance, actions, checked, viewButton, dialogs, registry };
 }
 
 /** Settings › About: the reader's version and where its privacy promises are written down. */
