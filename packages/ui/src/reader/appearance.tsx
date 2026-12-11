@@ -10,6 +10,7 @@ import { Radio as AriaRadio, RadioGroup as AriaRadioGroup, Label, Text } from "r
 import { Radio, RadioGroup, Switch } from "../components/choice.js";
 import { message } from "../messages.js";
 import { suppressMotion } from "../motion.js";
+import type { Swatch } from "../overlays/palette.js";
 import { useMediaQuery } from "../state/hooks.js";
 
 /**
@@ -26,7 +27,7 @@ export function isUiTheme(value: unknown): value is UiTheme {
 }
 
 /** The palettes (design language §2.9), each in light and dark. Paper is Lamina's own look. */
-export const UI_PALETTES = ["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+export const UI_PALETTES = ["paper", "plum", "amethyst", "forest", "high-contrast"] as const;
 /** A palette. */
 export type Palette = (typeof UI_PALETTES)[number];
 
@@ -137,6 +138,51 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance): void
 function setOrRemove(element: HTMLElement, name: string, value: string | null): void {
   if (value === null) element.removeAttribute(name);
   else element.setAttribute(name, value);
+}
+
+/**
+ * Shows the mode `mode` (`light`, `dark` or `system`; the stored look calls it a theme) on the
+ * document element until the returned function puts back the mode it showed before. The command
+ * palette previews its highlighted mode with it; choosing one sets the stored look, which
+ * `applyAppearance` then writes over the preview.
+ */
+export function previewMode(mode: string): () => void {
+  return previewAttribute("data-theme", mode === "system" ? null : mode);
+}
+
+/** As `previewMode`, for the palette `palette`. */
+export function previewPalette(palette: string): () => void {
+  return previewAttribute("data-palette", palette === "paper" ? null : palette);
+}
+
+/**
+ * Sets attribute `name` on the document element to `value` (none when `null`) and returns the
+ * function that puts its old value back; both changes skip the look's transition, as a preview
+ * should follow the highlight at once.
+ */
+function previewAttribute(name: string, value: string | null): () => void {
+  const root = document.documentElement;
+  const before = root.getAttribute(name);
+  suppressMotion(root);
+  setOrRemove(root, name, value);
+  return () => {
+    suppressMotion(root);
+    setOrRemove(root, name, before);
+  };
+}
+
+/**
+ * The look of palette `palette` in the mode the document shows now, for its swatch in the command
+ * palette. Paper's accent is the one chosen in Settings.
+ */
+export function paletteSwatch(palette: string): Swatch {
+  const root = document.documentElement;
+  const themeAttribute = root.getAttribute("data-theme");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const mode = themeAttribute === "dark" || (themeAttribute === null && prefersDark) ? "dark" : "light";
+  if (palette !== "paper") return { mode, palette };
+  const accent = root.getAttribute("data-accent");
+  return isAccent(accent) ? { mode, accent } : { mode };
 }
 
 /** Props of the appearance controls. */

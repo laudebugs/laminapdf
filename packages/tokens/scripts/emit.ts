@@ -454,7 +454,7 @@ export function emitTs(tokens: Map<string, Token>): string {
       per(THEMES, (t) => per(ACCENTS, (a) => themeRecord(tokens, t, a))),
     ),
     constant(
-      "The palettes beside Paper, each in light and dark with its own accent: `PALETTES.clay.dark.surface`.",
+      "The palettes beside Paper, each in light and dark with its own accent: `PALETTES.plum.dark.surface`.",
       "PALETTES",
       per(PALETTES_BESIDE_PAPER, (p) => per(MODES, (m) => record(tokens, `palette.${p}.${m}.`, ""))),
     ),

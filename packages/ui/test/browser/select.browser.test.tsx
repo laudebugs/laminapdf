@@ -223,7 +223,7 @@ describe("Select", () => {
   });
 });
 
-const PALETTES = ["paper", "clay", "plum", "amethyst", "forest", "high-contrast"] as const;
+const PALETTES = ["paper", "plum", "amethyst", "forest", "high-contrast"] as const;
 
 describe.each(["light", "dark"] as const)("axe with the select's list open, %s", (theme) => {
   it.each(PALETTES)("in the %s palette", async (palette) => {

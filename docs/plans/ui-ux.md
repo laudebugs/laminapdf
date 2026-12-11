@@ -230,17 +230,17 @@ The editor's top bar took three rows before the page began: the file area and th
 In December 2026 the owner reviewed the editor and chose these in design canvases:
 
 - **Menus:** the More menu gets a shorter top level, with Pages, Protect and the rarer file actions in submenus; Undo and Redo leave it, as the top bar has them ([canvas](https://claude.ai/artifact/QHWgwgt5XkEJ1qbbE5XSei), direction C). The Page marks menu gets an icon for each kind of mark, with Manage page marks set apart (direction B). A setting, Show descriptions in menus, off by default, adds a line under each item (direction C) ([canvas](https://claude.ai/artifact/2hsk64ZHQULhQ4YEBEzkXr)). Install Lamina PDF… stays in the menus but stays hidden until the Beta and Stable channels have launched.
-- **Themes:** a mode (Light, Dark, Match this device) and a palette, each palette in light and dark: Paper (today's), Clay, Plum, Amethyst, Forest and High contrast. Clay, Plum, Amethyst and Forest come from buildanagent's book themes ([canvas](https://claude.ai/artifact/9gBMC1Vr5XADXMtqJuTmtN), direction A).
+- **Themes:** a mode (Light, Dark, Match this device) and a palette, each palette in light and dark: Paper (today's), Clay, Plum, Amethyst, Forest and High contrast. Clay, Plum, Amethyst and Forest come from buildanagent's book themes ([canvas](https://claude.ai/artifact/9gBMC1Vr5XADXMtqJuTmtN), direction A). On 2026-12-11 the owner removed Clay, too close to Paper, and calmed the other three in dark mode ([canvas](https://claude.ai/artifact/WXKFu2sJMrdSzxB3XnZs3B), direction A).
 - **Open fonts:** when text is set in a font the file holds only part of, and the font is open source, the edit-text inspector offers the whole font ([canvas](https://claude.ai/artifact/TiYtovf5WB8z4bTU3yNrng), direction A). They come from a mirror on Lamina's own origin, built from pinned Fontsource packages, so the reader makes no third-party requests ([issue #1081](https://github.com/laudebugs/laminapdf/issues/1081), decided 2026-12-10). The mirror then grows to every open font Fontsource carries, in an R2 bucket that the reader's own Worker serves on the reader's origin ([issue #1096](https://github.com/laudebugs/laminapdf/issues/1096), decided 2026-12-10).
 - **The left rail's tabs:** Pages, Outline, Attachments and History are squeezed at the rail's width; they need a design first.
-- **The command palette:** a command that takes one of a set, such as Theme, lists the set in the palette, chosen with the arrow keys, as in Raycast; other commands that open a dialog for one value get the same step where it fits.
+- **The command palette:** a command that takes one of a set, such as Mode, lists the set in the command palette, chosen with the arrow keys, as in Raycast (the owner chose direction 1 on 2026-12-11: the command becomes a chip in the field over its choices); other commands that open a dialog for one value get the same step where it fits.
 - **Transitions and feel:** transitions between screens and modes, press feedback and loading skeletons, following drumrolls' motion standard.
 - **Dropdowns:** every select opens Lamina's own list, drawn like its menus (the owner's decision of 2026-12-10). The browser's picker ignores the theme and has no room for a second line. The app's selects come first; a PDF form's dropdowns and list boxes follow.
 - **The bars Lamina doesn't draw:** the desktop's title bar and the browser's bar follow the palette, not only light and dark (owner, 2026-12-10).
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices, the transitions and the dropdowns above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9l](../todos/done/U9l-docs-current-page.md)
+**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), U9e (taken into [U9k](../todos/done/U9k-calm-palettes-and-choices.md)), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9k](../todos/done/U9k-calm-palettes-and-choices.md), [U9l](../todos/done/U9l-docs-current-page.md)
 
 ### Changes to existing todos
 
@@ -339,7 +339,7 @@ Ticked by the PR that completes them.
 - [x] Palettes in light and dark: Paper, Clay, Plum, Amethyst, Forest and High contrast (U9b)
 - [x] The edit-text inspector offers a file's open-source fonts (U9c)
 - [ ] The left rail's tabs, designed and built (U9d)
-- [ ] The command palette lists a command's choices, chosen with the arrow keys (U9e)
+- [x] Calmer dark palettes, Clay removed, and a command's choices listed in the command palette (U9k, which took in U9e)
 - [ ] Transitions between screens and modes, press feedback and loading skeletons (U9f)
 - [x] Lamina's own dropdowns in place of the browser's (U9g)
 - [ ] Lamina's own lists for PDF form fields (U9h)

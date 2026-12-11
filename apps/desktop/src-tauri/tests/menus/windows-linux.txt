@@ -63,7 +63,6 @@
     Match this device ☐ (disabled)  <cmd:view.theme=system>
   Palette ▸
     Paper ☐ (disabled)  <cmd:view.palette=paper>
-    Clay ☐ (disabled)  <cmd:view.palette=clay>
     Plum ☐ (disabled)  <cmd:view.palette=plum>
     Amethyst ☐ (disabled)  <cmd:view.palette=amethyst>
     Forest ☐ (disabled)  <cmd:view.palette=forest>

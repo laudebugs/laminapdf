@@ -57,7 +57,7 @@ describe("choosing a palette and a mode", () => {
   });
 
   it("previews each palette light and dark, whatever the app is set to", () => {
-    applyAppearance(document.documentElement, { ...DEFAULT_APPEARANCE, theme: "dark", palette: "clay" });
+    applyAppearance(document.documentElement, { ...DEFAULT_APPEARANCE, theme: "dark", palette: "plum" });
     renderIn(<AppearanceSettings appearance={DEFAULT_APPEARANCE} onChange={() => {}} />, { theme: "dark" });
     const previews = (palette: string) =>
       [...document.querySelectorAll(".paper-colour-palette-card")]

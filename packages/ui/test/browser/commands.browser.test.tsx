@@ -1,7 +1,8 @@
+import { PALETTES, THEMES } from "@laminapdf/tokens";
 import axe from "axe-core";
 import { useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 import type { CommandRegistry } from "../../src/commands/registry.ts";
 import type { CommandContext, CommandId } from "../../src/commands/types.ts";
 import { CommandsProvider, RecentCommands, RegistryPalette } from "../../src/index.ts";
@@ -60,6 +61,8 @@ function setup(viewer = new FakeViewer({ currentPage: 2 })) {
     ...base,
     platform: fakePlatform({ flags: { canReopenRecent: true, canOpenUrl: true, canShare: true } }),
     actions,
+    // What the reader's settings hold now: the palette ticks them among the choices.
+    checked: { "view.theme": "light", "view.palette": "paper" },
   };
   const shell = { setOpen: (_open: boolean) => {} };
   openPalette = () => shell.setOpen(true);
@@ -209,6 +212,166 @@ describe("RegistryPalette", () => {
     await frame();
     expect(palette()).toBeNull();
     expect(viewer.calls).toEqual([{ method: "jumpToPage", value: 11 }]);
+  });
+
+  it("lists a command's choices, chosen with the arrow keys and Enter, with no typing", async () => {
+    const { app, calls } = setup();
+    renderIn(app);
+    await search("Mode");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    expect(document.querySelector(".paper-palette-scope")?.textContent).toBe("Mode");
+    expect(document.querySelector(".paper-palette-list")?.getAttribute("aria-label")).toBe("Mode");
+    expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual([
+      "Light",
+      "Dark",
+      "Match this device",
+    ]);
+    expect(rows()[0]?.textContent).toContain("Current");
+    expect(document.querySelector(".paper-palette-footer [role=status]")?.textContent).toBe("3 choices");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await frame();
+    expect(palette()).toBeNull();
+    expect(calls).toEqual([{ id: "view.theme", args: "dark" }]);
+  });
+
+  it("filters the choices as you type", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("for");
+    await frame();
+    expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual(["Forest"]);
+  });
+
+  // Not in WebKit: React Aria's Autocomplete passes each key it doesn't handle on to the list as a
+  // synthetic keydown, and Playwright's WebKit takes a Backspace there as Back, so the test page
+  // leaves for about:blank. Safari dropped Backspace for Back in version 13; main's palette does the
+  // same with any Backspace while the list shows (#1116).
+  it.skipIf(server.browser === "webkit")("goes back to every command on Backspace in the empty field", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("for");
+    await frame();
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+    await frame();
+    expect(rows()).toHaveLength(5);
+    await userEvent.keyboard("{Backspace}");
+    await frame();
+    expect(document.querySelector(".paper-palette-scope")).toBeNull();
+    expect(document.querySelector(".paper-palette-overline")?.textContent).toBe("Commands");
+  });
+
+  it("previews the highlighted palette, and puts the look back on Esc", async () => {
+    const root = document.documentElement;
+    // Dark, the mode the calmer palettes changed; the swatches follow the mode shown.
+    const modeBefore = root.getAttribute("data-theme");
+    root.setAttribute("data-theme", "dark");
+    onTestFinished(() => {
+      root.removeAttribute("data-palette");
+      if (modeBefore === null) root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", modeBefore);
+    });
+    const { app, calls } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    // Each row shows its palette's ground and accent in the mode shown, from the stylesheet.
+    const swatch = (name: string) => {
+      const row = rows().find((r) => r.querySelector(".paper-palette-title")?.textContent === name);
+      const span = row?.querySelector(".paper-palette-swatch");
+      if (span === null || span === undefined) throw new Error(`no swatch for ${name}`);
+      const style = getComputedStyle(span);
+      const value = (token: string) => style.getPropertyValue(token).trim().toLowerCase();
+      return { ground: value("--paper-ground"), accent: value("--paper-accent") };
+    };
+    expect(swatch("Plum")).toEqual({
+      ground: PALETTES.plum.dark.ground.toLowerCase(),
+      accent: PALETTES.plum.dark.accent.toLowerCase(),
+    });
+    expect(swatch("Paper")).toEqual({
+      ground: THEMES.dark.teal.ground.toLowerCase(),
+      accent: THEMES.dark.teal.accent.toLowerCase(),
+    });
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("plum");
+    await userEvent.keyboard("{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("amethyst");
+    await userEvent.keyboard("{Escape}");
+    await frame();
+    expect(palette()).toBeNull();
+    expect(root.hasAttribute("data-palette")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("puts the look back when typing filters the previewed palette away", async () => {
+    const root = document.documentElement;
+    onTestFinished(() => root.removeAttribute("data-palette"));
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("plum");
+    await userEvent.keyboard("zz");
+    await frame();
+    expect(rows()).toHaveLength(0);
+    expect(root.hasAttribute("data-palette")).toBe(false);
+  });
+
+  it("keeps the preview while typing still matches the previewed palette", async () => {
+    const root = document.documentElement;
+    onTestFinished(() => root.removeAttribute("data-palette"));
+    const { app } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await frame();
+    expect(root.getAttribute("data-palette")).toBe("plum");
+    await userEvent.keyboard("pl");
+    await frame();
+    expect(rows().map((row) => row.querySelector(".paper-palette-title")?.textContent)).toEqual(["Plum"]);
+    expect(root.getAttribute("data-palette")).toBe("plum");
+  });
+
+  it("keeps the previewed palette when it is chosen", async () => {
+    const root = document.documentElement;
+    onTestFinished(() => root.removeAttribute("data-palette"));
+    const { app, calls } = setup();
+    renderIn(app);
+    await search("Palette");
+    await userEvent.keyboard("{Enter}");
+    await frame();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await frame();
+    expect(calls).toEqual([{ id: "view.palette", args: "plum" }]);
+    expect(root.getAttribute("data-palette")).toBe("plum");
+  });
+
+  it("passes axe with a command's choices open", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Mode");
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    const { violations } = await axe.run(document.body, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      rules: { "label-content-name-mismatch": { enabled: false } },
+    });
+    const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 
   it("shows a disabled command with why, each row's shortcut, and the result count", async () => {

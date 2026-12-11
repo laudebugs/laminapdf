@@ -63,7 +63,7 @@ interface Preferences {
   readonly reopenLast: boolean;
   /** Settings › Appearance: the mode (`light`, `dark`, or `system`). */
   readonly theme: UiTheme;
-  /** Settings › Appearance: the palette (`paper`, `clay`, `plum`, `amethyst`, `forest`, or `high-contrast`). */
+  /** Settings › Appearance: the palette (`paper`, `plum`, `amethyst`, `forest`, or `high-contrast`). */
   readonly palette: Palette;
   /** Settings › Appearance: the accent colour (`teal`, `blue`, `plum`, or `green`). */
   readonly accent: Accent;

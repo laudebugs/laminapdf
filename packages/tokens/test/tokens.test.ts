@@ -78,7 +78,7 @@ describe("tokens.json", () => {
       const { role, contrast } = tokens.get(path)?.lamina ?? {};
       return { role, contrast };
     };
-    expect(rules("palette.clay.light.muted")).toEqual(rules("theme.light.muted"));
+    expect(rules("palette.plum.light.muted")).toEqual(rules("theme.light.muted"));
     expect(rules("palette.forest.dark.focus")).toEqual(rules("accent.teal.dark.focus"));
     // Dark muted text owes fewer pairs than light: the palette takes its own mode's.
     expect(rules("palette.plum.dark.muted")).toEqual(rules("theme.dark.muted"));
@@ -218,7 +218,7 @@ describe("generated output", () => {
   it("types the constants and the CSS reference", () => {
     expect(THEMES.dark.blue.accent).toBe("#91B3DC");
     expect(THEMES["high-contrast"].plum.accent).toBe("LinkText");
-    expect(PALETTES.clay.dark.surface).toBe("#30231A");
+    expect(PALETTES.plum.dark.surface).toBe("#231D21");
     expect(PALETTES["high-contrast"].light.text).toBe("#000000");
     expect(cssVar("surface")).toBe("var(--paper-surface)");
   });

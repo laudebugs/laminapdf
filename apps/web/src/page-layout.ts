@@ -31,6 +31,8 @@ function savePageLayout(layout: PageArrangement): void {
 export interface PageLayout {
   readonly actions: { readonly "view.page-layout": (layout: unknown) => void };
   readonly section: ReactNode;
+  /** The layout chosen now, which the command palette ticks. */
+  readonly current: PageArrangement;
 }
 
 /** `view.page-layout`'s handler and field, with the choice applied to `viewer` and kept. */
@@ -53,5 +55,5 @@ export function usePageLayout(viewer: Viewer | undefined): PageLayout {
     () => createElement(PageLayoutField, { value: layout, onChange: actions["view.page-layout"] }),
     [layout, actions],
   );
-  return useMemo(() => ({ actions, section }), [actions, section]);
+  return useMemo(() => ({ actions, section, current: layout }), [actions, section, layout]);
 }

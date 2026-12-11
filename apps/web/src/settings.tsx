@@ -9,6 +9,7 @@ import {
   AppearanceSettings,
   appearanceSummary,
   applyAppearance,
+  type CommandContext,
   type CommandId,
   isAccent,
   isPalette,
@@ -51,12 +52,33 @@ function saveAppearance(appearance: Appearance): void {
 export interface Settings {
   readonly appearance: Appearance;
   readonly actions: Readonly<Partial<Record<CommandId, (args: unknown) => void>>>;
+  /** The mode, palette and accent chosen now: the command palette ticks them among their commands' choices. */
+  readonly checked: NonNullable<CommandContext["checked"]>;
   /** The top bar's View button with its popover. */
   readonly viewButton: ReactNode;
   /** The Settings and Keyboard shortcuts dialogs. */
   readonly dialogs: ReactNode;
   /** The Settings dialog's sections, which other parts of the app add to. */
   readonly registry: SettingsRegistry;
+}
+
+/** The choices in use now, by command, which the command palette and the menus tick. */
+function useChecked(
+  appearance: Appearance,
+  pageAppearance: PageAppearanceControls["current"],
+  pageLayout: PageLayout["current"],
+): Settings["checked"] {
+  const { theme, palette, accent } = appearance;
+  return useMemo(
+    () => ({
+      "view.theme": theme,
+      "view.palette": palette,
+      "view.accent": accent,
+      "view.page-appearance": pageAppearance,
+      "view.page-layout": pageLayout,
+    }),
+    [theme, palette, accent, pageAppearance, pageLayout],
+  );
 }
 
 /**
@@ -130,7 +152,8 @@ export function useSettings(openPalette: () => void, page: PageAppearanceControl
       />
     </>
   );
-  return { appearance, actions, viewButton, dialogs, registry };
+  const checked = useChecked(appearance, page.current, layout.current);
+  return { appearance, actions, checked, viewButton, dialogs, registry };
 }
 
 /** Settings › About: the reader's version and where its privacy promises are written down. */

@@ -34,8 +34,8 @@ pub(crate) struct Preferences {
     pub reopen_last: bool,
     /// Settings › Appearance: the mode (`light`, `dark`, or `system`).
     pub theme: UiTheme,
-    /// Settings › Appearance: the palette (`paper`, `clay`, `plum`, `amethyst`, `forest`, or
-    /// `high-contrast`).
+    /// Settings › Appearance: the palette (`paper`, `plum`, `amethyst`, `forest`, or
+    /// `high-contrast`; a stored `clay`, a palette until 2026-12-11, reads as Paper).
     pub palette: Palette,
     /// Settings › Appearance: the accent colour (`teal`, `blue`, `plum`, or `green`).
     pub accent: Accent,
@@ -85,8 +85,6 @@ impl UiTheme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Palette {
-    /// Warm clay and cream (design language §2.9).
-    Clay,
     /// Plum and pink.
     Plum,
     /// Violet.
@@ -387,7 +385,6 @@ mod tests {
             .collect();
         let palettes: Vec<String> = [
             Palette::Paper,
-            Palette::Clay,
             Palette::Plum,
             Palette::Amethyst,
             Palette::Forest,
@@ -450,6 +447,13 @@ mod tests {
             (read.theme, read.palette, read.accent),
             (UiTheme::System, Palette::HighContrast, Accent::Blue)
         );
+    }
+
+    #[test]
+    fn a_saved_clay_palette_should_read_as_paper() {
+        // Clay was a palette until 2026-12-11; a preference saved then opens in Paper.
+        let read: Preferences = serde_json::from_str(r#"{ "palette": "clay", "theme": "dark" }"#).unwrap();
+        assert_eq!((read.palette, read.theme), (Palette::Paper, UiTheme::Dark));
     }
 
     #[test]
