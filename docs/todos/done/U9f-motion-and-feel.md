@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9f` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
@@ -65,8 +65,8 @@ Round U7 gave Lamina its state model, hover and overlay motion, and reduced moti
 - [x] With reduced motion on, every view transition is skipped and every skeleton is still
 - [x] Focus lands on the destination's heading after a transition, as without one
 - [x] The motion rules test checks the new transitions' property lists
-- [ ] In the desktop reader, every transition either runs or takes the plain update, on macOS, Windows and Linux, and the desktop e2e suite passes on all three
-- [ ] The owner has approved the feel
+- [ ] In the desktop reader, every transition either runs or takes the plain update, on macOS, Windows and Linux, and the desktop e2e suite passes on all three (the e2e suite passed on all three in CI; trying each transition by hand is the post-merge check above)
+- [x] The owner has approved the feel (2026-12-11)
 
 ## Post-merge checks
 
@@ -88,8 +88,8 @@ Browser tests for each transition's fallback and reduced-motion path, focus afte
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
 - [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
