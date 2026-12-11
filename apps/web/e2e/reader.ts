@@ -37,13 +37,55 @@ export const HTML_CACHE = "public, max-age=0, must-revalidate";
 /** Vite's hashed files under /assets/ never change. */
 export const ASSET_CACHE = "public, max-age=31536000, immutable";
 
+/** The More menu's submenus, by name, and what each holds. */
+export type MoreSubmenu =
+  /** Rotate page right and left. */
+  | "Pages"
+  /** Sanitise document…, Redact…, Protect document… and Inspect objects. */
+  | "Protect"
+  /** Document properties…, Open another file… and Install Lamina PDF…. */
+  | "More file actions"
+  /** Keyboard shortcuts, What Lamina PDF can do and Privacy. */
+  | "Help";
+
 /**
  * Chooses `name` from the top bar's More menu, where View settings, Reader mode, Reader settings
- * and the Link tool are.
+ * and the Link tool are; through its submenu `within` when the item is in one.
  */
-export async function fromMore(page: Page, name: string | RegExp): Promise<void> {
+export async function fromMore(page: Page, name: string | RegExp, within?: MoreSubmenu): Promise<void> {
   await page.getByRole("button", { name: "More" }).first().click();
+  if (within !== undefined) await page.getByRole("menuitem", { name: within, exact: true }).click();
   await page.getByRole("menuitem", { name }).click();
+}
+
+/**
+ * Chooses `name` from More › Protect once More has every item. More fills in as the later parts
+ * load: Pages ▸ and the items around it arrive above Protect ▸, and the edit items join Protect ▸,
+ * in either order. One arriving while Protect ▸ is open moves it from under the pointer, which then
+ * opens another row and closes Protect ▸, so More is opened again until it has Pages ▸ and
+ * Protect ▸ has Sanitise document….
+ */
+export async function fromProtect(page: Page, name: string): Promise<void> {
+  await expect.poll(() => protectWhenWhole(page), { timeout: 30_000 }).toBe(true);
+  await page.getByRole("menuitem", { name }).click();
+}
+
+/** Opens More › Protect when More has every item, or closes More again and says it hadn't. */
+async function protectWhenWhole(page: Page): Promise<boolean> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menu", { name: "More" }).waitFor();
+  if (await page.getByRole("menuitem", { name: "Pages", exact: true }).isVisible()) {
+    await page.getByRole("menuitem", { name: "Protect", exact: true }).click();
+    const sanitise = page.getByRole("menuitem", { name: "Sanitise document…" });
+    const whole = await sanitise.waitFor({ timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (whole) return true;
+  }
+  // Escape closes one menu at a time: the submenu, then More.
+  for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
+  return false;
 }
 
 /** Fails unless `response` carries every one of ADR 0011 §4's headers with its exact value. */

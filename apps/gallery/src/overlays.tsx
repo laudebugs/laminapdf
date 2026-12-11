@@ -22,7 +22,9 @@ import {
   LinkPreview,
   type LinkPreviewImage,
   LocateDifferentDialog,
+  MENU_SEPARATOR,
   Menu,
+  MenuHelpShown,
   MenuTrigger,
   ModeRegistry,
   MoreSheet,
@@ -801,6 +803,41 @@ export function Menus({ state }: { state: string }): ReactNode {
           <Switch>Show page labels</Switch>
         </Popover>
       </PopoverTrigger>
+    );
+  }
+  if (state === "grouped") {
+    // Groups, a submenu, and each item's description, as Show descriptions in menus shows them.
+    return (
+      <MenuHelpShown.Provider value>
+        <MenuTrigger defaultOpen>
+          <Button icon="page-marks">Page marks</Button>
+          <Menu
+            aria-label="Page marks"
+            platform="other"
+            onAction={noop}
+            items={[
+              { id: "watermark", label: "Watermark…", icon: "stamp", help: "Text or a picture across the page" },
+              {
+                id: "bates",
+                label: "Bates numbers…",
+                icon: "bates-numbers",
+                help: "A running number on each page, for legal filing",
+              },
+              MENU_SEPARATOR,
+              {
+                kind: "submenu",
+                id: "pages",
+                label: "Pages",
+                icon: "single-page",
+                items: [
+                  { id: "rotate-right", label: "Rotate page right", icon: "rotate-right" },
+                  { id: "rotate-left", label: "Rotate page left", icon: "rotate-left" },
+                ],
+              },
+            ]}
+          />
+        </MenuTrigger>
+      </MenuHelpShown.Provider>
     );
   }
   if (state === "tooltip") {

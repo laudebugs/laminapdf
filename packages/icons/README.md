@@ -51,7 +51,7 @@ The set holds the design language's icons: the reader's, those the area boards d
 | Desktop shell (D3–D7) | file, folder, printer, reload, download, bell, sync | none known |
 | Edit session, organise and navigation (E1–E3) | undo, redo, clock, insert-page, extract, delete, crop, resize, move-to-page, rotate-left, rotate-right, list, filter, arrow-up, arrow-down, drag-grip, rename | duplicate |
 | Comment and review (E4–E5) | highlight, underline, strike, caret, comment, comments-list, text-box, callout, stamp, ink, pen, eraser, lasso, shapes, rectangle, ellipse, line, arrow, polygon, polyline | reply |
-| Add and edit content (E6–E7) | add-text, edit-text, text-not-editable, image, link, page-marks, tools, align-left, align-centre, align-right, move, resize, select | none known |
+| Add and edit content (E6–E7) | add-text, edit-text, text-not-editable, image, link, page-marks, header-footer, bates-numbers, tools, align-left, align-centre, align-right, move, resize, select | none known |
 | Forms (E8–E9) | text-field, check-box, radio-group, dropdown, list-box, push-button, date, calculated, tab-order, detect-fields, snap-to-grid, reset | required field |
 | Sign, protect and redact (E10–E12) | signed-file, signature-image, certificate, shield-cross, lock, key, smart-card, keyboard, redact, mark-text, mark-area | sanitise |
 | Convert, compare and produce (E13–E17) | ruler, distance, perimeter, area, layers, flatten, structure, accessibility, tag, action, play, cube, replace | OCR, compare, batch |
