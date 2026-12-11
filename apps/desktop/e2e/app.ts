@@ -496,9 +496,10 @@ export async function startOver(home: string): Promise<void> {
 
 /**
  * Marks the button of the select labelled `field` inside an element matching `within` with
- * `data-e2e-select`, in the page, and says whether there is one. Every match is searched, but not
- * one on its way out: a dialog that just closed stays in the page for its exit, ahead of the one
- * that opened after it.
+ * `data-e2e-select`, in the page, and says whether there is one. It skips scopes inside
+ * `[data-exiting]`: a dialog that just closed stays in the page during its exit, ahead of the one
+ * that replaced it. The button is matched by its label alone: its `aria-labelledby` also names the
+ * chosen value, which could read the same as another select's label.
  */
 function markSelect(within: string, field: string): Promise<boolean> {
   return browser.execute(
@@ -513,8 +514,9 @@ function markSelect(within: string, field: string): Promise<boolean> {
         button.getAttribute("aria-label") === name ||
         (button.getAttribute("aria-labelledby") ?? "")
           .split(" ")
-          .some((id) => document.getElementById(id)?.textContent === name);
-      const button = [...buttons].find(labelled);
+          .map((id) => document.getElementById(id))
+          .some((el) => el !== null && !el.matches(".paper-select-value") && el.textContent === name);
+      const button = buttons.find(labelled);
       button?.setAttribute("data-e2e-select", "");
       return button !== undefined;
     },
@@ -524,22 +526,40 @@ function markSelect(within: string, field: string): Promise<boolean> {
 }
 
 /**
- * Opens the select labelled `field` inside `within` and waits for its list. It marks the button
- * first (`markSelect`), then presses it with the DOM's `click()`, as the embedded WebDriver server
- * clicks, which React Aria takes as a press.
+ * Opens the select labelled `field` inside `within` and waits for its own list, which it marks
+ * `data-e2e-list`: the page can hold other lists (Organise's page grid, a list still fading out).
+ * It marks the button first (`markSelect`), then presses it with the DOM's `click()`, as the
+ * embedded WebDriver server clicks, which React Aria takes as a press.
  */
 export async function openSelect(within: string, field: string): Promise<void> {
   if (!(await markSelect(within, field))) throw new Error(`no select labelled ${field} in ${within}`);
   await browser.execute(() => globalThis.document.querySelector<HTMLButtonElement>("[data-e2e-select]")?.click());
-  await $('[role="listbox"]').waitForExist({ timeoutMsg: `the ${field} select didn't open` });
+  await browser.waitUntil(markOpenList, { timeoutMsg: `the ${field} select didn't open` });
 }
 
-/** Clicks the option labelled `option` in the open select's list. */
+/**
+ * Marks the list the marked select opened with `data-e2e-list`, found by the id its button's
+ * `aria-controls` names, and says whether it is open.
+ */
+function markOpenList(): Promise<boolean> {
+  return browser.execute(() => {
+    const document = globalThis.document;
+    for (const marked of document.querySelectorAll("[data-e2e-list]")) marked.removeAttribute("data-e2e-list");
+    const id = document.querySelector("[data-e2e-select]")?.getAttribute("aria-controls");
+    const overlay = id === null || id === undefined ? null : document.getElementById(id);
+    const list = overlay?.matches('[role="listbox"]') ? overlay : overlay?.querySelector('[role="listbox"]');
+    list?.setAttribute("data-e2e-list", "");
+    return list !== null && list !== undefined;
+  });
+}
+
+/** Clicks the option labelled `option` in the list `openSelect` opened. */
 export async function clickOption(option: string): Promise<void> {
   const clicked = await browser.execute((name) => {
     const document = globalThis.document;
     const label = (o: Element) => document.getElementById(o.getAttribute("aria-labelledby") ?? "")?.textContent;
-    const found = [...document.querySelectorAll<HTMLDivElement>('[role="option"]')].find((o) => label(o) === name);
+    const options = document.querySelectorAll<HTMLDivElement>('[data-e2e-list] [role="option"]');
+    const found = [...options].find((o) => label(o) === name);
     found?.click();
     return found !== undefined;
   }, option);

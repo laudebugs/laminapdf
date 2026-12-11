@@ -164,13 +164,13 @@ async function chooseComputerFont(): Promise<string> {
     timeoutMsg: "the inspector shows no Font select",
   });
   await openSelect(".paper-inspector", "Font");
-  // The computer's fonts are listed once the reader has asked for them, the first time it is open.
+  // The computer's fonts are listed once the reader has asked for them, the first time the list opens.
   const computerFont = () =>
     browser.execute((known) => {
       const document = globalThis.document;
       const header = (group: Element) =>
         document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent;
-      const computer = [...document.querySelectorAll('[role="listbox"] [role="group"]')].find((g) =>
+      const computer = [...document.querySelectorAll('[data-e2e-list] [role="group"]')].find((g) =>
         header(g)?.startsWith("On this"),
       );
       const options = [...(computer?.querySelectorAll('[role="option"]:not([aria-disabled="true"])') ?? [])];
@@ -179,22 +179,14 @@ async function chooseComputerFont(): Promise<string> {
       );
       return known.find((name) => labels.includes(name)) ?? labels[0];
     }, KNOWN_FAMILIES);
-  let family: string | undefined;
-  await browser.waitUntil(
-    async () => {
-      family = await computerFont();
-      return family !== undefined;
-    },
-    { timeoutMsg: "the font select lists no font on the computer" },
-  );
-  if (family === undefined) throw new Error("the font select lists no font on the computer");
+  // waitUntil resolves to the callback's first truthy result: the family's name.
+  const family = await browser.waitUntil(computerFont, { timeoutMsg: "the font select lists no font on the computer" });
   await clickOption(family);
-  // The select shows the font once it is read and set: until then it shows the font before.
-  const chosen = family;
-  await browser.waitUntil(async () => (await chosenOption(".paper-inspector", "Font")) === chosen, {
-    timeoutMsg: `${chosen} wasn't read`,
+  // The select shows the font once it is read and set: until then it shows the previous font.
+  await browser.waitUntil(async () => (await chosenOption(".paper-inspector", "Font")) === family, {
+    timeoutMsg: `${family} wasn't read`,
   });
-  return chosen;
+  return family;
 }
 
 /**

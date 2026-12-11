@@ -44,6 +44,10 @@ function check(ok: boolean, what: string, shown: string): void {
 /** Chooses Everything and checks it ticked every row, the comments included. */
 async function chooseEverything(dialog: ReturnType<typeof $>): Promise<void> {
   await chooseOption('[role="dialog"]', "Preset", "Everything");
+  // The button shows the preset a render after the choice.
+  await browser
+    .waitUntil(async () => (await chosenOption('[role="dialog"]', "Preset")) === "Everything")
+    .catch(() => undefined);
   const value = await chosenOption('[role="dialog"]', "Preset");
   check(value === "Everything", `the Preset select shows ${value}, not Everything`, await dialog.getText());
   const ticks = await rows();
