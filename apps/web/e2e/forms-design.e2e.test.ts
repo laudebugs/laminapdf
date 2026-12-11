@@ -582,8 +582,13 @@ describe(`Form design (${BROWSER})`, () => {
     const locked = page.locator('.lamina-design-widget[data-locked="true"]').first();
     await locked.waitFor();
     await locked.focus();
+    // The page's clock stands still from the key press until Done: the move waits KEY_QUIET_MS for
+    // another press, and a click slower than that (a busy runner) would see it made, and asked about.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
     await page.keyboard.press("ArrowRight");
     await toolbar(page).getByRole("button", { name: "Done" }).click();
+    await page.clock.resume();
     await page.getByRole("toolbar", { name: "Edit tools" }).waitFor();
     await page.getByRole("button", { name: "Tools", exact: true }).click();
     await page.getByRole("menuitem", { name: "Form design" }).click();
