@@ -56,10 +56,10 @@ function Home() {
 }
 
 /**
- * The reader's canvas, showing the home screen or the pages, with a button outside it. `listed`:
+ * The reader's canvas, showing the home screen or the pages, with a button outside it. `hasRow`:
  * the document has a row on the home screen's Recent list, and the pages' box is marked as its.
  */
-function Canvas({ control, onOutside, listed }: { control: Control; onOutside?: () => void; listed: boolean }) {
+function Canvas({ control, onOutside, hasRow }: { control: Control; onOutside?: () => void; hasRow: boolean }) {
   const [pages, setPages] = useState(false);
   control.toggle = (kind) => switchView(() => setPages((shown) => !shown), kind);
   return (
@@ -69,13 +69,13 @@ function Canvas({ control, onOutside, listed }: { control: Control; onOutside?: 
       </button>
       <main className="paper-reader-canvas" style={{ position: "relative", blockSize: "200px" }}>
         {pages ? (
-          <div data-document-view={listed || undefined} style={{ position: "absolute", inset: 0 }}>
+          <div data-document-view={hasRow || undefined} style={{ position: "absolute", inset: 0 }}>
             <p>Pages</p>
           </div>
         ) : (
           <div className="paper-open-scroll">
             <h1>Home</h1>
-            <button type="button" className="paper-recent-row" data-document-origin={listed || undefined}>
+            <button type="button" className="paper-recent-row" data-document-origin={hasRow || undefined}>
               report.pdf
             </button>
           </div>
@@ -86,10 +86,13 @@ function Canvas({ control, onOutside, listed }: { control: Control; onOutside?: 
 }
 
 /** The canvas, rendered, and its switch. */
-function canvas(onOutside?: () => void, listed = false): { host: HTMLElement; toggle: (kind: ViewSwitchKind) => void } {
+function canvas({ onOutside, hasRow = false }: { onOutside?: () => void; hasRow?: boolean } = {}): {
+  host: HTMLElement;
+  toggle: (kind: ViewSwitchKind) => void;
+} {
   const control: Control = { toggle: () => {} };
   const host = renderIn(
-    <Canvas control={control} listed={listed} {...(onOutside === undefined ? {} : { onOutside })} />,
+    <Canvas control={control} hasRow={hasRow} {...(onOutside === undefined ? {} : { onOutside })} />,
   );
   return { host, toggle: (kind) => control.toggle(kind) };
 }
@@ -189,7 +192,7 @@ describe("switchView", () => {
 
   it("grows a listed document out of its Recent row, and shrinks it back into the row", async () => {
     await prefer("no-preference");
-    const { host, toggle } = canvas(undefined, true);
+    const { host, toggle } = canvas({ hasRow: true });
     const row = host.querySelector(".paper-recent-row") as HTMLElement;
     const rowSize = [row.offsetWidth, row.offsetHeight];
     toggle("open");
@@ -225,8 +228,10 @@ describe("switchView", () => {
   it("captures only the home screen, so nothing else is frozen, and lets clicks through to the live page", async () => {
     await prefer("no-preference");
     let clicks = 0;
-    const { toggle } = canvas(() => {
-      clicks += 1;
+    const { toggle } = canvas({
+      onOutside: () => {
+        clicks += 1;
+      },
     });
     toggle("open");
     await expect.poll(oldHome).toBeDefined();

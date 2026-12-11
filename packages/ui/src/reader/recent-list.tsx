@@ -45,11 +45,11 @@ export interface RecentListProps {
    * The id of the entry a document opens from or closes back into: its row carries
    * `data-document-origin`, which a view switch pairs with the document (motion.md §3).
    */
-  origin?: string | undefined;
+  originId?: RecentFile["id"] | undefined;
 }
 
-/** `RecentListProps.origin`, for the rows. */
-const Origin = createContext<string | undefined>(undefined);
+/** `RecentListProps.originId`, for the rows. */
+const Origin = createContext<RecentFile["id"] | undefined>(undefined);
 
 /**
  * The line under the name: where, how many pages, the page the reader stopped at (0-based,
@@ -198,10 +198,10 @@ export function RecentList({
   continueReading,
   locale,
   loading = false,
-  origin,
+  originId,
 }: RecentListProps): ReactNode {
   return (
-    <Origin value={origin}>
+    <Origin value={originId}>
       <LoadingStatus loading={loading} label={message("recent.loading")} />
       {loading ? (
         <RecentSkeletons />
@@ -253,7 +253,7 @@ function RecentSections({
   stoppedAt,
   continueReading,
   locale,
-}: Omit<RecentListProps, "loading" | "origin">): ReactNode {
+}: Omit<RecentListProps, "loading" | "originId">): ReactNode {
   const heading = useId();
   const rest = entries.filter((entry) => entry.id !== continueReading?.entry.id);
   if (rest.length === 0 && continueReading === undefined) return null;

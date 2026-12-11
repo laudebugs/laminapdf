@@ -182,21 +182,23 @@ function moreEntries(
 /**
  * Mounts `viewer` into a box that fills the canvas, and shows it while `visible`. While
  * `covered` (reader mode's column is over it) it keeps its size and place, unseen and inert, so
- * leaving reader mode can move it at once. While shown and `paired`, it carries
- * `data-document-view`, which a view switch pairs with the document's Recent row (motion.md §3).
+ * leaving reader mode can move it at once. While shown, uncovered, and its document `hasRow` on
+ * the Recent list, it carries `data-document-view`, which a view switch pairs with that row
+ * (motion.md §3).
  */
 function ViewerHost({
   viewer,
   visible,
   covered,
-  paired,
+  hasRow,
 }: {
   viewer: Viewer | undefined;
   visible: boolean;
   covered: boolean;
-  paired: boolean;
+  hasRow: boolean;
 }): ReactNode {
   const host = useRef<HTMLDivElement>(null);
+  const shown = visible && !covered;
   useEffect(() => {
     if (viewer !== undefined && host.current !== null) viewer.mount(host.current);
   }, [viewer]);
@@ -207,7 +209,7 @@ function ViewerHost({
       hidden={!visible}
       inert={covered}
       data-covered={covered || undefined}
-      data-document-view={(visible && !covered && paired) || undefined}
+      data-document-view={(shown && hasRow) || undefined}
     />
   );
 }
@@ -649,7 +651,7 @@ function Canvas({
   copy: Copy;
   viewer: Viewer | undefined;
   /** The home screen's Recent list, and whether the document has a row on it. */
-  recent: Recent;
+  recent: Pick<Recent, "home" | "hasRow">;
   /** Reader mode's column, or the object inspector, over the covered view while either is on. */
   readerMode: ReaderMode;
 }): ReactNode {
@@ -673,7 +675,7 @@ function Canvas({
         />
       ) : null}
       {phase === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
-      <ViewerHost viewer={viewer} visible={phase === "open"} covered={readerMode.on} paired={recent.hasRow} />
+      <ViewerHost viewer={viewer} visible={phase === "open"} covered={readerMode.on} hasRow={recent.hasRow} />
       {phase === "open" ? readerMode.view : null}
     </>
   );

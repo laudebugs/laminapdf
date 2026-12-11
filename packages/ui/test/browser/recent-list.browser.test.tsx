@@ -129,7 +129,7 @@ describe("the row a document opens from and closes into", () => {
         continueReading={{ entry: REPORT, page: 11, pageCount: 24 }}
         onOpen={() => {}}
         onClear={() => {}}
-        origin={NOTES.id}
+        originId={NOTES.id}
       />,
     );
     await page.getByRole("heading", { name: "Recent" }).element();
@@ -141,7 +141,7 @@ describe("the row a document opens from and closes into", () => {
         continueReading={{ entry: REPORT, page: 11, pageCount: 24 }}
         onOpen={() => {}}
         onClear={() => {}}
-        origin={REPORT.id}
+        originId={REPORT.id}
       />,
     );
     await page.getByRole("heading", { name: "Continue reading" }).element();

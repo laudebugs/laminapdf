@@ -42,9 +42,9 @@
   }
 
   /* The row and the document's box: the group moves and resizes between them over the home screen,
-     on the ground. Each picture keeps
-     its own size and stays at the start of the box, so the row's words never stretch and the
-     document is revealed, not squeezed. */
+     on the ground. Each picture keeps its own size at the top of the box, so the row's words never
+     stretch and the document is revealed, not squeezed. The old picture fades out as the new one
+     fades in, as the home screen's do. */
   :root[data-view-switch]::view-transition-group(paper-document) {
     z-index: 1;
     animation-duration: var(--paper-duration-view);
@@ -64,8 +64,17 @@
     mix-blend-mode: normal;
   }
 
-  /* The row's words stay at the start of the line (the old picture opening, the new one closing);
-     the document's pages, centred in its box, stay in the middle. */
+  :root[data-view-switch]::view-transition-old(paper-document) {
+    opacity: 0;
+    animation: paper-view-out var(--paper-duration-exit-panel) var(--paper-ease-exit) backwards;
+  }
+
+  :root[data-view-switch]::view-transition-new(paper-document) {
+    animation: paper-view-fade-in var(--paper-duration-view) var(--paper-ease-enter) backwards;
+  }
+
+  /* The document's pages, centred in its box, stay in the middle (above); the row's words stay at
+     the start of the line. The row is the old picture opening and the new one closing. */
   :root[data-view-switch="open"]::view-transition-old(paper-document),
   :root[data-view-switch="close"]::view-transition-new(paper-document) {
     object-position: left top;
@@ -74,15 +83,6 @@
   :root[data-view-switch="open"]:dir(rtl)::view-transition-old(paper-document),
   :root[data-view-switch="close"]:dir(rtl)::view-transition-new(paper-document) {
     object-position: right top;
-  }
-
-  :root[data-view-switch]::view-transition-old(paper-document) {
-    opacity: 0;
-    animation: paper-view-out var(--paper-duration-exit-panel) var(--paper-ease-exit) backwards;
-  }
-
-  :root[data-view-switch]::view-transition-new(paper-document) {
-    animation: paper-view-fade-in var(--paper-duration-view) var(--paper-ease-enter) backwards;
   }
 
   /* The Reader toggle swaps what the canvas holds: the reading column, or the pages again, rises

@@ -219,7 +219,7 @@ export function useRecent(
   const { open: opened, lastClosed } = useDocumentFingerprints(engine);
   // The row a document opens from and closes back into: the open document's, else the closed one's.
   const current = opened ?? lastClosed;
-  const origin = current === undefined ? undefined : entries.find((e) => e.fingerprint === current)?.id;
+  const originId = current === undefined ? undefined : entries.find((e) => e.fingerprint === current)?.id;
   const clear = useCallback(
     async (all: boolean) => {
       await platform.recent.clear();
@@ -265,10 +265,10 @@ export function useRecent(
         continueReading={choices.rememberPositions ? continuing(listing, lastClosed) : undefined}
         onOpen={open}
         onClear={() => void clear(false).catch(reportError)}
-        origin={origin}
+        originId={originId}
       />
     ),
-    hasRow: origin !== undefined,
+    hasRow: originId !== undefined,
     actions: {
       "file.clear-recent": () => void clear(false).catch(reportError),
       "file.clear-reading-positions": forgetWithToast,
