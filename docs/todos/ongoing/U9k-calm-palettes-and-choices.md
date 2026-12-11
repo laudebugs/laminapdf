@@ -9,13 +9,13 @@
 | Depends on | [U9b](../done/U9b-palettes.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9k-calm-palettes-and-choices` |
-| PR title | `feat(ui): calmer dark palettes, no Clay, and the palette's choices chosen with the arrow keys` |
+| PR title | `feat(ui): calmer dark palettes, no Clay, and a command's choices in the command palette` |
 | Size | L (tokens are generated and don't count) |
 | PR | [#1112](https://github.com/laudebugs/laminapdf/pull/1112) |
 
 ## Goal
 
-The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/artifact/WXKFu2sJMrdSzxB3XnZs3B)): their colours are too strong and distract from the document. In dark mode, Plum, Amethyst and Forest take direction A, the same places tinted with about a third of the colour; their light modes stay as they are. Clay goes, as it is too close to Paper. In the same review the owner chose how a command with choices works in the command palette (direction 1): Enter on Mode or Theme turns the palette into that command's list, the arrow keys move through it and Enter applies it, so nobody types "One of: Light, Dark, Match this device". This todo takes in U9e, which planned that step.
+The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/artifact/WXKFu2sJMrdSzxB3XnZs3B)): their colours are too strong and distract from the document. In dark mode, Plum, Amethyst and Forest take direction A, at about a third of the chroma in the frame, half in the text and 60% in the accent; their light modes stay as they are. Clay goes, as it is too close to Paper. In the same review the owner chose how a command with choices works in the command palette (direction 1): Enter on Mode or Palette turns the command palette into that command's choices, the arrow keys move through them and Enter applies one, so nobody has to read "One of: Light, Dark, Match this device" and type one. This todo takes in U9e, which planned that step.
 
 ## Context
 
@@ -29,11 +29,11 @@ The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/arti
 
 **In scope**
 
-- Plum, Amethyst and Forest's dark colours: the ground, surface, gutter, hairline and accent tint at about a third of their chroma in OKLCH, the text at half, the accent at 60%, each darkened or lightened until every contrast pair the token checks hold still passes
+- Plum, Amethyst and Forest's dark colours: the ground, surface, gutter, hairline and accent tint at about a third of their chroma in OKLCH, the text at half, the accent at 60%, keeping each colour's lightness and hue so every contrast pair the token checks hold still passes
 - Clay removed from the tokens, the reader, the desktop's menus and window colours and the tests; a stored `clay` (web and desktop) reads as Paper
-- The palette's second step: a command with `choices` opens a list of them, with the command's name as a chip in the field; ↑ ↓ and Enter pick, the current choice is ticked, typing filters, Backspace in the empty field goes back, Esc closes
+- The command palette's second step: a command with `choices` opens a list of them, with the command's name as a chip in the field; ↑ ↓ and Enter pick, the current choice is ticked, typing filters, Backspace in the empty field goes back, Esc closes
 - Mode and Palette declare their choices; Palette's rows show each palette's ground and accent as a swatch, and the highlighted choice previews behind the palette, put back on Esc
-- Typed arguments keep working: "theme dark" and Enter still sets Dark
+- Typed arguments keep working: "mode dark" and Enter still sets Dark
 
 **Out of scope** (and which todo covers it)
 
@@ -50,10 +50,10 @@ The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/arti
 
 ## Acceptance criteria
 
-- [ ] In the palette, Mode, Enter, ↓ ↓ Enter sets Dark, the second mode, with no typing; the same for Palette
-- [ ] Esc while previewing a theme puts the previous theme back
+- [ ] In the command palette, Mode, Enter, ↓ ↓ Enter sets Dark, the second mode, with no typing; the same for Palette
+- [ ] Esc while previewing a mode or palette puts the previous look back
 - [ ] The second step is announced as a listbox named after the command, and the current choice with "Current" in its description
-- [ ] "theme dark" and Enter still sets Dark
+- [ ] "mode dark" and Enter still sets Dark
 - [ ] A stored Clay opens as Paper, on the web and on the desktop
 - [ ] Every palette passes the token contrast checks in light and dark
 
@@ -71,7 +71,7 @@ Design language §2.9 and the command palette; the plan's U9 to-do list and its 
 
 ## Risks and open questions
 
-- Previewing a theme repaints the whole app on each arrow press; one repaint a frame at most
+- Previewing a mode or palette repaints the whole app on each arrow press; one repaint a frame at most
 - U9j (#1103) adds the palettes' colours to the desktop's window; whichever merges second drops Clay there too
 
 ## Definition of done
