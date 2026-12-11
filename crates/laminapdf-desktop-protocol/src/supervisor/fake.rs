@@ -200,11 +200,7 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
             }
             _ => {}
         }
-        if let (Mode::DieOnOpen, ToEngine::OpenDocument { .. }) = (mode, &msg) {
-            lock(out).take();
-            return;
-        }
-        if let (true, Mode::DieReopeningFirst, ToEngine::OpenDocument { doc: DocId(1), .. }) = (restarted, mode, &msg) {
+        if dies_on(mode, restarted, &msg) {
             lock(out).take();
             return;
         }
@@ -224,6 +220,15 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
 }
 
 /// What a later engine in a refusing mode answers `msg` with, if it refuses it.
+/// Whether an engine in `mode` exits when it reads `msg`; `restarted` when it isn't the first.
+fn dies_on(mode: Mode, restarted: bool, msg: &ToEngine) -> bool {
+    match (mode, msg) {
+        (Mode::DieOnOpen, ToEngine::OpenDocument { .. }) => true,
+        (Mode::DieReopeningFirst, ToEngine::OpenDocument { doc: DocId(1), .. }) => restarted,
+        _ => false,
+    }
+}
+
 fn refusal(mode: Mode, msg: &ToEngine) -> Option<FromEngine> {
     let (req, kind, message) = match (mode, msg) {
         (Mode::RefuseReopen, ToEngine::OpenDocument { req, .. }) => (req, FailureKind::Invalid, "invalid"),
