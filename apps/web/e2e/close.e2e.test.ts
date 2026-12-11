@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, opened, started, stuck, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, opened, started, stuck, type Watched, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -83,7 +83,7 @@ describe(`closing a document in ${BROWSER}`, () => {
     const watched = await local();
     const { page } = watched;
     const chooser = started(page.waitForEvent("filechooser"));
-    await more(page, "Open another file…");
+    await fromMore(page, "Open another file…", "More file actions");
     await (await chooser).setFiles(new URL("outline.pdf", CORPUS).pathname);
     // Opened again before closing: a close while it opens says nothing, as only an open document is announced.
     await opened(watched, "Outline fixture");
@@ -101,7 +101,7 @@ describe(`closing a document in ${BROWSER}`, () => {
   it("asks before the × closes unsaved changes, and Cancel returns focus to the ×", async () => {
     const watched = await local();
     const { page } = watched;
-    await more(page, "Rotate page right");
+    await fromMore(page, "Rotate page right", "Pages");
     await recorded(page);
     const close = page.getByRole("button", { name: "Close outline.pdf" });
     await close.click();
@@ -123,7 +123,7 @@ describe(`closing a document in ${BROWSER}`, () => {
     });
     const { page } = watched;
     await stuck(watched, "opening the #url= link", () => page.locator(".web-viewer canvas").first().waitFor());
-    await more(page, "Rotate page right");
+    await fromMore(page, "Rotate page right", "Pages");
     await recorded(page);
     await page.evaluate(() => {
       location.hash = "";

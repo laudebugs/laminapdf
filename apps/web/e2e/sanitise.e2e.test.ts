@@ -12,7 +12,7 @@ import { env } from "node:process";
 import type { Browser, Download, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { launch } from "./browser.ts";
-import { clean, load, selectButton, selectOption, serious, started, still, type Watched } from "./reader.ts";
+import { clean, fromProtect, load, selectButton, selectOption, serious, started, still, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 /** Where screenshots go, when asked for (LAMINA_PDF_E2E_SHOTS=<dir>). */
@@ -53,21 +53,9 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/sanitise-${name}.png` });
 }
 
-/** Opens Sanitise document… from the More menu, once its edit items have loaded. */
+/** Opens Sanitise document… from More › Protect. */
 async function fromMore(page: Page): Promise<Locator> {
-  await expect
-    .poll(
-      async () => {
-        await page.getByRole("button", { name: "More" }).first().click();
-        const item = page.getByRole("menuitem", { name: "Sanitise document…" });
-        if (await item.isVisible()) return true;
-        await page.keyboard.press("Escape");
-        return false;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  await page.getByRole("menuitem", { name: "Sanitise document…" }).click();
+  await fromProtect(page, "Sanitise document…");
   return page.getByRole("dialog", { name: "Sanitise document" });
 }
 
@@ -207,6 +195,7 @@ describe("sanitise", () => {
     const { page } = watched;
     // An edit first: the sanitise's Undo must never take it back.
     await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Pages", exact: true }).click();
     await page.getByRole("menuitem", { name: "Rotate page right" }).click();
     await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
     const dialog = await fromMore(page);

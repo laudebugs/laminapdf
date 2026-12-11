@@ -35,6 +35,12 @@
     outline: none;
   }
 
+  /* A menu whose items say what they do is wider (§7.26), so each line reads in one or two; a
+     phone's menu sheet keeps the sheet's width. */
+  .paper-menu:not(.paper-sheet-menu):has(.paper-menu-help) {
+    min-inline-size: var(--paper-menu-width-described);
+  }
+
   .paper-menu-item {
     display: grid;
     grid-template-columns: var(--paper-icon-size-label) 1fr auto;
@@ -79,6 +85,21 @@
 
   .paper-menu-item[data-disabled] > svg {
     color: var(--paper-disabled);
+  }
+
+  /* A hairline between groups (§7.26), inset 6 px at each side. */
+  .paper-menu-separator {
+    flex: none;
+    block-size: var(--paper-border-width);
+    margin: var(--paper-space-4) var(--paper-space-6);
+    border: none;
+    background: var(--paper-hairline);
+  }
+
+  /* A submenu's item ends with Chevron right; it keeps the focused look while its submenu is open,
+     so the eye can follow where the submenu came from. */
+  .paper-submenu-item[data-open]:not([data-focused]) {
+    background-color: var(--paper-accent-tint);
   }
 
   .paper-menu-note {
@@ -130,6 +151,10 @@
   @media (forced-colors: active) {
     .paper-popover {
       border-color: CanvasText;
+    }
+
+    .paper-menu-separator {
+      background: CanvasText;
     }
 
     .paper-menu-item[data-focused] {

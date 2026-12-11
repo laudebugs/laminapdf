@@ -49,6 +49,8 @@ pub(crate) struct Preferences {
     pub motion: Motion,
     /// Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4).
     pub single_keys: bool,
+    /// Settings › Appearance: whether menu items show a line saying what they do.
+    pub menu_descriptions: bool,
     /// Settings › Graphics (Linux): the `WebKitGTK` workarounds the next start runs with.
     pub graphics: Graphics,
 }
@@ -210,6 +212,7 @@ impl Default for Preferences {
             page_layout: PageLayout::Continuous,
             motion: Motion::System,
             single_keys: true,
+            menu_descriptions: false,
             graphics: Graphics::Automatic,
         }
     }
@@ -310,8 +313,14 @@ mod tests {
         }"#;
         let read: Preferences = serde_json::from_str(old).unwrap();
         assert_eq!(
-            (read.theme, read.accent, read.page_appearance, read.single_keys),
-            (UiTheme::System, Accent::Teal, None, true)
+            (
+                read.theme,
+                read.accent,
+                read.page_appearance,
+                read.single_keys,
+                read.menu_descriptions
+            ),
+            (UiTheme::System, Accent::Teal, None, true, false)
         );
         assert_eq!(
             (read.reload_on_change, read.open_in, read.motion),
@@ -339,6 +348,7 @@ mod tests {
             accent: Accent::Plum,
             page_appearance: Some(PageAppearance::HighContrast),
             single_keys: false,
+            menu_descriptions: true,
             ..Preferences::default()
         };
         let json = serde_json::to_value(prefs).unwrap();
@@ -347,6 +357,7 @@ mod tests {
         assert_eq!(json["accent"], "plum");
         assert_eq!(json["pageAppearance"], "high-contrast");
         assert_eq!(json["singleKeys"], false);
+        assert_eq!(json["menuDescriptions"], true);
         assert_eq!(serde_json::from_value::<Preferences>(json).unwrap(), prefs);
     }
 

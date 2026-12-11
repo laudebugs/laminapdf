@@ -8,12 +8,12 @@
 import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useState } from "react";
-import { Button as AriaButton, Menu as AriaMenu } from "react-aria-components";
+import { Button as AriaButton, Menu as AriaMenu, Header, MenuSection, Separator } from "react-aria-components";
 import { PHONE_QUERY } from "../breakpoints.js";
 import { useCommand } from "../commands/react.js";
 import type { KeyPlatform } from "../components/shortcut-chip.js";
 import { message } from "../messages.js";
-import { type MenuEntry, menuItem } from "../overlays/popover.js";
+import { isMenuEntry, type MenuNode, menuItem, separatorKey, tidyMenu } from "../overlays/popover.js";
 import { BottomSheet } from "../overlays/sheet.js";
 import { useMediaQuery } from "../state/hooks.js";
 import type { ShellLayout } from "./layout.js";
@@ -25,8 +25,8 @@ export function usePhone(): boolean {
 
 /** The More items, and what runs one. */
 export interface MoreItems<Id extends string> {
-  /** The entries, gated by capability where they need one (`useGatedEntries`). */
-  readonly items: readonly MenuEntry<Id>[];
+  /** The entries, gated by capability where they need one (`useGatedEntries`), in groups and submenus. */
+  readonly items: readonly MenuNode<Id>[];
   /** Runs the chosen entry. */
   readonly onAction: (id: Id) => void;
 }
@@ -54,17 +54,33 @@ export function MoreSheet<Id extends string>({
       <AriaMenu
         className="paper-menu paper-sheet-menu"
         aria-label={message("reader.more")}
-        items={more.items}
-        disabledKeys={more.items.filter((i) => i.isDisabled === true).map((i) => i.id)}
         onAction={(key) => {
           onOpenChange(false);
           more.onAction(key as Id);
         }}
       >
-        {(item) => menuItem(item, keys)}
+        {sheetNodes(more.items, keys)}
       </AriaMenu>
     </BottomSheet>
   );
+}
+
+/**
+ * The More sheet's rows: the menu's groups in order, with each submenu laid open as a section under
+ * its name, since a sheet has the height for it and a popover beside a row has no room on a phone.
+ */
+function sheetNodes<Id extends string>(nodes: readonly MenuNode<Id>[], keys: KeyPlatform): ReactNode[] {
+  const tidied = tidyMenu(nodes);
+  return tidied.map((node, at) => {
+    if (isMenuEntry(node)) return menuItem(node, keys);
+    if (node.kind === "separator") return <Separator key={separatorKey(tidied, at)} className="paper-menu-separator" />;
+    return (
+      <MenuSection key={node.id} className="paper-sheet-menu-section">
+        <Header className="paper-menu-header">{node.label}</Header>
+        {sheetNodes(node.items, keys)}
+      </MenuSection>
+    );
+  });
 }
 
 /**
