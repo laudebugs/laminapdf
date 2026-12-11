@@ -101,6 +101,20 @@ describe(`closing a document in ${BROWSER}`, () => {
     return watched;
   }
 
+  /**
+   * Closes outline.pdf and opens it again from its Recent row. Closing keeps the reading position,
+   * so the listing then names the file as the document to continue.
+   */
+  async function closeAndReopen(watched: Watched): Promise<void> {
+    const { page } = watched;
+    await page.getByRole("button", { name: "Close outline.pdf" }).click();
+    await home(page, "outline.pdf");
+    const chooser = started(page.waitForEvent("filechooser"));
+    await page.getByRole("button", { name: /outline\.pdf/ }).click();
+    await (await chooser).setFiles(new URL("outline.pdf", CORPUS).pathname);
+    await opened(watched, "Outline fixture");
+  }
+
   it("closes with the × after the file name, back to the home screen with the file first in Recent", async () => {
     const watched = await local();
     const { page } = watched;
@@ -129,6 +143,30 @@ describe(`closing a document in ${BROWSER}`, () => {
     const homes = drawn.flatMap((frame) => (frame.home === undefined ? [] : [frame.home]));
     expect(new Set(homes.map((home) => home.left))).toEqual(new Set([settled?.left]));
     expect(homes.filter((home) => !/^rgb\(/.test(home.background))).toEqual([]);
+    await clean(watched);
+  });
+
+  it("lists the closed document under Recent from the first render, never under Continue reading", async () => {
+    const watched = await local();
+    const { page } = watched;
+    await closeAndReopen(watched);
+    // Every Recent heading added, even one taken away before a frame is drawn.
+    await page.evaluate(() => {
+      const headings: string[] = [];
+      Reflect.set(window, "headings", headings);
+      new MutationObserver((changes) => {
+        for (const added of changes.flatMap((change) => [...change.addedNodes])) {
+          if (!(added instanceof Element)) continue;
+          for (const title of added.querySelectorAll(".paper-recent-title")) headings.push(title.textContent ?? "");
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.getByRole("button", { name: "Close outline.pdf" }).click();
+    await home(page, "outline.pdf");
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-view-switch"));
+    const added = await page.evaluate(() => Reflect.get(window, "headings") as string[]);
+    expect(added).toContain("Recent");
+    expect(added).not.toContain("Continue reading");
     await clean(watched);
   });
 
