@@ -18,20 +18,56 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
 }
 
-/// The page's words, from its glyphs in content order; empty when the page can't be read. Words
-/// are split where a glyph is white space, so two kept words a removed one stood between never
-/// join up to spell it.
-fn page_words(doc: &Document) -> Vec<String> {
+/// `text` without white space, for a page that places its words apart rather than spelling the
+/// gaps.
+fn compact(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// The first page's text, its glyphs in content order; empty when the page can't be read.
+fn page_text(doc: &Document) -> String {
     let Ok(pages) = doc.pages() else {
-        return Vec::new();
+        return String::new();
     };
     let Some(page) = pages.get(0) else {
-        return Vec::new();
+        return String::new();
     };
     TextExtractor::new()
         .page(doc, &page)
-        .map(|text| words(&text.glyphs.iter().map(|g| g.text.as_str()).collect::<String>()))
+        .map(|text| text.glyphs.iter().map(|g| g.text.as_str()).collect())
         .unwrap_or_default()
+}
+
+/// A page's text, read both ways the check compares a stretch with it.
+pub struct PageText {
+    /// Split where a glyph is white space, so two kept words a removed one stood between never
+    /// join up to spell it.
+    words: Vec<String>,
+    /// With no white space, for a page whose glyphs spell no gap between words.
+    compact: String,
+}
+
+impl PageText {
+    fn of(doc: &Document) -> Self {
+        Self::from_text(&page_text(doc))
+    }
+
+    /// The page whose glyphs, in content order, spell `text`.
+    pub fn from_text(text: &str) -> Self {
+        Self {
+            words: words(text),
+            compact: compact(text),
+        }
+    }
+
+    /// How often `stretch` stands on the page: word by word, or, for words the page's glyphs never
+    /// separate, with no white space.
+    pub fn occurrences(&self, stretch: &[String]) -> usize {
+        match occurrences(stretch, &self.words) {
+            0 if stretch.len() > 1 => self.compact.matches(stretch.concat().as_str()).count(),
+            found => found,
+        }
+    }
 }
 
 /// How often the words of `stretch` stand in `page` in a row: its first word may end a word of
@@ -106,7 +142,7 @@ pub fn redact(data: &[u8]) {
         return;
     };
     let areas = areas(data);
-    let before = page_words(&doc);
+    let before = PageText::of(&doc);
     let taken: Vec<String> = redaction_selection(&doc, &page, &areas)
         .map(|s| s.stretches.into_iter().map(|s| s.text).collect())
         .unwrap_or_default();
@@ -121,17 +157,17 @@ pub fn redact(data: &[u8]) {
     if doc.apply_all(Origin::Local, [Op::from(apply)]).is_err() {
         return;
     }
-    let left = page_words(&doc);
+    let left = PageText::of(&doc);
     // The same words may stand outside the marks, so what is checked is that there are fewer of
     // them than before. A stretch of glyphs no rule mapped (U+FFFD) isn't judged: every unmapped
     // glyph reads the same, so its count can't tell the removed ones from those kept.
     let judged = taken
         .iter()
-        .map(|t| words(t))
-        .filter(|w| w.iter().map(String::len).sum::<usize>() > CHANCE)
-        .filter(|w| !w.iter().any(|w| w.contains(char::REPLACEMENT_CHARACTER)));
+        .map(|text| words(text))
+        .filter(|stretch| stretch.iter().map(String::len).sum::<usize>() > CHANCE)
+        .filter(|stretch| !stretch.iter().any(|word| word.contains(char::REPLACEMENT_CHARACTER)));
     for stretch in judged {
-        let (was, is) = (occurrences(&stretch, &before), occurrences(&stretch, &left));
+        let (was, is) = (before.occurrences(&stretch), left.occurrences(&stretch));
         // A stretch the glyphs don't spell the same way (a ligature, a mapped character) isn't judged.
         assert!(
             was == 0 || is < was,

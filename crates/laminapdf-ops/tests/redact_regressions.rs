@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::redact_fuzz_entry::redact;
+use common::redact_fuzz_entry::{PageText, redact};
 use laminapdf_test_fixtures::fixtures_dir;
 
 #[test]
@@ -23,4 +23,32 @@ fn every_redaction_fixture_and_regression_is_applied_or_refused() {
         }
     }
     assert!(seen > 0, "no redaction fixture was read");
+}
+
+// #1109: the redaction moved the line's kept words together, as designed, and the check, reading
+// the page with no spaces, found them spelling a removed word.
+#[test]
+fn kept_words_moved_together_should_not_spell_a_removed_one() {
+    let path = fixtures_dir().join("regressions/redact/crash-18289955fc2d1a71ab8840434500a184b8c52718");
+    redact(&std::fs::read(path).unwrap());
+}
+
+// #1109: glyphs mapped to no text all read as U+FFFD, so the kept ones matched the removed.
+#[test]
+fn a_stretch_of_unmapped_glyphs_should_not_be_judged() {
+    let path = fixtures_dir().join("regressions/redact/crash-3776f6b05a35b605b9171f11f749a5a76867475e");
+    redact(&std::fs::read(path).unwrap());
+}
+
+// #1109's review: a page that places its words apart spells no gap between them, so a stretch of
+// several words is found in its text with the spaces dropped.
+#[test]
+fn a_stretch_of_words_should_be_found_on_a_page_that_spells_no_gaps() {
+    let stretch = ["Jo".to_owned(), "Bartholomew".to_owned()];
+    assert_eq!(PageText::from_text("Name:JoBartholomewhere").occurrences(&stretch), 1);
+    assert_eq!(
+        PageText::from_text("Name: Jo Bartholomew here").occurrences(&stretch),
+        1
+    );
+    assert_eq!(PageText::from_text("Name: here").occurrences(&stretch), 0);
 }
