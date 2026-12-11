@@ -53,11 +53,11 @@ function FieldBelow({
 }): ReactNode {
   return (
     <>
-      {description === undefined || errorMessage !== undefined ? null : (
+      {errorMessage === undefined && description !== undefined ? (
         <Text slot="description" className="paper-field-help">
           {description}
         </Text>
-      )}
+      ) : null}
       <FieldError className="paper-field-error">{errorMessage}</FieldError>
     </>
   );
@@ -143,7 +143,7 @@ function groupsOf<Value extends string>(
   return runs;
 }
 
-/** The props of React Aria's `Select` that `choices` sets. */
+/** React Aria `Select` props derived from a select's choices. */
 function ariaSelectProps<Value extends string>({
   options,
   value,
@@ -219,8 +219,8 @@ function SelectControl<Value extends string>({ options }: { options: readonly Se
  * A select with the Paper look: the field shows the chosen option and a chevron, and opens a list
  * drawn like Lamina's menus, with a check on the chosen option, a header for each group and a
  * line under an option that has a description. Lamina draws it, not the browser, so it follows
- * the theme and palette. Arrows, Enter and Space open it,
- * letters jump to an option, and Escape closes it with the value unchanged.
+ * the theme and palette. A click, Enter, Space, Alt+Down or the arrows open it; letters jump to an
+ * option, and Escape closes it with the value unchanged.
  */
 export function Select<Value extends string>({
   label,

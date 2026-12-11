@@ -215,7 +215,7 @@ describe("Select", () => {
     expect(isEditable(option("Arial"))).toBe(true);
   });
 
-  it("chooses through the shared test helper", async () => {
+  it("chooses an option with the shared selectOption helper, as other suites do", async () => {
     const onChange = vi.fn();
     renderIn(<FontSelect onChange={onChange} />);
     await selectOption("Font", "Helvetica");
