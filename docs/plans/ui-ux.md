@@ -240,7 +240,7 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices, the transitions and the dropdowns above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), U9e (taken into [U9k](../todos/done/U9k-calm-palettes-and-choices.md)), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9k](../todos/done/U9k-calm-palettes-and-choices.md), [U9l](../todos/done/U9l-docs-current-page.md), [U9m](../todos/ongoing/U9m-open-from-recent-row.md)
+**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), U9e (taken into [U9k](../todos/done/U9k-calm-palettes-and-choices.md)), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9k](../todos/done/U9k-calm-palettes-and-choices.md), [U9l](../todos/done/U9l-docs-current-page.md), [U9m](../todos/done/U9m-open-from-recent-row.md)
 
 ### Changes to existing todos
 
@@ -344,4 +344,4 @@ Ticked by the PR that completes them.
 - [x] Lamina's own dropdowns in place of the browser's (U9g)
 - [ ] Lamina's own lists for PDF form fields (U9h)
 - [x] The docs mark the current page with a tinted row in bold, with no bar or underline (U9l)
-- [ ] A document grows out of its Recent row and shrinks back into it (U9m)
+- [x] A document grows out of its Recent row and shrinks back into it (U9m)
