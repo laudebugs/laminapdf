@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9k` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9b](../done/U9b-palettes.md) |
+| Depends on | [U9b](./U9b-palettes.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9k-calm-palettes-and-choices` |
 | PR title | `feat(ui): calmer dark palettes, no Clay, and a command's choices in the command palette` |
@@ -42,20 +42,20 @@ The owner reviewed U9b's palettes on 2026-12-11 ([canvas](https://claude.ai/arti
 
 ## Tasks
 
-- [ ] Tokens: the three dark palettes' new colours; Clay's palette removed; contrast tables regenerated
-- [ ] Reader and desktop: Clay out of `UI_PALETTES`, the messages, `appearance.js`, `Palette` and `menus.json`; a stored `clay` reads as Paper
-- [ ] The palette's second step, its keys, filtering and current choice
-- [ ] Mode and Palette's choices; Palette's swatches and the live preview, reverted on Esc
-- [ ] Design language: the palettes (§2.9) and the command palette's second step
+- [x] Tokens: the three dark palettes' new colours; Clay's palette removed; contrast tables regenerated
+- [x] Reader and desktop: Clay out of `UI_PALETTES`, the messages, `appearance.js`, `Palette` and `menus.json`; a stored `clay` reads as Paper
+- [x] The palette's second step, its keys, filtering and current choice
+- [x] Mode and Palette's choices; Palette's swatches and the live preview, reverted on Esc
+- [x] Design language: the palettes (§2.9) and the command palette's second step
 
 ## Acceptance criteria
 
-- [ ] In the command palette, Mode, Enter, ↓ ↓ Enter sets Dark, the second mode, with no typing; the same for Palette
-- [ ] Esc while previewing a mode or palette puts the previous look back
-- [ ] The second step is announced as a listbox named after the command, and the current choice with "Current" in its description
-- [ ] "mode dark" and Enter still sets Dark
-- [ ] A stored Clay opens as Paper, on the web and on the desktop
-- [ ] Every palette passes the token contrast checks in light and dark
+- [x] In the command palette, Mode, Enter, ↓ ↓ Enter sets Dark, the second mode, with no typing; the same for Palette
+- [x] Esc while previewing a mode or palette puts the previous look back
+- [x] The second step is announced as a listbox named after the command, and the current choice with "Current" in its description
+- [x] "mode dark" and Enter still sets Dark
+- [x] A stored Clay opens as Paper, on the web and on the desktop
+- [x] Every palette passes the token contrast checks in light and dark
 
 ## Post-merge checks
 
@@ -77,7 +77,7 @@ Design language §2.9 and the command palette; the plan's U9 to-do list and its 
 ## Definition of done
 
 - [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
