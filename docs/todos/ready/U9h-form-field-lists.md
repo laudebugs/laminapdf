@@ -9,7 +9,7 @@
 | Depends on | [U9g](../done/U9g-own-dropdowns.md) |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9h-form-field-lists` |
-| PR title | `feat(viewer): Lamina's own lists for a form's drop-downs and list boxes` |
+| PR title | `feat(viewer): Lamina's own lists for a form's dropdowns and list boxes` |
 | Size | L (400–800) |
 | PR | — |
 
@@ -29,7 +29,7 @@ In Fill & Sign, a PDF form's dropdowns and list boxes are still the browser's `<
 **In scope**
 
 - A dropdown field opens a listbox popup drawn like `Select`'s list, anchored to the widget; the chosen option has a check; a read-only field opens nothing
-- A multi-choice list box stays an inline list (it is not a drop-down) but is drawn by Lamina, with the arrows, Space, Shift and Ctrl or ⌘ choosing as a native list does
+- A multi-choice list box stays an inline list (it is not a dropdown) but is drawn by Lamina, with the arrows, Space, Shift and Ctrl or ⌘ choosing as a native list does
 - A dropdown that takes typing filters its options as the person types, as React Aria's `ComboBox` does
 - Values and commits behave as today: each change commits one step, and the redraw after it keeps the control, or closes an open popup cleanly
 - forms.md's "Native lists" note updated; the e2e tests choose through the popup
@@ -40,7 +40,7 @@ In Fill & Sign, a PDF form's dropdowns and list boxes are still the browser's `<
 
 ## Tasks
 
-- [ ] The drop-down popup in the form layer
+- [ ] The dropdown popup in the form layer
 - [ ] The drawn list box, single and multiple choice
 - [ ] The dropdown that takes typing
 - [ ] e2e tests through the shared helper; the WebKit `<select>` exception dropped from the reader's checks if nothing needs it

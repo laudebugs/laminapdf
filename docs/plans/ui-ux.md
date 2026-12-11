@@ -341,5 +341,5 @@ Ticked by the PR that completes them.
 - [ ] The left rail's tabs, designed and built (U9d)
 - [ ] The command palette lists a command's choices, chosen with the arrow keys (U9e)
 - [ ] Transitions between screens and modes, press feedback and loading skeletons (U9f)
-- [x] Lamina's own drop-downs in place of the browser's (U9g)
+- [x] Lamina's own dropdowns in place of the browser's (U9g)
 - [ ] Lamina's own lists for PDF form fields (U9h)

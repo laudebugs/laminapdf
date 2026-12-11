@@ -1,4 +1,4 @@
-# U9g — Lamina's own drop-downs in place of the browser's
+# U9g — Lamina's own dropdowns in place of the browser's
 
 | Field | Value |
 | --- | --- |
@@ -9,8 +9,8 @@
 | Depends on | None |
 | ADRs | Follows [0024](../../decisions/0024-app-shell-ux.md) (the app shell) |
 | Branch | `feat/u9g-own-dropdowns` |
-| PR title | `feat(ui): Lamina's own drop-downs in place of the browser's` |
-| Size | XL (about 880 changed lines, over half of them tests moved onto the shared helpers; U9h takes the form fields) |
+| PR title | `feat(ui): Lamina's own dropdowns in place of the browser's` |
+| Size | XL (about 1,280 changed lines, over half of them tests moved onto the shared helpers; U9h takes the form fields) |
 | PR | [#1098](https://github.com/laudebugs/laminapdf/pull/1098) |
 
 ## Goal
@@ -46,7 +46,7 @@ Every select in the reader opens the browser's own picker, which the operating s
 
 - [x] `Select` on React Aria, with the menus' look, checks, group headers, disabled options and descriptions
 - [x] The font options' description line
-- [x] The labels dialog and the gallery on the new drop-down
+- [x] The labels dialog and the gallery on the new dropdown
 - [x] Browser tests; e2e tests through the shared helpers
 - [x] Design language §7.19; forms.md's "Native lists" records the decision
 
@@ -72,7 +72,7 @@ Design language §7.19 (the Select row); forms.md's "Native lists"; the plan's U
 
 ## Risks and open questions
 
-- Some 20 e2e tests choose an option with `selectOption()`; each needs the shared helpers instead
+- Resolved: the 20 or so e2e tests that chose an option with `selectOption()` now use the shared helpers
 
 ## Definition of done
 
