@@ -151,6 +151,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   │                    #     (macOS NSURL bookmarks; security-scoped with a FileAccess guard behind `security-scoped`, D8b); replacement_folder (D8b:
 │   │                    #     macOS's item replacement folder, where the store build writes a save's new file); open_shared and file_identity
 │   │                    #     (D3c: the share mode documents open with, the file an open handle reads, volume and file ID or device and inode; example reopen-cost);
+│   │                    #     chrome.rs (U9j: macOS's Reduce transparency and its change, the title bar's double-click setting; Windows 11's caption colour);
 │   │                    #     print/ (D4c: PrintSource of bands, checked; macOS: AppKit's panel + a Core Printing session per job,
 │   │                    #     a page format per page; Windows: PrintDlgExW + GDI's ResetDCW/StretchDIBits; Linux: GtkPrintOperation
 │   │                    #     + cairo; choose on the main thread, spool anywhere (Linux: print, main thread); tests/print_to_file.rs,
@@ -350,7 +351,7 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   writes `#url=…&page=…` keeping raw values, navigation.ts, watch.ts on load/hashchange/popstate; C6b: history.ts,
 │                        #   each viewer jump a browser history entry marked with its id), src/sw/service-worker.ts and plugins/pwa.ts (C7b: the
 │                        #   service worker (the shell and WebAssembly precached, same-origin GETs only, headers kept, updates on Reload) and the
-│                        #   manifest from the tokens with file_handlers), plugins/open-fonts.ts (U9c: the open-fonts mirror, the WOFF files of the
+│                        #   manifest from the tokens with file_handlers; U9j: the first frame's theme-color tags), src/theme-color.ts (U9j: the browser's bar follows the palette's ground), plugins/open-fonts.ts (U9c: the open-fonts mirror, the WOFF files of the
 │                        #   pinned @fontsource/* devDependencies under open-fonts/ with open-fonts.json, their index), src/offline/ (updates, online, control, launch, install, document-cache;
 │                        #   R15's notice, toasts and install dialog), src/recent.tsx (recent files and Settings › Storage and privacy),
 │                        #   src/output.tsx (C6c: Print, Download a copy and Document
@@ -451,7 +452,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   its tab choice after an unexpected quit (D7e: session/marker.rs's `running` mark, the held-back
 │                        #   session, session_recovery and session_reopen; @laminapdf/ui's CrashRecoveredDialog)
 │                        #   and Settings › Privacy); src/recent.tsx, settings.tsx (Settings: Files, Appearance and accessibility (theme, accent, page appearance, motion and single-key shortcuts) and the other sections' registry; the View settings popover), graphics.tsx (Settings › Graphics, Linux only), about.tsx, motion.ts, window-state.ts
-│                        #   (the webview's context menu off the chrome, dimmed bars in an inactive window), file-changes.tsx,
+│                        #   (the webview's context menu off the chrome, dimmed bars in an inactive window), window-chrome.ts (U9j: macOS's overlay
+│                        #   title bar, its drag and double-click, the translucent bars and Reduce transparency; src-tauri/src/chrome.rs its Rust side), file-changes.tsx,
 │                        #   error.rs (DesktopError as { kind, message }), build.rs (app manifest: each command needs an allow-*
 │                        #   permission), tauri.conf.json (Lamina PDF, com.laminapdf.desktop, strict CSP, frozen prototype,
 │                        #   capabilities ["main"]; no externalBin), tauri.bundle.conf.json (the engine sidecar and PDFium, merged
