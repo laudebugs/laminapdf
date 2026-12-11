@@ -4,7 +4,7 @@
 // leaves, and leaves at once when its document closes; a loading panel shows still skeletons that
 // fade in after a moment, with one status outside them, mounted across loading and loaded.
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { commands, userEvent } from "vitest/browser";
@@ -94,16 +94,16 @@ describe("press feedback", () => {
 /** The docked rail's one tab. */
 const TABS = [{ id: "pages", label: "Pages", panel: "Pages" }];
 
-/** The document a `RailOfDocument` shows tabs for: `close` closes it, taking the tabs away. */
-interface DocumentOfRail {
-  close: () => void;
-}
-
-/** A rail whose tabs go when its document closes, as the reader's do. */
-function RailOfDocument({ layout, document }: { layout: ShellLayout; document: DocumentOfRail }): ReactNode {
+/** A rail whose tabs go when its document closes, as the reader's do; it hands `onClosable` the close. */
+function RailOfDocument({
+  layout,
+  onClosable,
+}: {
+  layout: ShellLayout;
+  onClosable: (close: () => void) => void;
+}): ReactNode {
   const [tabs, setTabs] = useState<typeof TABS>(TABS);
-  // setTabs is the same function on every render, so any render may hand it to the test.
-  document.close = () => setTabs([]);
+  useEffect(() => onClosable(() => setTabs([])), [onClosable]);
   return <LeftRail layout={layout} tabs={tabs} />;
 }
 
@@ -154,13 +154,20 @@ describe("the docked rail", () => {
   it("leaves at once, with no exit, when its document closes", async () => {
     await prefer("no-preference");
     const layout = new ShellLayout();
-    const document: DocumentOfRail = { close: () => {} };
-    const host = renderIn(<RailOfDocument layout={layout} document={document} />);
+    let closeDocument = () => {};
+    const host = renderIn(
+      <RailOfDocument
+        layout={layout}
+        onClosable={(close) => {
+          closeDocument = close;
+        }}
+      />,
+    );
     const exit = recordExit(host);
     layout.toggleRail();
     await expect.poll(() => host.querySelector(".paper-left-rail")).not.toBe(null);
     await settled();
-    flushSync(document.close);
+    flushSync(closeDocument);
     expect(host.querySelector(".paper-left-rail")).toBe(null);
     expect(exit()).toBeUndefined();
   });
