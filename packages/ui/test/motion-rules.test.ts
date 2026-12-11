@@ -69,6 +69,29 @@ describe("the motion rules' checker", () => {
     }
   });
 
+  it("finds size and layout in a transition or a keyframe, and leaves transform and opacity alone", () => {
+    expect(
+      offences(
+        ".a { transition: inline-size var(--paper-duration-state-in), opacity var(--paper-duration-state-in); transition-property: scale, margin-top; } @keyframes grow { from { block-size: 0; opacity: 0; translate: 0 8px; } }",
+      ),
+    ).toEqual([
+      ["layout", "transition: inline-size"],
+      ["layout", "transition-property: margin-top"],
+      ["layout", "@keyframes grow: block-size"],
+    ]);
+  });
+
+  it("finds a duration token over 300 ms as a length, but not as a delay or a loop's period", () => {
+    expect(
+      offences(
+        ".a { animation: fade var(--paper-duration-toast) linear; } .b { animation: in var(--paper-duration-state-out) linear var(--paper-duration-highlight) both; } .c { animation: slide var(--paper-duration-progress-cycle) linear infinite; transition-duration: var(--paper-duration-view), var(--paper-duration-tooltip-delay); }",
+      ),
+    ).toEqual([
+      ["slow", "animation: duration-toast"],
+      ["slow", "transition-duration: duration-tooltip-delay"],
+    ]);
+  });
+
   it("passes tokens, no time, and :hover inside the guard", () => {
     expect(
       offences(

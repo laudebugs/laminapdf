@@ -98,4 +98,42 @@
       translate: calc(-1 * var(--ui-inspector-travel));
     }
   }
+
+  /* The docked rail takes its width on the first frame, so the page view resizes once, and fades
+     in as it slides a short way from the start edge; leaving, it keeps the width while it fades
+     and slides back, then gives the width back at once. The slide is short, not the rail's width,
+     so the rail is on screen and can be clicked from its first frame. The drawer has its own
+     motion (overlay-motion.css). */
+  .paper-left-rail:not([data-drawer]) {
+    --ui-rail-travel: calc(var(--paper-space-16) * var(--paper-motion-travel) * -1);
+
+    translate: 0;
+    transition-property: opacity, translate;
+    transition-duration: var(--paper-duration-enter-panel);
+    transition-timing-function: var(--paper-ease-enter);
+
+    @starting-style {
+      opacity: 0;
+      translate: var(--ui-rail-travel);
+    }
+
+    &:dir(rtl) {
+      @starting-style {
+        opacity: 0;
+        translate: calc(-1 * var(--ui-rail-travel));
+      }
+    }
+
+    &[data-exiting] {
+      opacity: 0;
+      translate: var(--ui-rail-travel);
+      transition-duration: var(--paper-duration-exit-panel);
+      transition-timing-function: var(--paper-ease-exit);
+      pointer-events: none;
+    }
+
+    &[data-exiting]:dir(rtl) {
+      translate: calc(-1 * var(--ui-rail-travel));
+    }
+  }
 }

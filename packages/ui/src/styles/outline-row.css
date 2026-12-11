@@ -342,3 +342,18 @@
     color: var(--paper-text-3);
   }
 }
+
+/* The outline's placeholder rows while it is read (rail-tabs.tsx): one line of outline type each,
+   nested rows set in as far as a nested row's title. */
+@layer paper.components {
+  .paper-outline-skeletons {
+    gap: var(--paper-space-12);
+    padding-block: var(--paper-space-12);
+    padding-inline: var(--paper-space-32) var(--paper-space-12);
+    font: var(--paper-type-outline);
+  }
+
+  .paper-outline-skeleton[data-nested] {
+    padding-inline-start: var(--paper-space-16);
+  }
+}

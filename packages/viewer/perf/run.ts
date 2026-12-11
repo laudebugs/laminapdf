@@ -19,6 +19,7 @@ import { ensureFixtures } from "./fixtures.ts";
 import { type BrowserResult, historyEntries, type Machine, summary } from "./report.ts";
 import { redraws, reload, runScenarios, VIEWPORT } from "./scenarios.ts";
 import { serve } from "./serve.ts";
+import { transitions } from "./transitions.ts";
 
 const here = (path: string) => new URL(path, import.meta.url);
 const BROWSERS: Readonly<Record<string, BrowserType>> = { chromium, firefox, webkit };
@@ -29,8 +30,8 @@ const { values } = parseArgs({
   options: {
     browsers: { type: "string", default: "chromium,firefox,webkit" },
     quick: { type: "boolean", default: false },
-    // `--only reload`, `--only redraws` or `--only edit-mode`: that scenario alone, printed as JSON
-    // (no summary, no history).
+    // `--only reload`, `--only redraws`, `--only edit-mode` or `--only transitions`: that scenario
+    // alone, printed as JSON (no summary, no history). The view switches (transitions.ts) run only under `--only transitions`.
     only: { type: "string" },
     out: { type: "string", default: fileURLToPath(here("../../../target/viewer-perf/")) },
     // `--no-edit-mode`: leave Edit mode out even when the reader is built (the release gate's runs).
@@ -52,14 +53,18 @@ await build({
 const server = await serve(dist);
 const { url } = server;
 
-/** The viewer's scenarios `--only` runs alone, besides Edit mode's. */
+/** The viewer's scenarios `--only` runs alone, besides the built reader's. */
 const STANDALONE_SCENARIOS = { reload, redraws } as const;
-const ONLY = [...Object.keys(STANDALONE_SCENARIOS), "edit-mode"];
+/** The scenarios over the built reader. */
+const READER_SCENARIOS = ["edit-mode", "transitions"];
+const ONLY = [...Object.keys(STANDALONE_SCENARIOS), ...READER_SCENARIOS];
 if (values.only !== undefined && !ONLY.includes(values.only))
   throw new Error(`--only ${values.only}: only ${ONLY.map((o) => `"${o}"`).join(", ")} are known`);
 const readerBuilt = values["edit-mode"] && existsSync(`${READER_DIST}index.html`);
-if (values.only === "edit-mode" && !readerBuilt)
-  throw new Error(`--only edit-mode needs the reader's build in ${READER_DIST}: run \`cargo xtask web build\` first`);
+if (values.only !== undefined && READER_SCENARIOS.includes(values.only) && !readerBuilt)
+  throw new Error(
+    `--only ${values.only} needs the reader's build in ${READER_DIST}: run \`cargo xtask web build\` first`,
+  );
 const reader = readerBuilt ? await serve(READER_DIST) : null;
 if (reader === null && values["edit-mode"]) {
   console.log(`viewer perf: no reader in ${READER_DIST}, so Edit mode isn't measured`);
@@ -93,6 +98,10 @@ try {
         const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
         console.log(JSON.stringify(await standalone(context, url, values.quick), null, 2));
         await context.close();
+        continue;
+      }
+      if (values.only === "transitions" && reader !== null) {
+        console.log(JSON.stringify(await transitions(browser, reader.url, fixtures), null, 2));
         continue;
       }
       const editModeResult = reader === null ? null : await editMode(browser, reader.url, fixtures);

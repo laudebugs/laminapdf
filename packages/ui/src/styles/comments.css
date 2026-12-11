@@ -288,3 +288,19 @@
     font: var(--paper-type-label);
   }
 }
+
+/* The Comments panel's placeholder cards while the threads are read (comments-panel.tsx): the
+   list's gap between cards, and each card's lines a little apart. */
+@layer paper.components {
+  .paper-comments-skeletons {
+    gap: var(--paper-space-16);
+  }
+
+  .paper-comments-skeleton {
+    display: grid;
+    gap: var(--paper-space-6);
+    padding: var(--paper-space-12);
+    border: var(--paper-border-width) solid var(--paper-hairline);
+    border-radius: var(--paper-radius-6);
+  }
+}
