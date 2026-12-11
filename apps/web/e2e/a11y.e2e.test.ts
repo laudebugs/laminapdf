@@ -5,7 +5,7 @@
 // animates.
 
 import { env } from "node:process";
-import { PALETTES } from "@laminapdf/tokens";
+import { PALETTES, THEMES } from "@laminapdf/tokens";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appVersion } from "../plugins/app-version.ts";
@@ -105,11 +105,33 @@ describe(`accessibility in ${BROWSER}`, () => {
     const view = page.getByRole("dialog", { name: "View" });
     await view.locator("label", { hasText: /^Forest$/ }).click();
     expect(await look(page)).toEqual({ palette: "forest", theme: "light", ground: rgb(PALETTES.forest.light.ground) });
+    expect(await themeColor(page)).toBe(rgb(PALETTES.forest.light.ground));
     await view.locator("label", { hasText: /^Dark$/ }).click();
     expect(await look(page)).toEqual({ palette: "forest", theme: "dark", ground: rgb(PALETTES.forest.dark.ground) });
+    expect(await themeColor(page)).toBe(rgb(PALETTES.forest.dark.ground));
     expect(await page.evaluate(() => Reflect.get(window, "sameDocument"))).toBe(true);
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("lamina.appearance") ?? "{}"));
     expect([stored.theme, stored.palette]).toEqual(["dark", "forest"]);
+    await page.close();
+  });
+
+  it("gives the browser's bar the top bar's colour, following the device's mode when no mode is chosen", async () => {
+    const { page } = await start({ palette: "plum" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(() => themeColor(page)).toBe(rgb(PALETTES.plum.light.ground));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(() => themeColor(page)).toBe(rgb(PALETTES.plum.dark.ground));
+    // One tag, for whichever mode the device is in: the first frame's two are gone.
+    expect(await page.locator('meta[name="theme-color"]').count()).toBe(1);
+    expect(await themeColor(page)).toBe(await look(page).then((it) => it.ground));
+    await page.close();
+  });
+
+  it("names Paper's ground in the first frame's theme-color, light and dark", async () => {
+    const { page } = await start({ theme: "light" });
+    const html = await page.request.get(new URL("/", origin).href).then((response) => response.text());
+    expect(html).toContain(`content="${THEMES.light.teal.ground}"`);
+    expect(html).toContain(`content="${THEMES.dark.teal.ground}"`);
     await page.close();
   });
 
@@ -188,6 +210,19 @@ function look(page: Page): Promise<{ palette: string | undefined; theme: string 
     const ground = getComputedStyle(probe).color;
     probe.remove();
     return { palette: root.dataset.palette, theme: root.dataset.theme, ground };
+  });
+}
+
+/** The colour the page's `theme-color` meta tag gives the browser's bar, as a computed style reports it. */
+function themeColor(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const content = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content ?? "";
+    const probe = document.createElement("div");
+    probe.style.color = content;
+    document.documentElement.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
   });
 }
 

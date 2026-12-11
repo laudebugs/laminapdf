@@ -8,6 +8,7 @@
 //! mobile entry point.
 
 mod attachments;
+mod chrome;
 mod commands;
 mod crash;
 #[cfg(feature = "e2e")]
@@ -226,6 +227,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Arc::clone(&crashes));
     graphics::log();
     graphics::watch_start(config.clone());
+    // macOS: the windows' bars turn solid, or translucent again, as Reduce transparency changes.
+    chrome::watch_transparency(app.handle());
     // Native crash capture (ADR 0014 §10): the monitor hosts the servers and connects the main
     // process's handler; the poller reads engine dumps.
     // Not in the Mac App Store build, which keeps no crash reports of its own (ADR 0014 §11).
@@ -355,6 +358,8 @@ macro_rules! app_commands {
             commands::preferences,
             commands::set_preferences,
             commands::system_motion,
+            chrome::system_transparency,
+            chrome::title_bar_double_click,
             commands::graphics_status,
             commands::graphics_take_notice,
             commands::restart_app,

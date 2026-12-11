@@ -11,6 +11,9 @@
 //! - **Linux:** GTK's `RecentManager` (`recently-used.xbel`), which file managers show; clearing
 //!   removes only the entries this app added.
 //!
+//! It also reads what the window chrome needs from the OS ([`reduces_transparency`],
+//! [`title_bar_double_click`]) and colours Windows 11's caption ([`set_caption_colour`]).
+//!
 //! It also opens a document's file so that other apps may still write, rename and delete it
 //! ([`open_shared`]), and says which file an open handle reads ([`file_identity`]), so a document
 //! read by path can tell its own file from one an atomic save put in its place.
@@ -22,11 +25,15 @@
 use std::path::{Path, PathBuf};
 
 mod bookmark;
+mod chrome;
 mod files;
 mod policy;
 pub mod print;
 mod replacement;
 pub use bookmark::{FileAccess, file_bookmark, resolve_bookmark};
+pub use chrome::{
+    TitleBarDoubleClick, reduces_transparency, set_caption_colour, title_bar_double_click, watch_transparency,
+};
 pub use files::{FileIdentity, file_identity, open_shared};
 pub use policy::{ManagedUpdates, installed_by_msi, managed_updates};
 pub use replacement::replacement_folder;

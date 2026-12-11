@@ -243,6 +243,7 @@ file-id = "=0.2.3"
 # The desktop reader's OS recent lists (laminapdf-desktop-os, D3b), at the versions Tauri already uses: AppKit's
 # NSDocumentController (MIT), Windows' Shell and Jump List (MIT OR Apache-2.0), GTK's
 # RecentManager (MIT).
+block2 = { version = "=0.6.2", default-features = false, features = ["std"] }  # MIT; AppKit notification blocks (laminapdf-desktop-os)
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSDocumentController"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSString", "NSURL", "NSUserDefaults"] }

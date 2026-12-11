@@ -16,6 +16,7 @@ const APP_NAME = "Lamina PDF";
 /** The web app manifest (W3C Web App Manifest; `file_handlers` from the File Handling API). */
 export function manifest(): Record<string, unknown> {
   const light = THEMES.light.teal;
+  const dark = THEMES.dark.teal;
   return {
     id: "/",
     name: APP_NAME,
@@ -24,8 +25,12 @@ export function manifest(): Record<string, unknown> {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    // The installed app's first frame and title bar, until the page sets its own theme-color
+    // (src/theme-color.ts): Paper's ground, the top bar's colour, in the device's light or dark.
     background_color: light.ground,
-    theme_color: light.surface,
+    theme_color: light.ground,
+    // Read where the browser supports a dark scheme for the manifest; ignored elsewhere.
+    color_scheme_dark: { background_color: dark.ground, theme_color: dark.ground },
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
@@ -85,7 +90,19 @@ async function filesUnder(root: string, dir = root): Promise<string[]> {
   return out;
 }
 
-/** The manifest during the build, and dist/sw.js once the build is written. */
+/**
+ * The `theme-color` tags for the first frame, before the page's script sets its own: Paper's ground
+ * in the device's light and dark.
+ */
+export function themeColorTags(): { tag: "meta"; attrs: Record<string, string>; injectTo: "head" }[] {
+  return (["light", "dark"] as const).map((mode) => ({
+    tag: "meta",
+    attrs: { name: "theme-color", media: `(prefers-color-scheme: ${mode})`, content: THEMES[mode].teal.ground },
+    injectTo: "head",
+  }));
+}
+
+/** The manifest during the build, the first frame's theme-color tags, and dist/sw.js once the build is written. */
 export function pwa(): Plugin {
   let outDir = "dist";
   return {
@@ -93,6 +110,9 @@ export function pwa(): Plugin {
     apply: "build",
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
+    },
+    transformIndexHtml() {
+      return themeColorTags();
     },
     generateBundle() {
       this.emitFile({

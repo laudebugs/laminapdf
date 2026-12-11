@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-system-transparency"
+description = "Enables the system_transparency command without any pre-configured scope."
+commands.allow = ["system_transparency"]
+
+[[permission]]
+identifier = "deny-system-transparency"
+description = "Denies the system_transparency command without any pre-configured scope."
+commands.deny = ["system_transparency"]
