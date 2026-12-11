@@ -8,7 +8,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, soon, started, type Watched } from "./reader.ts";
+import { clean, load, selectButton, selectOption, serious, soon, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 let browser: Browser;
@@ -88,7 +88,7 @@ describe(`Comments panel in ${BROWSER}`, () => {
     await second.getByRole("textbox").fill("Agreed, moved it");
     await second.getByRole("button", { name: "Reply", exact: true }).click();
     await soon(() => thread(page, "Second").locator(".paper-comment-reply").count()).toBe(1);
-    await thread(page, "Second").getByLabel("Status").selectOption("rejected");
+    await selectOption(thread(page, "Second"), "Status", "Rejected");
     // The header's badge: "Rejected" is also the Status select's own option, always in the page.
     await soon(() =>
       thread(page, "Second")
@@ -176,7 +176,7 @@ describe(`Comments panel in ${BROWSER}`, () => {
     const box = await page.locator('.lamina-annotation[aria-label$="Check this"]').boundingBox();
     await page.touchscreen.tap((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2);
     const sheet = page.getByRole("region").filter({ has: page.getByRole("button", { name: "Close comment" }) });
-    await sheet.getByLabel("Status").waitFor();
+    await selectButton(sheet, "Status").waitFor();
     expect([await sheet.locator(".paper-comment-reply").count(), await serious(page)]).toEqual([3, []]);
     // A reply sent from the sheet joins the thread.
     await sheet.getByRole("textbox", { name: /^Reply/ }).fill("On it");

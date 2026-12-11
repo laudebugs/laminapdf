@@ -11,7 +11,7 @@ import { Builder, Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, load, serious, started } from "./reader.ts";
+import { clean, load, selectOption, serious, started } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -111,7 +111,7 @@ describe(`page setup in ${BROWSER}`, () => {
     await pick(page, 1);
     await setup(page, "Resize pages…");
     const resize = page.getByRole("dialog", { name: "Resize pages" });
-    await resize.getByRole("combobox", { name: "New size" }).selectOption({ label: "A4" });
+    await selectOption(resize, "New size", "A4");
     await resize.getByRole("button", { name: "Resize page", exact: true }).click();
     await unsaved(page, 2);
 
@@ -141,7 +141,7 @@ describe(`page setup in ${BROWSER}`, () => {
     // Labels: i, ii for the first two pages, then 1, 2, 3 from page 3.
     await setup(page, "Page labels…");
     const labels = page.getByRole("dialog", { name: "Page labels" });
-    await labels.getByRole("combobox", { name: "Range 1, style" }).selectOption({ label: "i, ii, iii" });
+    await selectOption(labels, "Range 1, style", "i, ii, iii");
     await labels.getByRole("button", { name: "Add range" }).click();
     await labels.getByRole("textbox", { name: "Range 2, from page" }).fill("3");
     const preview = labels.getByRole("list", { name: "Labels by page" });

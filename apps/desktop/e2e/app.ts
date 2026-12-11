@@ -493,3 +493,92 @@ export async function startOver(home: string): Promise<void> {
   await browser.switchToWindow(home);
   await closeAll();
 }
+
+/**
+ * Marks the button of the select labelled `field` inside an element matching `within` with
+ * `data-e2e-select`, in the page, and says whether there is one. It skips scopes inside
+ * `[data-exiting]`: a dialog that just closed stays in the page during its exit, ahead of the one
+ * that replaced it. The button is matched by its label alone: its `aria-labelledby` also names the
+ * chosen value, which could read the same as another select's label.
+ */
+function markSelect(within: string, field: string): Promise<boolean> {
+  return browser.execute(
+    (scope, name) => {
+      const document = globalThis.document;
+      for (const marked of document.querySelectorAll("[data-e2e-select]")) marked.removeAttribute("data-e2e-select");
+      const scopes = [...document.querySelectorAll(scope)].filter((el) => el.closest("[data-exiting]") === null);
+      const buttons = scopes.flatMap((el) => [...el.querySelectorAll('button[aria-haspopup="listbox"]')]);
+      // A select with a visible label names its button by that label's id; one without (a table
+      // cell's) by an aria-label on the button itself.
+      const labelled = (button: Element) =>
+        button.getAttribute("aria-label") === name ||
+        (button.getAttribute("aria-labelledby") ?? "")
+          .split(" ")
+          .map((id) => document.getElementById(id))
+          .some((el) => el !== null && !el.matches(".paper-select-value") && el.textContent === name);
+      const button = buttons.find(labelled);
+      button?.setAttribute("data-e2e-select", "");
+      return button !== undefined;
+    },
+    within,
+    field,
+  );
+}
+
+/**
+ * Opens the select labelled `field` inside `within` and waits for its own list, which it marks
+ * `data-e2e-list`: the page can hold other lists (Organise's page grid, a list still fading out).
+ * It marks the button first (`markSelect`), then presses it with the DOM's `click()`, as the
+ * embedded WebDriver server clicks, which React Aria takes as a press.
+ */
+export async function openSelect(within: string, field: string): Promise<void> {
+  if (!(await markSelect(within, field))) throw new Error(`no select labelled ${field} in ${within}`);
+  await browser.execute(() => globalThis.document.querySelector<HTMLButtonElement>("[data-e2e-select]")?.click());
+  await browser.waitUntil(markOpenList, { timeoutMsg: `the ${field} select didn't open` });
+}
+
+/**
+ * Marks the list the marked select opened with `data-e2e-list`, found by the id its button's
+ * `aria-controls` names, and says whether it is open.
+ */
+function markOpenList(): Promise<boolean> {
+  return browser.execute(() => {
+    const document = globalThis.document;
+    for (const marked of document.querySelectorAll("[data-e2e-list]")) marked.removeAttribute("data-e2e-list");
+    const id = document.querySelector("[data-e2e-select]")?.getAttribute("aria-controls");
+    const overlay = id === null || id === undefined ? null : document.getElementById(id);
+    const list = overlay?.matches('[role="listbox"]') ? overlay : overlay?.querySelector('[role="listbox"]');
+    list?.setAttribute("data-e2e-list", "");
+    return list !== null && list !== undefined;
+  });
+}
+
+/** Clicks the option labelled `option` in the list `openSelect` opened. */
+export async function clickOption(option: string): Promise<void> {
+  const clicked = await browser.execute((name) => {
+    const document = globalThis.document;
+    const label = (o: Element) => document.getElementById(o.getAttribute("aria-labelledby") ?? "")?.textContent;
+    const options = document.querySelectorAll<HTMLDivElement>('[data-e2e-list] [role="option"]');
+    const found = [...options].find((o) => label(o) === name);
+    found?.click();
+    return found !== undefined;
+  }, option);
+  if (!clicked) throw new Error(`the open list has no option ${option}`);
+}
+
+/** Opens the select labelled `field` inside `within` and chooses `option`. */
+export async function chooseOption(within: string, field: string, option: string): Promise<void> {
+  await openSelect(within, field);
+  await clickOption(option);
+}
+
+/**
+ * The label of the option chosen in the select labelled `field` inside `within`, read from the
+ * button `markSelect` marks; undefined when there is no such select.
+ */
+export async function chosenOption(within: string, field: string): Promise<string | undefined> {
+  if (!(await markSelect(within, field))) return undefined;
+  return browser.execute(
+    () => globalThis.document.querySelector("[data-e2e-select] .paper-select-value")?.textContent ?? undefined,
+  );
+}

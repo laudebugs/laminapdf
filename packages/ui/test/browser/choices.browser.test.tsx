@@ -77,7 +77,7 @@ describe("cursors", () => {
       ".paper-appearance-chip",
       ".paper-outline-link",
       ".paper-outline-toggle",
-      "select",
+      ".paper-select-button",
     ];
     expect(selectors.map((s) => [s, style(get(host, s)).cursor])).toEqual(selectors.map((s) => [s, "pointer"]));
   });

@@ -35,7 +35,7 @@ describe("target sizes (WCAG 2.5.8, design language §8.7)", () => {
         density: "touch",
       },
     );
-    expect(getComputedStyle(host.querySelector("select") as HTMLElement).fontSize).toBe("16px");
+    expect(getComputedStyle(host.querySelector(".paper-select-button") as HTMLElement).fontSize).toBe("16px");
   });
 });
 
@@ -48,7 +48,7 @@ describe("right to left", () => {
           dir,
         },
       );
-      const select = (host.querySelector("select") as HTMLElement).getBoundingClientRect();
+      const select = (host.querySelector(".paper-select-button") as HTMLElement).getBoundingClientRect();
       const chevron = (host.querySelector(".paper-select-chevron") as Element).getBoundingClientRect();
       return { select, chevron };
     };

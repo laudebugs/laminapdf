@@ -16,7 +16,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, started, type Watched } from "./reader.ts";
+import { chooseFile, clean, load, selectOption, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -116,7 +116,7 @@ describe(`attachments in ${BROWSER}`, () => {
     await (await chooser).setFiles({ name: "invoice.xml", mimeType: "text/xml", buffer: INVOICE });
     await panel.getByRole("option", { name: /invoice\.xml/ }).click();
     await expect.poll(() => panel.getByText("Matches").count()).toBe(1);
-    await panel.getByLabel("Relationship").selectOption("alternative");
+    await selectOption(panel, "Relationship", "Alternative");
     await expect.poll(() => page.locator(".paper-top-bar-save-state").textContent()).toBe("2 unsaved changes");
 
     // The attached file's own bytes come back out, as attached.

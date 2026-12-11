@@ -13,7 +13,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, load, started, type Watched } from "./reader.ts";
+import { chooseFile, clean, load, selectOption, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
 
@@ -104,8 +104,8 @@ describe(`how a file opens, and its threads, in ${BROWSER}`, () => {
     // Nothing set yet: every control at the reader's default, and nothing to apply.
     await expect.poll(() => dialog.getByRole("button", { name: "Apply" }).isDisabled()).toBe(true);
     await dialog.getByLabel("Open at page").fill("3");
-    await dialog.getByLabel("Zoom").selectOption("fitPage");
-    await dialog.getByLabel("Show when opened").selectOption("outlines");
+    await selectOption(dialog, "Zoom", "Fit page");
+    await selectOption(dialog, "Show when opened", "Bookmarks panel");
     // A person clicks the words beside a radio or checkbox.
     await dialog.getByText("Continuous scroll", { exact: true }).click();
     await dialog.getByText("Show the document title", { exact: true }).click();

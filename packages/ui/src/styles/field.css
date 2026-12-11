@@ -46,14 +46,21 @@
     resize: vertical;
   }
 
-  .paper-select {
+  /* The select's button: the field's look, the chosen option's label cut short with an ellipsis,
+     and the chevron at the end. */
+  .paper-select-button {
     position: relative;
+    display: flex;
+    align-items: center;
+    padding-inline-end: var(--paper-select-chevron-space);
+    text-align: start;
+    cursor: var(--paper-cursor-action);
   }
 
-  .paper-select .paper-input {
-    appearance: none;
-    padding-inline-end: var(--paper-select-chevron-space);
-    cursor: var(--paper-cursor-action);
+  .paper-select-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .paper-field[data-invalid] .paper-input {
@@ -86,7 +93,8 @@
   .paper-select-chevron {
     position: absolute;
     inset-block: 0;
-    inset-inline-end: var(--paper-select-chevron-inset);
+    /* Placed inside the button's border, so the inset is measured from the border's inner edge. */
+    inset-inline-end: calc(var(--paper-select-chevron-inset) - var(--paper-border-width));
     margin-block: auto;
     color: var(--paper-text-3);
     pointer-events: none;

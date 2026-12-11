@@ -12,7 +12,7 @@ import axe from "axe-core";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { fromMore, type InitScript, load as loadPage, opened, started, type Watched } from "./reader.ts";
+import { fromMore, type InitScript, load as loadPage, opened, selectOption, started, type Watched } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -255,7 +255,7 @@ describe(`print, download and properties in ${BROWSER}`, () => {
     await choose(watched, "fifty.pdf", pagesPdf(SIZES));
     await more(page, "Print…");
     const dialog = page.getByRole("dialog", { name: "Print" });
-    await dialog.getByRole("combobox", { name: "Quality" }).selectOption("high");
+    await selectOption(dialog, "Quality", "High (300 dpi)");
     await dialog.getByRole("button", { name: "Print…" }).click();
     const progress = page.getByRole("dialog", { name: "Preparing pages for print" });
     await progress.waitFor();

@@ -421,7 +421,8 @@ function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boo
         label={laterMessage("content.font")}
         options={text.font.options.map((f) => ({
           value: f.id,
-          label: f.note === undefined ? f.label : `${f.label} — ${f.note}`,
+          label: f.label,
+          ...(f.note === undefined ? {} : { description: f.note }),
           ...(f.disabled === true ? { isDisabled: true } : {}),
           ...(f.group === undefined ? {} : { group: f.group }),
         }))}

@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { CalculationOrderDialog, DesignBehaviour, type DesignBehaviourProps } from "../../src/editing.ts";
-import { cleanup, renderIn } from "./render.tsx";
+import { cleanup, renderIn, selectOption } from "./render.tsx";
 
 const noop = () => undefined;
 
@@ -26,13 +26,6 @@ function sections(props: Partial<DesignBehaviourProps>): HTMLElement {
   );
 }
 
-/** The first select in section `part` of `host`. */
-function select(host: HTMLElement, part: string): HTMLSelectElement {
-  const found = host.querySelector<HTMLSelectElement>(`[data-design-field="${part}"] select`);
-  if (found === null) throw new Error(`no ${part} select`);
-  return found;
-}
-
 /**
  * The label of the calculation's `at`th field, which a person clicks: the drawn box covers the
  * input itself.
@@ -47,22 +40,22 @@ function checkBox(host: HTMLElement, at: number): HTMLElement {
 describe("the behaviour sections", () => {
   it("hands on a currency format with two decimals once Number is chosen", async () => {
     const onFormat = vi.fn();
-    const host = sections({ onFormat });
-    await userEvent.selectOptions(select(host, "format"), "number");
+    sections({ onFormat });
+    await selectOption("Show the value as", "Number");
     expect(onFormat).toHaveBeenCalledWith(expect.objectContaining({ type: "number", decimals: 2 }));
   });
 
   it("hands on no format when As typed is chosen", async () => {
     const onFormat = vi.fn();
-    const host = sections({ onFormat, behaviour: { format: { type: "date", pattern: "dd/mm/yyyy" } } });
-    await userEvent.selectOptions(select(host, "format"), "none");
+    sections({ onFormat, behaviour: { format: { type: "date", pattern: "dd/mm/yyyy" } } });
+    await selectOption("Show the value as", "As typed");
     expect(onFormat).toHaveBeenCalledWith(null);
   });
 
   it("keeps a date pattern the list doesn't offer", () => {
     const host = sections({ behaviour: { format: { type: "date", pattern: "yy.mm.dd" } } });
-    const patterns = host.querySelectorAll<HTMLSelectElement>('[data-design-field="format"] select');
-    expect(patterns[1]?.value).toBe("yy.mm.dd");
+    const patterns = host.querySelectorAll('[data-design-field="format"] .paper-select-button');
+    expect(patterns[1]?.textContent).toBe("yy.mm.dd");
   });
 
   it("hands on a range with an open top when only the smallest value is typed", async () => {
@@ -78,7 +71,7 @@ describe("the behaviour sections", () => {
   it("waits for the first field before handing on a sum, then hands it on with that field", async () => {
     const onCalculate = vi.fn();
     const host = sections({ onCalculate });
-    await userEvent.selectOptions(select(host, "calculate"), "sum");
+    await selectOption("Value", "Sum of fields");
     expect(onCalculate).not.toHaveBeenCalled();
     await userEvent.click(checkBox(host, 0));
     expect(onCalculate).toHaveBeenCalledWith({ function: "sum", fields: ["rent"] });
@@ -108,7 +101,7 @@ describe("the behaviour sections", () => {
 
   it("disables every control on a PDF/A file and says why", () => {
     const host = sections({ disabled: "This file is PDF/A." });
-    const controls = [...host.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")];
+    const controls = [...host.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, .paper-select-button")];
     expect(controls.length).toBeGreaterThan(0);
     expect(controls.every((c) => c.matches(":disabled"))).toBe(true);
     expect(host.textContent).toContain("This file is PDF/A.");

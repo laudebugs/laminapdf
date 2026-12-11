@@ -36,7 +36,7 @@ export async function open(page: Page, view: View, settings: Partial<Settings> =
   await page.locator("#stage").waitFor();
   await page.evaluate(() => document.fonts.ready);
   if (view.name === "menus-tooltip") {
-    await page.locator("#g-state").focus();
+    await page.getByRole("button", { name: /Open$/ }).and(page.locator('[aria-haspopup="listbox"]')).focus();
     await page.keyboard.press("Tab");
     await page.getByRole("tooltip").waitFor();
   }
