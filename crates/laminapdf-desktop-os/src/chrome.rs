@@ -92,12 +92,14 @@ pub fn watch_transparency(on_change: impl Fn(bool) + 'static) -> Result<(), OsEr
         // queue runs the block on the main thread, the one this call was made on (checked above),
         // so the block needn't be `Send`.
         let observer = unsafe {
-            workspace.notificationCenter().addObserverForName_object_queue_usingBlock(
-                Some(NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification),
-                None,
-                Some(&NSOperationQueue::mainQueue()),
-                &block,
-            )
+            workspace
+                .notificationCenter()
+                .addObserverForName_object_queue_usingBlock(
+                    Some(NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification),
+                    None,
+                    Some(&NSOperationQueue::mainQueue()),
+                    &block,
+                )
         };
         // The observer lasts as long as the app: nothing ever removes it.
         std::mem::forget(observer);
@@ -131,15 +133,8 @@ pub fn set_caption_colour(hwnd: isize, caption: [u8; 3], text: [u8; 3]) -> Resul
             let value = colorref(colour);
             // SAFETY: DWM reads a COLORREF (`u32`) through the pointer, whose size is passed with
             // it, while `value` lives; a stale `hwnd` makes DWM fail, not read anything else.
-            unsafe {
-                DwmSetWindowAttribute(
-                    window,
-                    attribute,
-                    std::ptr::from_ref(&value).cast(),
-                    COLORREF_SIZE,
-                )
-            }
-            .map_err(|error| OsError::Refused(error.message()))
+            unsafe { DwmSetWindowAttribute(window, attribute, std::ptr::from_ref(&value).cast(), COLORREF_SIZE) }
+                .map_err(|error| OsError::Refused(error.message()))
         };
         set(DWMWA_CAPTION_COLOR, caption)?;
         set(DWMWA_TEXT_COLOR, text)
@@ -170,14 +165,24 @@ mod tests {
             (Some("None"), TitleBarDoubleClick::Nothing),
         ];
         for (action, expected) in cases {
-            assert_eq!(TitleBarDoubleClick::from_defaults(action, false), expected, "{action:?}");
+            assert_eq!(
+                TitleBarDoubleClick::from_defaults(action, false),
+                expected,
+                "{action:?}"
+            );
         }
     }
 
     #[test]
     fn double_click_should_fall_back_to_the_older_setting_then_zoom() {
-        assert_eq!(TitleBarDoubleClick::from_defaults(None, true), TitleBarDoubleClick::Minimize);
-        assert_eq!(TitleBarDoubleClick::from_defaults(None, false), TitleBarDoubleClick::Zoom);
+        assert_eq!(
+            TitleBarDoubleClick::from_defaults(None, true),
+            TitleBarDoubleClick::Minimize
+        );
+        assert_eq!(
+            TitleBarDoubleClick::from_defaults(None, false),
+            TitleBarDoubleClick::Zoom
+        );
     }
 
     #[test]

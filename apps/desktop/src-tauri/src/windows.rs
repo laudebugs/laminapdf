@@ -241,12 +241,30 @@ pub(crate) struct PaletteColours {
 pub(crate) const fn palette_colours(palette: Palette, theme: Theme) -> PaletteColours {
     // [light ground, light text], [dark ground, dark text].
     let [light, dark] = match palette {
-        Palette::Paper => [[[0xF7, 0xF4, 0xEE], [0x1F, 0x1D, 0x1A]], [[0x1E, 0x1D, 0x1A], [0xEC, 0xE7, 0xDE]]],
-        Palette::Clay => [[[0xFA, 0xF3, 0xE8], [0x2A, 0x1E, 0x16]], [[0x2A, 0x1E, 0x16], [0xF4, 0xEA, 0xDC]]],
-        Palette::Plum => [[[0xF6, 0xEE, 0xF2], [0x33, 0x20, 0x2C]], [[0x24, 0x14, 0x1F], [0xF3, 0xE4, 0xEC]]],
-        Palette::Amethyst => [[[0xF4, 0xEB, 0xFB], [0x2A, 0x12, 0x40]], [[0x1C, 0x0F, 0x2B], [0xF0, 0xE3, 0xFB]]],
-        Palette::Forest => [[[0xEE, 0xF3, 0xEC], [0x16, 0x24, 0x1B]], [[0x14, 0x20, 0x1A], [0xE3, 0xEB, 0xE1]]],
-        Palette::HighContrast => [[[0xFF, 0xFF, 0xFF], [0x00, 0x00, 0x00]], [[0x00, 0x00, 0x00], [0xFF, 0xFF, 0xFF]]],
+        Palette::Paper => [
+            [[0xF7, 0xF4, 0xEE], [0x1F, 0x1D, 0x1A]],
+            [[0x1E, 0x1D, 0x1A], [0xEC, 0xE7, 0xDE]],
+        ],
+        Palette::Clay => [
+            [[0xFA, 0xF3, 0xE8], [0x2A, 0x1E, 0x16]],
+            [[0x2A, 0x1E, 0x16], [0xF4, 0xEA, 0xDC]],
+        ],
+        Palette::Plum => [
+            [[0xF6, 0xEE, 0xF2], [0x33, 0x20, 0x2C]],
+            [[0x24, 0x14, 0x1F], [0xF3, 0xE4, 0xEC]],
+        ],
+        Palette::Amethyst => [
+            [[0xF4, 0xEB, 0xFB], [0x2A, 0x12, 0x40]],
+            [[0x1C, 0x0F, 0x2B], [0xF0, 0xE3, 0xFB]],
+        ],
+        Palette::Forest => [
+            [[0xEE, 0xF3, 0xEC], [0x16, 0x24, 0x1B]],
+            [[0x14, 0x20, 0x1A], [0xE3, 0xEB, 0xE1]],
+        ],
+        Palette::HighContrast => [
+            [[0xFF, 0xFF, 0xFF], [0x00, 0x00, 0x00]],
+            [[0x00, 0x00, 0x00], [0xFF, 0xFF, 0xFF]],
+        ],
     };
     let [ground, text] = if matches!(theme, Theme::Dark) { dark } else { light };
     PaletteColours { ground, text }
@@ -539,7 +557,11 @@ mod tests {
         let luminance = |rgb: [u8; 3]| {
             let [r, g, b] = rgb.map(|c| {
                 let s = f64::from(c) / 255.0;
-                if s <= 0.040_45 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+                if s <= 0.040_45 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
             });
             0.2126 * r + 0.7152 * g + 0.0722 * b
         };
@@ -560,7 +582,10 @@ mod tests {
         for palette in palettes {
             for theme in [Theme::Light, Theme::Dark] {
                 let PaletteColours { ground, text } = palette_colours(palette, theme);
-                assert!(contrast(text, ground) >= 4.5, "{palette:?} {theme:?}'s title is hard to read");
+                assert!(
+                    contrast(text, ground) >= 4.5,
+                    "{palette:?} {theme:?}'s title is hard to read"
+                );
             }
         }
     }

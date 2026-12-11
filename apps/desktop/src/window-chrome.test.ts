@@ -1,8 +1,8 @@
 // The macOS overlay title bar: which presses drag the window, and the translucent bars following
 // Reduce transparency, at an alpha that keeps the bars' text readable.
+import { readFileSync } from "node:fs";
 import { composite, contrastRatio, hex, PALETTES, THEMES } from "@laminapdf/tokens";
 import { describe, expect, it } from "vitest";
-import appCss from "./app.css?raw";
 import { dragsWindow, showTransparency } from "./window-chrome.ts";
 
 /** An element whose ancestors, itself first, match `matches`: `closest` as the DOM's. */
@@ -48,6 +48,8 @@ describe("the translucent bars", () => {
 });
 
 describe("the translucent bars' alpha", () => {
+  // Read from disk: in Node, Vitest serves a stylesheet's `?raw` import empty.
+  const appCss = readFileSync(new URL("./app.css", import.meta.url), "utf8");
   /** `--desktop-bar-alpha-<mode>` from app.css, 0–1. */
   const alpha = (mode: "light" | "dark") => {
     const declared = new RegExp(`--desktop-bar-alpha-${mode}: (\\d+)%;`).exec(appCss)?.[1];

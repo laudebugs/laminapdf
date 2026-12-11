@@ -1,7 +1,7 @@
 //! The window chrome the OS draws, following the palette (design language §7.33).
 //!
 //! - **macOS:** an overlay title bar. The window has no title bar of its own: its buttons sit in
-//!   the webview's topmost bar, which drags the window (src/window-drag.ts) and asks Rust what a
+//!   the webview's topmost bar, which drags the window (src/window-chrome.ts) and asks Rust what a
 //!   double-click does ([`title_bar_double_click`]). The window is transparent over the sidebar
 //!   material, which the tab strip, the top bar and the rail let through; with Reduce
 //!   transparency on, the webview paints them solid ([`TRANSPARENCY_EVENT`]).
@@ -25,9 +25,9 @@ const WINDOW_BUTTONS: tauri::LogicalPosition<f64> = tauri::LogicalPosition { x: 
 /// The macOS window: an overlay title bar with a hidden title, which still names the window to
 /// Mission Control, the Window menu and `VoiceOver`, over the sidebar material. Elsewhere `builder`
 /// as it is.
-pub(crate) fn overlay_title_bar<'a>(
-    builder: WebviewWindowBuilder<'a, Wry, AppHandle>,
-) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+pub(crate) fn overlay_title_bar(
+    builder: WebviewWindowBuilder<'_, Wry, AppHandle>,
+) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
     #[cfg(target_os = "macos")]
     {
         use tauri::utils::config::WindowEffectsConfig;
@@ -44,6 +44,8 @@ pub(crate) fn overlay_title_bar<'a>(
                 state: Some(EffectState::FollowsWindowActiveState),
                 radius: None,
                 color: None,
+                // Liquid Glass's response to presses: the sidebar material isn't glass.
+                interactive: false,
             })
     }
     #[cfg(not(target_os = "macos"))]
@@ -84,7 +86,7 @@ pub(crate) fn watch_transparency(app: &AppHandle) {
     }
 }
 
-/// Whether the user turned on Reduce transparency: the webview paints its bars solid. WKWebView
+/// Whether the user turned on Reduce transparency: the webview paints its bars solid. `WKWebView`
 /// doesn't report `prefers-reduced-transparency`, so Rust reads the setting. `false` off macOS.
 #[tauri::command]
 pub(crate) fn system_transparency() -> bool {
