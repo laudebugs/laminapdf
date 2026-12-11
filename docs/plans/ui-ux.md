@@ -240,7 +240,7 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices, the transitions and the dropdowns above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](../todos/ready/U9e-palette-choices.md), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md)
+**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), [U9e](#u9-menus-themes-and-fonts-from-the-december-review) (taken into U9k), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9k](../todos/ongoing/U9k-calm-palettes-and-choices.md)
 
 ### Changes to existing todos
 
@@ -339,7 +339,7 @@ Ticked by the PR that completes them.
 - [x] Palettes in light and dark: Paper, Clay, Plum, Amethyst, Forest and High contrast (U9b)
 - [x] The edit-text inspector offers a file's open-source fonts (U9c)
 - [ ] The left rail's tabs, designed and built (U9d)
-- [ ] The command palette lists a command's choices, chosen with the arrow keys (U9e)
+- [ ] Calmer dark palettes, Clay removed, and the command palette's choices chosen with the arrow keys (U9k, which took in U9e)
 - [ ] Transitions between screens and modes, press feedback and loading skeletons (U9f)
 - [x] Lamina's own dropdowns in place of the browser's (U9g)
 - [ ] Lamina's own lists for PDF form fields (U9h)
