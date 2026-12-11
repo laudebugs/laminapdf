@@ -49,6 +49,34 @@ async function field(dialog: ReturnType<typeof $>, label: string): Promise<Retur
   return dialog.$(`[id="${id}"]`);
 }
 
+/**
+ * Ticks or unticks the checkbox whose words are `name`. Its input is visually hidden inside its
+ * label, and the desktop's WebDriver clicks with `el.click()` on whatever it found: the input is
+ * clicked as a person's click on the words would, and the change awaited.
+ */
+async function toggle(name: string): Promise<void> {
+  const flip = (words: string, read: boolean) =>
+    browser.execute(
+      (text, only) => {
+        const label = [...globalThis.document.querySelectorAll('[role="dialog"] label')].find((l) =>
+          (l.textContent ?? "").includes(text),
+        );
+        const input = label?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        if (input == null) return undefined;
+        if (!only) input.click();
+        return input.checked;
+      },
+      words,
+      read,
+    );
+  const before = await flip(name, true);
+  if (before === undefined) throw new Error(`no checkbox "${name}"`);
+  await flip(name, false);
+  await browser.waitUntil(async () => (await flip(name, true)) === !before, {
+    timeoutMsg: `"${name}" didn't change`,
+  });
+}
+
 /** Waits until `text` shows; else fails with `what` and what the dialog says instead. */
 async function saying(dialog: ReturnType<typeof $>, text: string, what: string): Promise<void> {
   try {
