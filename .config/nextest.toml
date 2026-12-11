@@ -15,7 +15,7 @@ slow-timeout = { period = "30s", terminate-after = 1 }
 
 # Sanitising a 400,000-element structure tree proves a long tagged document fits the
 # sanitiser's work budget. In an unoptimised test build that is minutes of parsing, not a hang:
-# 98-129 s on the nightly's Intel Mac, 116 s on an Apple silicon laptop, against the 120 s above.
+# 54-129 s on the nightly's Intel Mac, 116 s on an Apple silicon laptop, against the 120 s above.
 [[profile.default.overrides]]
 filter = "binary(sanitise_review) & test(a_structure_tree_of_four_hundred_thousand_elements_sanitises)"
 slow-timeout = { period = "60s", terminate-after = 5 }
