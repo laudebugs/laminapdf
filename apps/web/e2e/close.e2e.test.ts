@@ -125,11 +125,10 @@ describe(`closing a document in ${BROWSER}`, () => {
     // A frame with both, or neither, is a top bar out of step with the canvas.
     expect(drawn.filter((frame) => frame.closable === (frame.home !== undefined))).toEqual([]);
     expect(settled).toBeDefined();
-    // The home screen is opaque, and never drawn anywhere but where it settles.
-    expect(new Set(drawn.flatMap((frame) => (frame.home === undefined ? [] : [frame.home.left])))).toEqual(
-      new Set([settled?.left]),
-    );
-    expect(settled?.background).toMatch(/^rgb\(/);
+    // The home screen is never drawn anywhere but where it settles, and always opaque.
+    const homes = drawn.flatMap((frame) => (frame.home === undefined ? [] : [frame.home]));
+    expect(new Set(homes.map((home) => home.left))).toEqual(new Set([settled?.left]));
+    expect(homes.filter((home) => !/^rgb\(/.test(home.background))).toEqual([]);
     await clean(watched);
   });
 
