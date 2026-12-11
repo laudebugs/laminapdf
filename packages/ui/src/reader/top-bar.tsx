@@ -19,7 +19,7 @@ import { IconButton } from "../components/button.js";
 import { type KeyPlatform, ShortcutChip } from "../components/shortcut-chip.js";
 import { ToggleButton } from "../components/toggle.js";
 import { message } from "../messages.js";
-import { Menu, type MenuEntry, MenuTrigger } from "../overlays/popover.js";
+import { Menu, type MenuEntry, type MenuNode, MenuTrigger } from "../overlays/popover.js";
 import { Tooltip } from "../overlays/tooltip.js";
 import { MoreSheet, usePhone } from "../shell/phone.js";
 import { type ExternalStore, useStoreState } from "../state/hooks.js";
@@ -82,8 +82,8 @@ export interface ReaderTopBarProps<Id extends string> {
   save?: ReactNode;
   /** The More menu's items, gated by capability where they need one (`useGatedEntries`). */
   more: {
-    /** The menu's entries. */
-    readonly items: readonly MenuEntry<Id>[];
+    /** The menu's entries, in groups and submenus; the bar's own items join the first group. */
+    readonly items: readonly MenuNode<Id>[];
     /** Called with the chosen entry's id. */
     readonly onAction: (id: Id) => void;
   };

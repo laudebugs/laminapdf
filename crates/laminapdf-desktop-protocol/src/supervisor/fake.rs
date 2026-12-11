@@ -262,6 +262,10 @@ fn edited(req: ReqId, doc: DocId, call: &EditCall) -> FromEngine {
             outline_repaired: false,
             sanitised: None,
             security: None,
+            walked: match call {
+                EditCall::Walk { steps, .. } => vec![Reversal::Applied; usize::try_from(*steps).unwrap_or(0)],
+                _ => Vec::new(),
+            },
         }),
     }
 }
@@ -352,7 +356,7 @@ fn answer(msg: ToEngine, payload: &[u8], state: &mut FakeDocs) -> Option<FromEng
             json: r#"{"properties":{"pageCount":3},"metadata":{"authors":[]},"xmp":{"status":"absent"}}"#.into(),
         },
         ToEngine::Query { req, doc, .. } if locked.contains(&doc) => FromEngine::NeedsPassword { req, doc },
-        ToEngine::Query { req, doc, query } => FromEngine::Answer {
+        ToEngine::Query { req, doc, query, .. } => FromEngine::Answer {
             req,
             doc,
             json: fake_answer(&query).into(),

@@ -63,6 +63,29 @@ pub(crate) struct Opened {
     pub(crate) asks_password: std::cell::Cell<Option<bool>>,
 }
 
+#[cfg(test)]
+impl Opened {
+    /// `bytes` opened with Lamina PDF alone, as an engine without PDFium opens a file.
+    pub(crate) fn from_bytes(bytes: Vec<u8>) -> laminapdf::Result<Self> {
+        let source: Arc<dyn ByteSource> = Arc::new(bytes);
+        let lamina = laminapdf::Document::open_source(Arc::clone(&source), OpenOptions::new())?;
+        Ok(Self {
+            encrypted: lamina.is_encrypted(),
+            repaired: false,
+            page_count: lamina.page_count()?,
+            lamina,
+            render: None,
+            source,
+            diverged: false,
+            pending: None,
+            facts: None,
+            keys: Vec::new(),
+            protections: crate::security::Protections::default(),
+            asks_password: std::cell::Cell::new(None),
+        })
+    }
+}
+
 /// Why a document didn't open.
 enum OpenFailed {
     NeedsPassword,
@@ -103,7 +126,7 @@ impl Worker {
                 Job::Unlock { req, doc, password } => self.unlock(req, doc, &password),
                 Job::PageInfo { req, doc } => self.page_info(req, doc),
                 Job::Properties { req, doc } => self.properties(req, doc),
-                Job::Query { req, doc, query } => self.query(req, doc, &query),
+                Job::Query { req, doc, query, .. } => self.query(req, doc, &query),
                 Job::AddSource {
                     req,
                     doc,

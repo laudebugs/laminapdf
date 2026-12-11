@@ -20,6 +20,7 @@ import {
   Inspector,
   LeftRail,
   type MenuEntry,
+  MenuHelpShown,
   type ModeRegistry,
   type MoreItems,
   message,
@@ -50,6 +51,7 @@ import {
   ToastRegion,
   useFind,
   useGatedEntries,
+  usePhone,
   useReaderMode,
   useReaderState,
   useShell,
@@ -71,6 +73,7 @@ import {
   useEditMenu,
 } from "./editing.tsx";
 import { type Inspecting, useInspector } from "./inspecting.tsx";
+import { arrangeMore } from "./more-menu.ts";
 import type { NetworkMonitor } from "./network/monitor.ts";
 import { NETWORK_PANEL, useNetworkPanel } from "./network/panel.tsx";
 import { clearDocumentCache } from "./offline/document-cache.ts";
@@ -134,10 +137,10 @@ const MORE_COMMANDS = {
 type MoreId = EditMenuId | ReaderMoreId;
 
 /**
- * The More menu (R09): Download a copy, Export…, Print… and Document properties, which need an open
- * document; then the reader's own items, with Close document (R19) while the reader holds a
- * document in any phase (`holding`). The edit items (the web's Edit menu, O01) go first once a
- * document is open (`useMoreItems`).
+ * The More menu's own items (R09): Download a copy, Export…, Print… and Document properties, which
+ * need an open document; then the reader's own, with Close document (R19) while the reader holds a
+ * document in any phase (`holding`). The edit items (the web's Edit menu, O01) join them once a
+ * document is open, and `arrangeMore` puts them all in their groups (`useMoreItems`).
  */
 function moreEntries(
   open: boolean,
@@ -160,7 +163,7 @@ function moreEntries(
     { id: "properties", label: message("menu.properties"), icon: "info", ...needsDocument },
     // O15: off the main path, and not on a phone.
     ...(inspectable ? [{ id: "inspect" as const, label: message("menu.inspect") }] : []),
-    // R15: only while the browser offers an install.
+    // R15: only while the browser offers an install, once the channels have launched (launch.ts).
     ...(installable
       ? [{ id: "install" as const, label: message("command.app.install"), icon: "download" as const }]
       : []),
@@ -583,19 +586,20 @@ interface ReaderMore {
 }
 
 /**
- * The More menu with the edit items first: they come with the edit commands, once a document is
- * open, and are made in the commands' own context. Read by the bars that show the menu, so an
- * edit that renames Undo draws them and not the reader.
+ * The More menu, its own items and the edit items in their groups (`arrangeMore`): the edit items
+ * come with the edit commands, once a document is open, and are made in the commands' own context.
+ * Read by the bars that show the menu, so an edit that renames Undo draws them and not the reader.
  */
 function useMoreItems(more: ReaderMore): MoreItems<MoreId> {
   const edit = useEditMenu(more.later);
+  const phone = usePhone();
   return useMemo(() => {
     const isEditItem = (id: MoreId): id is EditMenuId => edit.items.some((item) => item.id === id);
     return {
-      items: [...edit.items, ...more.items],
+      items: arrangeMore<MoreId>([...edit.items, ...more.items], phone),
       onAction: (id: MoreId) => (isEditItem(id) ? edit.run(id) : more.onAction(id)),
     };
-  }, [edit, more]);
+  }, [edit, more, phone]);
 }
 
 /** The top bar, with the edit items added to its More menu here (`useMoreItems`). */
@@ -838,56 +842,58 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
       keys={KEYS}
       singleKeys={settings.appearance.singleKeys}
     >
-      <ReaderShell
-        layout={layout}
-        modes={modes}
-        {...(find.bar === undefined ? {} : { secondaryToolbar: find.bar })}
-        notice={both(notice, editing.notice)}
-        topBar={
-          <ReaderTopBarWithEditItems
-            reader={engine.reader}
-            {...(shown === undefined ? {} : { viewer: shown })}
-            {...editing.topBar}
-            modeArea={editing.modeArea}
-            keys={KEYS}
-            sidebarOpen={sidebar}
-            findOpen={find.open}
-            {...reading.topBar}
-            {...(shown === undefined ? {} : { history: history.history })}
-            {...(labels === undefined ? {} : { labels })}
-            home={<span className="web-wordmark">{APP_NAME}</span>}
-            debug={debug ? <EngineDebugMenu engine={engine} /> : undefined}
-            view={settings.viewButton}
-            more={menu.moreMenu}
+      <MenuHelpShown.Provider value={settings.appearance.menuDescriptions}>
+        <ReaderShell
+          layout={layout}
+          modes={modes}
+          {...(find.bar === undefined ? {} : { secondaryToolbar: find.bar })}
+          notice={both(notice, editing.notice)}
+          topBar={
+            <ReaderTopBarWithEditItems
+              reader={engine.reader}
+              {...(shown === undefined ? {} : { viewer: shown })}
+              {...editing.topBar}
+              modeArea={editing.modeArea}
+              keys={KEYS}
+              sidebarOpen={sidebar}
+              findOpen={find.open}
+              {...reading.topBar}
+              {...(shown === undefined ? {} : { history: history.history })}
+              {...(labels === undefined ? {} : { labels })}
+              home={<span className="web-wordmark">{APP_NAME}</span>}
+              debug={debug ? <EngineDebugMenu engine={engine} /> : undefined}
+              view={settings.viewButton}
+              more={menu.moreMenu}
+            />
+          }
+          rail={<LeftRail layout={layout} tabs={tabs} />}
+          bottomBar={selection.bar ?? <BottomBar layout={layout} modes={modes} rail={rail} more={menu.moreMenu} />}
+          {...(inspector === undefined ? {} : { inspector })}
+          status={status}
+        >
+          <Canvas
+            engine={engine}
+            state={state}
+            copy={copy}
+            viewer={viewer}
+            recent={recent.home}
+            readerMode={menu.cover === null ? reading : { ...reading, on: true, view: menu.cover }}
           />
-        }
-        rail={<LeftRail layout={layout} tabs={tabs} />}
-        bottomBar={selection.bar ?? <BottomBar layout={layout} modes={modes} rail={rail} more={menu.moreMenu} />}
-        {...(inspector === undefined ? {} : { inspector })}
-        status={status}
-      >
-        <Canvas
-          engine={engine}
-          state={state}
-          copy={copy}
-          viewer={viewer}
-          recent={recent.home}
-          readerMode={menu.cover === null ? reading : { ...reading, on: true, view: menu.cover }}
-        />
-        <ReaderDialogs engine={engine} platform={platform} copy={copy} />
-        {/* The link previews (R07) load once a document is open (later.ts, #380). */}
-        {shown === undefined || editing.later === undefined ? null : (
-          <editing.later.LinkPreviews engine={engine} viewer={shown} />
-        )}
-        {output.dialogs}
-        {editing.runtime(commands.registry)}
-      </ReaderShell>
-      <ToastRegion queue={toasts} aria-label={message("shell.toasts")} />
-      <RegistryPalette isOpen={palette} onOpenChange={setPalette} />
-      {settings.dialogs}
-      {menu.capabilities.render(fileName)}
-      {liveRegions}
-      {selection.toolbar}
+          <ReaderDialogs engine={engine} platform={platform} copy={copy} />
+          {/* The link previews (R07) load once a document is open (later.ts, #380). */}
+          {shown === undefined || editing.later === undefined ? null : (
+            <editing.later.LinkPreviews engine={engine} viewer={shown} />
+          )}
+          {output.dialogs}
+          {editing.runtime(commands.registry)}
+        </ReaderShell>
+        <ToastRegion queue={toasts} aria-label={message("shell.toasts")} />
+        <RegistryPalette isOpen={palette} onOpenChange={setPalette} />
+        {settings.dialogs}
+        {menu.capabilities.render(fileName)}
+        {liveRegions}
+        {selection.toolbar}
+      </MenuHelpShown.Provider>
     </CommandsProvider>
   );
 }

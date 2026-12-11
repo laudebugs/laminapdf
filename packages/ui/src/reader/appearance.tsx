@@ -61,15 +61,21 @@ export interface Appearance {
   readonly motion: Motion;
   /** Whether single-key shortcuts (Page Down, +, ?) are on (WCAG 2.1.4). */
   readonly singleKeys: boolean;
+  /** Whether menu items show a line saying what they do (`MenuEntry.help`). */
+  readonly menuDescriptions: boolean;
 }
 
-/** The look before anyone chooses: the device's mode, Paper in teal, the system's motion, single keys on. */
+/**
+ * The look before anyone chooses: the device's mode, Paper in teal, the system's motion, single keys
+ * on, menus without descriptions.
+ */
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
   palette: "paper",
   accent: "teal",
   motion: "system",
   singleKeys: true,
+  menuDescriptions: false,
 };
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
@@ -96,6 +102,7 @@ export function parseAppearance(stored: string | null): Appearance {
     accent: oneOf(ACCENTS, value.accent, d.accent),
     motion: oneOf(MOTIONS, value.motion, d.motion),
     singleKeys: typeof value.singleKeys === "boolean" ? value.singleKeys : d.singleKeys,
+    menuDescriptions: typeof value.menuDescriptions === "boolean" ? value.menuDescriptions : d.menuDescriptions,
   };
 }
 
@@ -298,7 +305,10 @@ export function MotionField({ value, onChange }: MotionFieldProps): ReactNode {
   );
 }
 
-/** Settings' "Appearance and accessibility" section: mode, palette, accent, motion and single-key shortcuts. */
+/**
+ * Settings' "Appearance and accessibility" section: mode, palette, accent, motion, single-key
+ * shortcuts and descriptions in menus.
+ */
 export function AppearanceSettings({ appearance, onChange }: AppearanceFieldsProps): ReactNode {
   return (
     <div className="paper-settings-fields">
@@ -306,6 +316,12 @@ export function AppearanceSettings({ appearance, onChange }: AppearanceFieldsPro
       <MotionField value={appearance.motion} onChange={(motion) => onChange({ ...appearance, motion })} />
       <Switch isSelected={appearance.singleKeys} onChange={(singleKeys) => onChange({ ...appearance, singleKeys })}>
         {message("appearance.singleKeys")}
+      </Switch>
+      <Switch
+        isSelected={appearance.menuDescriptions}
+        onChange={(menuDescriptions) => onChange({ ...appearance, menuDescriptions })}
+      >
+        {message("appearance.menuDescriptions")}
       </Switch>
     </div>
   );

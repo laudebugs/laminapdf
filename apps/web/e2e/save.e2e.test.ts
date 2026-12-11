@@ -14,7 +14,7 @@ import { Document, init } from "@laminapdf/sdk";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { clean, type InitScript, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
+import { clean, fromMore, type InitScript, load, started, type Watched, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const FIXTURES = new URL("../../../fixtures/", import.meta.url);
@@ -118,7 +118,7 @@ describe(`saving in ${BROWSER}`, () => {
 
   /** Turns page 1 and waits for the change to count. */
   async function turn(page: Page, unsaved = "1 unsaved change"): Promise<void> {
-    await more(page, "Rotate page right");
+    await fromMore(page, "Rotate page right", "Pages");
     await expect.poll(() => saveState(page)).toBe(unsaved);
   }
 
@@ -215,7 +215,7 @@ describe(`saving in ${BROWSER}`, () => {
     const { page } = watched;
     // A metadata edit leaves the signed page as it was; rotating that page would reshow the
     // signature's widget, which the next test covers.
-    await more(page, "Document properties…");
+    await fromMore(page, "Document properties…", "More file actions");
     const dialog = page.getByRole("dialog", { name: "Document properties" });
     await dialog.getByLabel("Title").fill("Approved budget");
     await page.getByRole("button", { name: "Apply" }).click();

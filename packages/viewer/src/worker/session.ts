@@ -263,20 +263,21 @@ export function removeStep(session: Session, index: number, way: "undo" | "redo"
 
 /**
  * Undoes or redoes steps until `target` of them are done, calling `revert` for each move (which
- * makes it in the model and says how it went); `done` collects each move as it is made, so a
- * caller can take them back when one fails. A skipped redo takes its step out without moving the
- * position, so the target, among the steps after it, is one lower.
+ * makes it in the model and says how it went) with the number of moves left, this one included;
+ * `done` collects each move as it is made, so a caller can take them back when one fails. A
+ * skipped redo takes its step out without moving the position, so the target, among the steps
+ * after it, is one lower.
  */
 export async function walkTo(
   session: Session,
   target: number,
-  revert: (way: "undo" | "redo") => Promise<Outcome>,
+  revert: (way: "undo" | "redo", left: number) => Promise<Outcome>,
   done: RevertedStep[],
 ): Promise<void> {
   let goal = Math.max(0, Math.min(session.steps.length, Math.trunc(target)));
   while (session.position !== goal) {
     const way = session.position > goal ? "undo" : "redo";
-    const outcome = await revert(way);
+    const outcome = await revert(way, Math.abs(goal - session.position));
     done.push(way === "undo" ? stepBack(session, outcome) : stepForward(session, outcome));
     if (way === "redo" && outcome === "skipped") goal -= 1;
   }

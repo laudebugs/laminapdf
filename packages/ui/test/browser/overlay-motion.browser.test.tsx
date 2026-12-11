@@ -6,7 +6,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Button, Menu, MenuTrigger, Presence, SelectionToolbar, ToastQueue, ToastRegion } from "../../src/index.ts";
-import { cleanup, renderIn, settled } from "./render.tsx";
+import { cleanup, exitOf, renderIn, settled } from "./render.tsx";
 
 afterEach(cleanup);
 
@@ -64,10 +64,12 @@ describe("small overlays", () => {
     const menu = popover() as HTMLElement;
     expect(style(menu).transitionProperty).toBe("opacity, scale");
     expect(style(menu).transitionDuration).toBe("0.12s");
+    const exit = exitOf(".paper-popover", (leaving) => ({
+      duration: style(leaving).transitionDuration,
+      pointerEvents: style(leaving).pointerEvents,
+    }));
     await userEvent.keyboard("{Escape}");
-    expect(menu.hasAttribute("data-exiting")).toBe(true);
-    expect(style(menu).transitionDuration).toBe("0.08s");
-    expect(style(menu).pointerEvents).toBe("none");
+    expect(await exit).toEqual({ duration: "0.08s", pointerEvents: "none" });
     await expect.poll(popover).toBeNull();
   });
 
@@ -92,11 +94,10 @@ describe("small overlays", () => {
     await userEvent.click(document.querySelector("button") as HTMLElement);
     // Opened and faded in: closing in the frame it opens would leave nothing to fade out.
     await settled();
-    await userEvent.keyboard("{Escape}");
-    const menu = popover() as HTMLElement;
-    expect(menu.hasAttribute("data-exiting")).toBe(true);
     // The exiting rule's target: opacity 0, scale motion-scale, which reduced motion makes 1.
-    expect(style(menu).getPropertyValue("--paper-motion-scale").trim()).toBe("1");
+    const exit = exitOf(".paper-popover", (leaving) => style(leaving).getPropertyValue("--paper-motion-scale").trim());
+    await userEvent.keyboard("{Escape}");
+    expect(await exit).toBe("1");
   });
 });
 
@@ -141,9 +142,9 @@ describe("toasts", () => {
     (document.querySelector("button") as HTMLElement).focus();
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("Undo");
+    const exit = exitOf(".paper-toast", () => true);
     await userEvent.keyboard("{Enter}");
-    const toast = document.querySelector(".paper-toast") as HTMLElement;
-    expect(toast.hasAttribute("data-exiting")).toBe(true);
+    expect(await exit).toBe(true);
     expect(document.activeElement?.textContent).toBe("Before");
     await expect.poll(() => document.querySelector(".paper-toast")).toBeNull();
   });

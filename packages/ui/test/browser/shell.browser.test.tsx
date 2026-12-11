@@ -9,7 +9,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Demo } from "../../examples/ui-demo.tsx";
 import { ModeRegistry, PlatformProvider, RAIL_DEFAULT_WIDTH, ReaderShell, ShellLayout } from "../../src/index.ts";
 import { fakePlatform } from "../fakes.ts";
-import { cleanup, renderIn, settled } from "./render.tsx";
+import { cleanup, exitOf, renderIn, settled } from "./render.tsx";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -129,15 +129,12 @@ describe("the shell", () => {
       const docked = canvas().getBoundingClientRect().width;
       expect([opened.width < before, opened.width]).toEqual([true, docked]);
       // Leaving, it keeps its width while it goes, takes no pointer, then gives the width back.
+      const exit = exitOf("aside.paper-inspector", (leaving) => ({
+        state: [leaving.inert, getComputedStyle(leaving).pointerEvents, transitions(leaving)],
+        width: canvas().getBoundingClientRect().width,
+      }));
       await userEvent.keyboard("{Escape}");
-      await expect.poll(() => document.querySelector("aside.paper-inspector[data-exiting]")).not.toBeNull();
-      const leaving = document.querySelector("aside.paper-inspector[data-exiting]") as HTMLElement;
-      expect([leaving.inert, getComputedStyle(leaving).pointerEvents, transitions(leaving)]).toEqual([
-        true,
-        "none",
-        moved,
-      ]);
-      expect(canvas().getBoundingClientRect().width).toBe(docked);
+      expect(await exit).toEqual({ state: [true, "none", moved], width: docked });
       await expect.poll(() => document.querySelector("aside")).toBeNull();
       expect(canvas().getBoundingClientRect().width).toBe(before);
     });

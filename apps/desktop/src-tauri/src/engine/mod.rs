@@ -323,8 +323,25 @@ impl Engines {
 
     /// The answer to `query` on `doc`, one of `window`'s documents, as the engine's JSON.
     pub(crate) fn query(&self, window: &str, doc: DocId, query: Query) -> Result<String, DesktopError> {
+        self.query_with_urgency(window, doc, query, false)
+    }
+
+    /// As [`Engines::query`], saying whether a person waits on the answer (`urgent`): the engine
+    /// otherwise runs Edit mode's reads of a page after the tiles on screen.
+    pub(crate) fn query_with_urgency(
+        &self,
+        window: &str,
+        doc: DocId,
+        query: Query,
+        urgent: bool,
+    ) -> Result<String, DesktopError> {
         self.check(window, doc)?;
-        match ask(&self.engine(window)?, |req| ToEngine::Query { req, doc, query })? {
+        match ask(&self.engine(window)?, |req| ToEngine::Query {
+            req,
+            doc,
+            query,
+            urgent,
+        })? {
             FromEngine::Answer { json, .. } => Ok(json),
             FromEngine::NeedsPassword { .. } => Err(needs_password()),
             other => Err(unexpected(&other)),
