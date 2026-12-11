@@ -9,7 +9,7 @@ An edit reaches the screen through a redraw: the model writes a copy of its over
 
 E19f measured it when the unsaved work is large ([full-editor §E19](../plans/full-editor.md#e19-editor-responsiveness)). PDFium's open costs under 1 ms in every case, since it reads only the trailer and cross-reference. The copy is the cost, and it grows two ways:
 
-- **With the file, on the first edit only.** The copy hashes the base for `/ID`: 413 ms on a 100 MB file, for a 13 KB revision. That is work only a save needs, which [E19h](../todos/ongoing/E19h-redraw-copy.md) removes.
+- **With the file, on the first edit only.** The copy hashes the base for `/ID`: 413 ms on a 100 MB file, for a 13 KB revision. That is work only a save needs, which [E19h](../todos/done/E19h-redraw-copy.md) removes.
 - **With what was placed, on every edit after it.** A 20 MB picture is written again by each later redraw: 83 ms of copy per edit, and the page drawn 205 ms after the release, over the 150 ms budget. A font embedded or a page imported does the same. Nothing but changing what a redraw writes removes this.
 
 ## Decision

@@ -34,7 +34,7 @@ A file that opened repaired, or that has no base the planner can append to (`Rep
 **Out of scope** (and which todo covers it)
 
 - What a save writes: a repaired file's save stays a full rewrite, as the planner decides
-- The drawing copy itself: [E19h](../ongoing/E19h-redraw-copy.md)
+- The drawing copy itself: [E19h](../done/E19h-redraw-copy.md)
 
 ## Tasks
 

@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E19h` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness) |
 | Round / milestone | Editor phase 4 (E6–E7, E19) — M7 Content editor |
-| Depends on | [E19f](../done/E19f-redraw-decision.md) |
+| Depends on | [E19f](./E19f-redraw-decision.md) |
 | ADRs | Follows [0007](../../decisions/0007-save-planner.md) |
 | Branch | `perf/e19h-redraw-copy` |
 | PR title | `perf(save): a redraw copy that skips what only a save needs` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1120](https://github.com/laudebugs/laminapdf/pull/1120) |
 
 ## Goal
 
@@ -38,17 +38,17 @@ Every edit, undo and redo writes a copy of the unsaved changes for PDFium to dra
 
 ## Tasks
 
-- [ ] Find which steps of `write` a drawing copy can skip, and show that PDFium draws the same pages without them
-- [ ] Add the drawing copy to `laminapdf-save`, the WASM binding and the SDK
-- [ ] Use it in both redraws
-- [ ] Record the harness's redraw figures before and after
+- [x] Find which steps of `write` a drawing copy can skip, and show that PDFium draws the same pages without them
+- [x] Add the drawing copy to `laminapdf-save`, the WASM binding and the SDK
+- [x] Use it in both redraws
+- [x] Record the harness's redraw figures before and after
 
 ## Acceptance criteria
 
 - [x] A redraw's copy takes less time in the harness's breakdown on every case where it did save-only work: the first edit on the 1, 10 and 100 MB files (4.2/40.9/412 ms → 0.2/0.3/0.9 ms).
   - The other cases E19f measures are unchanged within noise, since their copy had no save-only work left: the base's hash was already kept after the first copy (#913), and the planner's pass costs under a millisecond on those unsigned files. [E19j](../ready/E19j-redraw-revisions.md) shortens them ([full-editor §E19](../../plans/full-editor.md#e19-editor-responsiveness)).
-- [ ] Every page draws the same as before: the existing render and edit tests pass unchanged
-- [ ] A save writes the same bytes as before: no save golden changes
+- [x] Every page draws the same as before: the existing render and edit tests pass unchanged
+- [x] A save writes the same bytes as before: no save golden changes
 
 ## Post-merge checks
 
@@ -69,8 +69,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
