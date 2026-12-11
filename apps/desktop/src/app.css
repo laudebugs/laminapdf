@@ -215,8 +215,9 @@ body {
    the palette's ground at an alpha that keeps every text colour on them at 4.5:1 over a white or
    a black desktop (test/window-bars-alpha.test.ts checks each palette): 93% in light and 90% in
    dark. The page area, the panels, the status bar and the secondary toolbar stay solid. High
-   contrast and forced colours stay solid, and so does everything while Reduce transparency is
-   on, when the root loses `data-translucent`. */
+   contrast and forced colours stay solid, and so does everything while the root lacks
+   `data-translucent`: Settings › Transparency is Off, or "Match this device" with Reduce
+   transparency on (src/transparency.ts). */
 :root {
   --desktop-bar-alpha-light: 93%;
   --desktop-bar-alpha-dark: 90%;

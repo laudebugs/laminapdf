@@ -3,8 +3,9 @@
 //! - **macOS:** an overlay title bar. The window has no title bar of its own: its buttons sit in
 //!   the webview's topmost bar, which drags the window (src/window-chrome.ts) and asks Rust what a
 //!   double-click does ([`title_bar_double_click`]). The window is transparent over the sidebar
-//!   material, which the tab strip, the top bar and the rail let through; with Reduce
-//!   transparency on, the webview paints them solid ([`REDUCE_TRANSPARENCY_EVENT`]).
+//!   material, which the tab strip, the top bar and the rail let through unless Settings ›
+//!   Transparency is Off, or is "Match this device" with Reduce transparency on
+//!   ([`REDUCE_TRANSPARENCY_EVENT`]); then the webview paints them solid.
 //! - **Windows 11:** the native caption takes the palette's `ground`, its title the palette's
 //!   `text` ([`paint_caption`]). Windows 10 refuses the colour and keeps its light or dark bar.
 //! - **Linux:** the GTK header bar keeps following light or dark.
@@ -13,7 +14,7 @@ use tauri::{AppHandle, Emitter as _, Theme, WebviewWindow, WebviewWindowBuilder,
 
 use crate::prefs::Palette;
 
-/// Reduce transparency changed: carries whether it is on. Repeated in `src/window-chrome.ts`.
+/// Reduce transparency changed: carries whether it is on. Repeated in `src/transparency.ts`.
 pub(crate) const REDUCE_TRANSPARENCY_EVENT: &str = "chrome://reduce-transparency";
 
 /// Where the window buttons sit, in logical pixels: `x` is the close button's left edge, 20 px in
@@ -89,11 +90,13 @@ pub(crate) fn watch_transparency(app: &AppHandle) {
     }
 }
 
-/// Whether the user turned on Reduce transparency, in which case the webview paints its bars solid. `WKWebView`
-/// doesn't report `prefers-reduced-transparency`, so Rust reads the setting. `false` off macOS.
+/// Whether the user turned on Reduce transparency, which Settings' Transparency follows when it is
+/// "Match this device" (`src/transparency.ts`). `WKWebView` doesn't report
+/// `prefers-reduced-transparency`, so Rust reads the setting. `None` off macOS: no material lies
+/// behind the window there, so its bars stay solid whatever Settings says.
 #[tauri::command]
-pub(crate) fn system_transparency() -> bool {
-    laminapdf_desktop_os::reduces_transparency()
+pub(crate) fn system_transparency() -> Option<bool> {
+    cfg!(target_os = "macos").then(laminapdf_desktop_os::reduces_transparency)
 }
 
 /// A double-click on the overlay title bar's empty parts: what the user's setting says (macOS:

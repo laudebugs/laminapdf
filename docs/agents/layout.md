@@ -453,7 +453,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   session, session_recovery and session_reopen; @laminapdf/ui's CrashRecoveredDialog)
 │                        #   and Settings › Privacy); src/recent.tsx, settings.tsx (Settings: Files, Appearance and accessibility (theme, accent, page appearance, motion and single-key shortcuts) and the other sections' registry; the View settings popover), graphics.tsx (Settings › Graphics, Linux only), about.tsx, motion.ts, window-state.ts
 │                        #   (the webview's context menu off the chrome, dimmed bars in an inactive window), window-chrome.ts (U9j: macOS's overlay
-│                        #   title bar, its drag and double-click, the translucent bars and Reduce transparency; src-tauri/src/chrome.rs its Rust side), file-changes.tsx,
+│                        #   title bar, its drag and double-click; src-tauri/src/chrome.rs its Rust side), transparency.ts and transparency-field.tsx (U9l: Settings ›
+│                        #   Transparency, whether the bars let the desktop show through, from the choice and Reduce transparency), file-changes.tsx,
 │                        #   error.rs (DesktopError as { kind, message }), build.rs (app manifest: each command needs an allow-*
 │                        #   permission), tauri.conf.json (Lamina PDF, com.laminapdf.desktop, strict CSP, frozen prototype,
 │                        #   capabilities ["main"]; no externalBin), tauri.bundle.conf.json (the engine sidecar and PDFium, merged

@@ -48,6 +48,8 @@ import type { DesktopShell } from "./engine/desktop-engine-client.ts";
 import { type Graphics, useGraphicsSection } from "./graphics.tsx";
 import { useMotion } from "./motion.ts";
 import { clearRecentList, setPreferences as setPreferencesIn } from "./recent-picker.ts";
+import { hasMaterial, type Transparency, useTranslucentBarsAndSystem } from "./transparency.ts";
+import { TransparencyField } from "./transparency-field.tsx";
 import { words } from "./update-words.ts";
 import { type DesktopUpdates, UpdateSettings, updatesSummary } from "./updates.tsx";
 
@@ -73,6 +75,8 @@ interface Preferences {
   readonly pageLayout: PageArrangement;
   /** Settings › Motion: the system's, or reduced whatever it says. */
   readonly motion: Motion;
+  /** Settings › Transparency, macOS only: the bars follow Reduce transparency, or are translucent or solid whatever it says. */
+  readonly transparency: Transparency;
   /** Settings › Appearance: whether single-key shortcuts are on (WCAG 2.1.4). */
   readonly singleKeys: boolean;
   /** Settings › Appearance: whether menu items show a line saying what they do. */
@@ -103,6 +107,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   pageAppearance: null,
   pageLayout: "continuous",
   motion: "system",
+  transparency: "system",
   singleKeys: true,
   menuDescriptions: false,
   graphics: "automatic",
@@ -299,6 +304,7 @@ function useDesktopAppearance(
   );
   const { appearance, changeAppearance } = useAppearancePreferences(preferences, patch);
   const effectiveMotion = useMotion(shell, preferences.motion);
+  const systemTransparency = useTranslucentBarsAndSystem(shell, preferences.transparency);
   useEffect(() => {
     applyAppearance(document.documentElement, { ...appearance, motion: effectiveMotion });
   }, [appearance, effectiveMotion]);
@@ -313,10 +319,20 @@ function useDesktopAppearance(
     () => (
       <div className="paper-settings-fields">
         <AppearanceSettings appearance={appearance} onChange={changeAppearance} />
+        {hasMaterial(systemTransparency) ? (
+          <TransparencyField
+            value={preferences.transparency}
+            system={systemTransparency}
+            onChange={(transparency) => patch({ transparency })}
+          />
+        ) : null}
         <PageAppearanceFields value={pageAppearance} onChange={(next) => pickPageAppearance(next, false)} />
       </div>
     ),
-    { shows: [appearance, pageAppearance], summary: () => appearanceSummary(appearance) },
+    {
+      shows: [appearance, pageAppearance, preferences.transparency, systemTransparency],
+      summary: () => appearanceSummary(appearance),
+    },
   );
   const { actions, checked } = useViewCommands({
     theme: preferences.theme,
