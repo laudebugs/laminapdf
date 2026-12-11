@@ -54,8 +54,7 @@ pub struct IncrementalWriter<'d> {
     options: SaveOptions,
     patches: Option<&'d Patches>,
     seal: Option<&'d Seal<'d>>,
-    /// Whether `/ID[1]` hashes the base: not for a copy that is only drawn
-    /// ([`IncrementalWriter::for_drawing`]).
+    /// Whether `/ID[1]` hashes the base ([`IncrementalWriter::with_base_hash`]).
     hashes_base: bool,
 }
 
@@ -119,14 +118,14 @@ impl<'d> IncrementalWriter<'d> {
         }
     }
 
-    /// For a copy that is only drawn ([`Save::draw_copy`](crate::Save::draw_copy)): its `/ID[1]`
-    /// hashes the revision alone, so an `AppendedOnly` copy reads only the base's last byte and
+    /// Whether `/ID[1]` hashes the base (the default). Not for a copy that is only drawn
+    /// ([`Save::draw_copy`](crate::Save::draw_copy)): its `/ID[1]` hashes the revision alone, so an `AppendedOnly` copy reads only the base's last byte and
     /// its objects the revision needs, never the whole base, and a source still missing bytes
     /// fails only if those are missing. A drawing copy's `/ID[1]` only has to be new; nothing
     /// that draws reads it (an encrypted file's key comes from `/ID[0]`, ISO 32000-2
     /// §7.6.4.3.2). A base without an `/ID` gets an `/ID[0]` hashed from the revision too.
-    pub(crate) const fn for_drawing(mut self) -> Self {
-        self.hashes_base = false;
+    pub(crate) const fn with_base_hash(mut self, hashes_base: bool) -> Self {
+        self.hashes_base = hashes_base;
         self
     }
 

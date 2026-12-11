@@ -324,9 +324,9 @@ fn page_ids(opened: &Opened) -> Result<Vec<PageId>, Refused> {
 }
 
 /// Writes the model's changes since the file was opened and swaps in a render document opened
-/// from the file with them. The copy is only drawn (`draw_copy`): it overrides signatures a change
-/// breaks, since the pages must show the edit and only a save asks first, and skips what only a
-/// saved file needs.
+/// from the file with them. The copy is only drawn (`draw_copy`), so it skips what only a saved
+/// file needs. It is never refused for a signature an edit breaks: the pages must show the edit,
+/// and only a save asks first.
 fn redraw(opened: &mut Opened, backend: Option<&dyn RenderBackend>, limits: &EngineLimits) -> Result<(), Refused> {
     // Seeded: a protect waiting for the save draws its copy encrypted under the passwords it set.
     let options = crate::security::seeded(

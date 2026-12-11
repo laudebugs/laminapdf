@@ -118,16 +118,19 @@ pub trait Save {
     fn save_copy<S: WriteSink + ?Sized>(&mut self, sink: &mut S, options: &SaveOptions) -> Result<SaveReport>;
 
     /// Writes to `sink` a copy only for drawing: what PDFium needs to draw the document's pages
-    /// as they are now, for an edit session's redraws. It is [`Save::save_copy`] without what
-    /// only a saved file needs: the signature scan and the removal of the signatures a change
-    /// breaks (PDFium draws a signature's field from its appearance, never from its value), the
-    /// conformance warnings and the save-time stamp. The mode is a save's with signatures
-    /// overridden ([`SaveOptions::with_invalidate_signatures`]): incremental unless the file
-    /// must be rewritten (a repaired base, an op that needs a rewrite, or protection being
-    /// removed). The report says the mode and whether adopting the copy would clear the undo
-    /// history, and lists nothing invalidated; never keep the copy as the file.
+    /// as they are now, for an edit session's redraws, never refused for a signature a change
+    /// breaks. The mode is a save's with signatures overridden
+    /// ([`SaveOptions::with_invalidate_signatures`]): incremental unless the file must be
+    /// rewritten (a repaired base, an op that needs a rewrite, or protection being removed). The
+    /// report says the mode and whether adopting the copy would clear the undo history. Never
+    /// keep the copy as the file.
     ///
-    /// The provided method writes [`Save::save_copy`]'s copy.
+    /// [`Document`]'s implementation skips what only a saved file needs: the signature scan and
+    /// the removal of the signatures a change breaks (PDFium draws a signature's field from its
+    /// appearance, never from its value), the conformance warnings, the save-time stamp and the
+    /// base's hash in `/ID[1]`; its report lists nothing invalidated. The provided method falls
+    /// back on [`Save::save_copy`] with signatures overridden, so it still scans, may stamp, and
+    /// reports what it invalidates.
     ///
     /// # Errors
     /// As [`Save::save_copy`], less the plan's signature refusals.
@@ -176,8 +179,9 @@ fn settle(doc: &mut Document, source: Source, pending: PendingRebase) -> Result<
 }
 
 /// What a write is for: a save, which the document rebases onto; a copy ([`Save::save_copy`]),
-/// which leaves the document as it was; or a copy only drawn ([`Save::draw_copy`]), which also
-/// skips the base's hash for `/ID[1]`.
+/// which leaves the document as it was; or a copy only drawn ([`Save::draw_copy`]). A drawing
+/// copy never goes through [`write`]: it plans with [`SavePlanner::drawing_plan`] and calls
+/// [`write_planned`] with no patches and no stamp, and its writer skips the base's hash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Purpose {
     Save,
@@ -192,6 +196,17 @@ impl Purpose {
     }
 }
 
+/// A copy's report: adopting a full rewrite always clears the undo history.
+fn copy_report(written: Written) -> SaveReport {
+    match written {
+        Written::Incremental(report) => report,
+        Written::Full(mut report) => {
+            report.history_cleared = true;
+            report
+        }
+    }
+}
+
 /// What [`write`] did: an incremental save (already rebased), or a full rewrite whose output
 /// the caller rebases onto or leaves pending.
 enum Written {
@@ -199,7 +214,8 @@ enum Written {
     Full(SaveReport),
 }
 
-/// Plans and writes: the shared part of [`Save::save`] and [`Save::save_and_rebase`].
+/// Plans and writes: the shared part of [`Save::save`], [`Save::save_and_rebase`] and
+/// [`Save::save_copy`].
 ///
 /// When the plan stamps the save-time metadata, the stamp is applied in a transaction of its
 /// own ([`Origin::System`]: never on the undo history) that stays open while the writer runs:
@@ -213,7 +229,7 @@ fn write<S: WriteSink + ?Sized>(
     purpose: Purpose,
 ) -> Result<Written> {
     ready(doc)?;
-    let options = carrying_removal(doc, options);
+    let options = with_pending_removal(doc, options);
     let planner = SavePlanner::new(doc)?;
     let plan = planner.plan(&options)?;
     // Whether the stamp changed anything: a file without a packet and a save without a date
@@ -242,7 +258,7 @@ fn write<S: WriteSink + ?Sized>(
 
 /// `options`, with a pending `RemoveEncryption` carried out as the remove-encryption save (E11
 /// plan §2.2).
-fn carrying_removal(doc: &Document, options: SaveOptions) -> SaveOptions {
+fn with_pending_removal(doc: &Document, options: SaveOptions) -> SaveOptions {
     if doc.removes_encryption() {
         options.with_remove_encryption(true)
     } else {
@@ -318,15 +334,11 @@ fn write_incremental<S: WriteSink + ?Sized>(
         } else {
             None
         };
-        let writer = IncrementalWriter::new(doc.cos(), options)
+        let saved = IncrementalWriter::new(doc.cos(), options)
             .with_patches(patches)
-            .with_seal(seal.as_ref());
-        let writer = if purpose == Purpose::Draw {
-            writer.for_drawing()
-        } else {
-            writer
-        };
-        let saved = writer.write(sink)?;
+            .with_seal(seal.as_ref())
+            .with_base_hash(purpose != Purpose::Draw)
+            .write(sink)?;
         (saved, seal.as_ref().map(Seal::encryptor))
     };
     doc.set_output_key(key);
@@ -395,26 +407,26 @@ impl Save for Document {
     }
 
     fn save_copy<S: WriteSink + ?Sized>(&mut self, sink: &mut S, options: &SaveOptions) -> Result<SaveReport> {
-        match write(self, sink, *options, Purpose::Copy)? {
-            Written::Incremental(report) => Ok(report),
-            Written::Full(mut report) => {
-                report.history_cleared = true;
-                Ok(report)
-            }
-        }
+        write(self, sink, *options, Purpose::Copy).map(copy_report)
     }
 
     fn draw_copy<S: WriteSink + ?Sized>(&mut self, sink: &mut S, options: &SaveOptions) -> Result<SaveReport> {
         ready(self)?;
-        let options = carrying_removal(self, options.with_invalidate_signatures(true));
+        let options = with_pending_removal(self, options.with_invalidate_signatures(true));
         let plan = SavePlanner::drawing_plan(self, &options)?;
-        match write_planned(self, sink, options, &Patches::default(), &plan, false, Purpose::Draw)? {
-            Written::Incremental(report) => Ok(report),
-            Written::Full(mut report) => {
-                report.history_cleared = true;
-                Ok(report)
-            }
-        }
+        // The drawing copy keeps the signature values a save would remove, and stamps nothing.
+        let no_signature_removal = Patches::default();
+        let stamped = false;
+        write_planned(
+            self,
+            sink,
+            options,
+            &no_signature_removal,
+            &plan,
+            stamped,
+            Purpose::Draw,
+        )
+        .map(copy_report)
     }
 
     fn adopt_copy(&mut self, copy: Source, history_cleared: bool) -> Result<()> {

@@ -99,9 +99,9 @@ impl Protection {
         }
     }
 
-    /// Resolves `constraint` under `options` as this protection allows: refuses what the writers
-    /// would, and adds the full rewrite that dropping the protection needs.
-    fn resolve(self, mut constraint: SaveConstraint, options: &SaveOptions) -> Result<SavePlan> {
+    /// The plan for `constraint` under `options`, as this protection allows: refuses what the
+    /// writers would, and adds the full rewrite that dropping the protection needs.
+    fn resolve_plan(self, mut constraint: SaveConstraint, options: &SaveOptions) -> Result<SavePlan> {
         let Self { kept, removing, locked } = self;
         if locked && (options.remove_encryption() || removing || !kept) {
             // What the writers refuse (E11 plan §2.2), said before a mode is picked.
@@ -115,9 +115,17 @@ impl Protection {
     }
 }
 
-/// Why only a full rewrite of `doc` is safe, read from the document alone, and whether it has
-/// anything to save.
-fn rewrite_reasons(doc: &laminapdf_ops::Document) -> (Vec<RewriteReason>, bool) {
+/// What a save of the document's changes must do, read from the document alone.
+struct PendingSave {
+    /// Why only a full rewrite is safe.
+    rewrite_reasons: Vec<RewriteReason>,
+    /// Whether there is anything to save: an object changed, protection set or removed, or a
+    /// rewrite requested.
+    dirty: bool,
+}
+
+/// What a save of `doc`'s changes must do.
+fn pending_save(doc: &laminapdf_ops::Document) -> PendingSave {
     let cos = doc.cos();
     let mut reasons = Vec::new();
     if cos.source().is_empty() {
@@ -136,7 +144,10 @@ fn rewrite_reasons(doc: &laminapdf_ops::Document) -> (Vec<RewriteReason>, bool) 
     if dirty && (doc.pending_changes().requires_rewrite() || requested) {
         reasons.push(RewriteReason::OpRequiresRewrite);
     }
-    (reasons, dirty)
+    PendingSave {
+        rewrite_reasons: reasons,
+        dirty,
+    }
 }
 
 impl SavePlanner {
@@ -176,7 +187,8 @@ impl SavePlanner {
         } else {
             detect::signatures(cos)?
         };
-        let (rewrite_reasons, dirty) = rewrite_reasons(doc);
+        let PendingSave { rewrite_reasons, dirty } = pending_save(doc);
+        // The categories a requested rewrite sanitises, for whether the metadata was stripped.
         let requested = doc.rewrite_requested();
         let (field_names, widget_fields) = if signatures.has_field_rules() {
             field_index(doc)?
@@ -274,7 +286,7 @@ impl SavePlanner {
     ///
     /// Added in 0.2.0.
     pub fn plan(&self, options: &SaveOptions) -> Result<SavePlan> {
-        let mut plan = self.protection.resolve(self.constraint.clone(), options)?;
+        let mut plan = self.protection.resolve_plan(self.constraint.clone(), options)?;
         if plan.mode == SaveMode::Incremental && !plan.would_invalidate.is_empty() {
             for signature in self.signatures.restricting() {
                 if !plan.would_invalidate.contains(signature) {
@@ -291,20 +303,16 @@ impl SavePlanner {
     /// mode and protection as a save's, from the document alone. The signatures, the form and
     /// the metadata aren't read: none changes how a page draws, and with signatures overridden
     /// ([`SaveOptions::with_invalidate_signatures`]) none changes the mode either. The plan
-    /// invalidates nothing and stamps nothing.
+    /// invalidates nothing (its constraint holds no signature) and stamps nothing. The caller
+    /// has already refused an open transaction.
     pub(crate) fn drawing_plan(doc: &laminapdf_ops::Document, options: &SaveOptions) -> Result<SavePlan> {
-        if doc.in_transaction() {
-            return Err(SaveError::Ops(laminapdf_ops::Error::NestedTransaction));
-        }
-        let (rewrite_reasons, dirty) = rewrite_reasons(doc);
+        let PendingSave { rewrite_reasons, dirty } = pending_save(doc);
         let constraint = SaveConstraint {
             rewrite_reasons,
             unchanged: !dirty,
             ..SaveConstraint::default()
         };
-        let mut plan = Protection::of(doc).resolve(constraint, options)?;
-        plan.would_invalidate.clear();
-        Ok(plan)
+        Protection::of(doc).resolve_plan(constraint, options)
     }
 
     /// Whether a save with `options` stamps the save-time metadata ([E1 plan §2]): only when
