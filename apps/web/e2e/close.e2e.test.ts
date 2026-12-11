@@ -3,7 +3,9 @@
 // with focus on its heading, "Closed {name}" said, the window title back to the app's name and the
 // file first in Recent. A document with unsaved changes asks first on every route, the address
 // included: taking `#url=` out of it shows the unsaved-changes dialog, Cancel keeps the document
-// and puts the link back in the address, and Don't save closes.
+// and puts the link back in the address, and Don't save closes. Closing switches the whole window in
+// one frame: the top bar and the canvas change together, and the home screen, opaque over what it
+// covers, lands in its place without a jump.
 
 import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
@@ -17,6 +19,35 @@ const CORPUS = new URL("../../../fixtures/corpus/", import.meta.url);
 
 /** What the polite live region says now. */
 const said = (page: Page) => page.locator('.paper-visually-hidden[aria-live="polite"]').first().textContent();
+
+/** What one frame drew: whether the × was there, and the home screen's left edge and background, if it was. */
+interface Frame {
+  readonly closable: boolean;
+  readonly home: { readonly left: number; readonly background: string } | undefined;
+}
+
+/** Records what each frame draws from now on, until the returned function stops it and gives the frames. */
+async function recordFrames(page: Page): Promise<() => Promise<Frame[]>> {
+  await page.evaluate(() => {
+    const frames: Frame[] = [];
+    let recording = true;
+    const draw = () => {
+      const home = document.querySelector(".paper-open-scroll");
+      const box = home?.getBoundingClientRect();
+      frames.push({
+        closable: document.querySelector('[aria-label="Close outline.pdf"]') !== null,
+        home: home && box ? { left: box.left, background: getComputedStyle(home).backgroundColor } : undefined,
+      });
+      if (recording) requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+    Reflect.set(window, "stopRecording", () => {
+      recording = false;
+      return frames;
+    });
+  });
+  return () => page.evaluate(() => (Reflect.get(window, "stopRecording") as () => Frame[])());
+}
 
 /** Chooses the More menu's item `name`. */
 async function more(page: Page, name: string): Promise<void> {
@@ -76,6 +107,29 @@ describe(`closing a document in ${BROWSER}`, () => {
     await page.getByRole("button", { name: "Close outline.pdf" }).click();
     await home(page, "outline.pdf");
     await expect.poll(() => page.getByRole("button", { name: /outline\.pdf/ }).count()).toBe(1);
+    await clean(watched);
+  });
+
+  it("switches the top bar and the canvas in the same frame, and the home screen lands in its place", async () => {
+    const watched = await local();
+    const { page } = watched;
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The docked rail is open: leaving, it once held the home screen off centre.
+    await page.locator(".paper-left-rail").waitFor();
+    const frames = await recordFrames(page);
+    await page.getByRole("button", { name: "Close outline.pdf" }).click();
+    await home(page, "outline.pdf");
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-view-switch"));
+    const drawn = await frames();
+    const settled = drawn.at(-1)?.home;
+    // A frame with both, or neither, is a top bar out of step with the canvas.
+    expect(drawn.filter((frame) => frame.closable === (frame.home !== undefined))).toEqual([]);
+    expect(settled).toBeDefined();
+    // The home screen is opaque, and never drawn anywhere but where it settles.
+    expect(new Set(drawn.flatMap((frame) => (frame.home === undefined ? [] : [frame.home.left])))).toEqual(
+      new Set([settled?.left]),
+    );
+    expect(settled?.background).toMatch(/^rgb\(/);
     await clean(watched);
   });
 
