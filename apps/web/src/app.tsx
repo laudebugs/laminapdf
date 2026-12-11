@@ -772,15 +772,12 @@ function useDocumentChrome(options: {
   readonly state: ReaderState;
   readonly shown: Viewer | undefined;
   readonly editing: Editing;
-  readonly menu: {
-    readonly output: Output;
-    readonly appActions: Settings["actions"];
-    readonly appChecked: Settings["checked"];
-    readonly inspecting: Inspecting;
-  };
+  readonly menu: { readonly output: Output; readonly inspecting: Inspecting };
+  /** What works with or without a document: its handlers, and the settings' values now, which the commands tick. */
+  readonly app: Pick<Settings, "actions" | "checked">;
 }) {
-  const { engine, platform, shell, state, shown, editing } = options;
-  const { output, appActions, appChecked } = options.menu;
+  const { engine, platform, shell, state, shown, editing, app } = options;
+  const { output } = options.menu;
   const open = state.phase === "open";
   const pages = useStoreState(engine, (s) => s.pages);
   const inEditMode = useSyncExternalStore(
@@ -825,16 +822,7 @@ function useDocumentChrome(options: {
       inspectActions,
     ],
   );
-  const commands = useReaderCommands(
-    platform,
-    engine.reader,
-    shown,
-    shell,
-    rail,
-    actions,
-    { actions: appActions, checked: appChecked },
-    editing.edits,
-  );
+  const commands = useReaderCommands(platform, engine.reader, shown, shell, rail, actions, app, editing.edits);
   return { find, tabs, rail, history, selection, reading, commands };
 }
 
@@ -865,8 +853,8 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
   const editing = useEditing({ engine, shell, viewer: shown, toasts, fileName, keys: KEYS, platform });
   const menu = useDocumentMenu(engine, platform, state, shown, settings, { updates, toasts }, editing);
   const { labels, output, recent } = menu;
-  const menuParts = { ...menu, appChecked: settings.checked };
-  const chrome = useDocumentChrome({ engine, platform, shell, state, shown, editing, menu: menuParts });
+  const app = { actions: menu.appActions, checked: settings.checked };
+  const chrome = useDocumentChrome({ engine, platform, shell, state, shown, editing, menu, app });
   const { find, tabs, rail, history, selection, reading, commands } = chrome;
   useWindowTitle(engine, fileName, editing.unsaved);
   const liveRegions = useDocumentAnnouncements(engine, shown, state);

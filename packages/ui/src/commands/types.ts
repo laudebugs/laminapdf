@@ -5,6 +5,7 @@
 import type { IconName } from "@laminapdf/icons";
 import type { KeyPlatform } from "../components/shortcut-chip.js";
 import type { EditControls } from "../edit/edit-controls.js";
+import type { Swatch } from "../overlays/palette.js";
 import type { Capability, Platform } from "../platform/types.js";
 import type { ViewerControls } from "../reader/viewer-controls.js";
 import type { ShellLayout } from "../shell/layout.js";
@@ -114,7 +115,7 @@ export interface ArgsSchema<Args> {
    */
   preview?(value: string): () => void;
   /** For choices that are looks: each one's ground and accent, which the palette draws as a swatch. */
-  swatch?(value: string): { readonly ground: string; readonly accent: string };
+  swatch?(value: string): Swatch;
   /** Reads the typed text; the error says what to type instead. */
   parse(text: string, ctx: CommandContext): ParseResult<Args>;
 }
@@ -145,7 +146,7 @@ export interface CommandContext {
   readonly actions?: Readonly<Partial<Record<CommandId, (args: unknown) => void | Promise<void>>>>;
   /**
    * Current toggle or choice values for delegated commands (`boolean` for a toggle, `string` for
-   * a choice submenu), read by native menus to tick the active item.
+   * a choice submenu), read by native menus and the command palette to tick the current item.
    */
   readonly checked?: Readonly<Partial<Record<CommandId, boolean | string>>>;
 }
@@ -171,7 +172,8 @@ export interface Command<Args = undefined> {
   enabled?(ctx: CommandContext): true | string;
   /**
    * For a toggle, whether it is on; for a command that takes one of fixed choices, the value
-   * chosen now. A native menu ticks its item, or the choice's, by it.
+   * chosen now. A native menu ticks its item, or the choice's, by it, and the command palette
+   * ticks the current choice.
    */
   checked?(ctx: CommandContext): boolean | string | undefined;
   /** Does the command's work, with its parsed arguments. */

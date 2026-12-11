@@ -1,7 +1,7 @@
 // The command palette's shell (§7.10): a modal over the scrim, 96 px from the top, with a search
 // input that keeps focus while the arrow keys move through the list (an APG combobox:
 // aria-activedescendant names the active row), rows grouped under overlines, an empty state, a
-// page that replaces the list for commands that ask for arguments, a scope chip in the field while
+// page that replaces the list for commands that ask for arguments, a chip naming the command while
 // the list holds one command's choices, and a footer of hints. The app owns the commands, the
 // ranking and what a query matches; the shell only shows them.
 
@@ -25,6 +25,12 @@ import { type KeyPlatform, ShortcutChip, type ShortcutKeys } from "../components
 import { markModal } from "./aria-modal.js";
 import { LayerScope } from "./layers.js";
 
+/** A look's two colours, as CSS colours, that a swatch shows: its ground and its accent. */
+export interface Swatch {
+  readonly ground: string;
+  readonly accent: string;
+}
+
 /** One row of the palette. */
 export interface PaletteItem {
   /** Its id, passed to `onAction`. The same id may appear in two sections, as in Recent and Commands. */
@@ -42,7 +48,7 @@ export interface PaletteItem {
   /** The parts of the title the query matched, drawn in 600: [start, end) in UTF-16 code units, as `slice` counts them. */
   matches?: readonly (readonly [number, number])[];
   /** A choice that is a look: its ground and accent, drawn as a swatch before the title. */
-  swatch?: { readonly ground: string; readonly accent: string };
+  swatch?: Swatch;
   /** Whether it is the value chosen now: a tick and "Current" take the group's place. */
   isCurrent?: boolean;
 }
@@ -85,12 +91,11 @@ export interface CommandPaletteProps {
   onPageSubmit?: () => void;
   /** The hints along the bottom: "↑↓ to move · Enter to run". */
   footer?: ReactNode;
-  /** While the list holds one command's choices: its name, shown as a chip before the input. */
-  scope?: string;
-  /** The list's name, when it isn't the palette's: the command whose choices it holds. */
-  listLabel?: string;
-  /** Called on Backspace in the empty input while `scope` shows: back to every command. */
-  onBack?: () => void;
+  /**
+   * While the list holds one command's choices: its title, shown as a chip before the input and
+   * naming the list, and what Backspace in the empty input does, which is go back to every command.
+   */
+  choosing?: { readonly title: string; readonly onBack: () => void };
   /** Called with a row's id as the arrow keys or the pointer make it the active row. */
   onHighlight?: (id: string) => void;
   /** The label after a current row's tick: "Current". */
@@ -110,7 +115,9 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
             <Autocomplete inputValue={query} onInputChange={onQueryChange}>
               <TextField aria-label={label} className="paper-palette-field" autoFocus>
                 <Icon name="find" size={18} />
-                {props.scope === undefined ? null : <span className="paper-palette-scope">{props.scope}</span>}
+                {props.choosing === undefined ? null : (
+                  <span className="paper-palette-scope">{props.choosing.title}</span>
+                )}
                 {/* React Aria's autocomplete leaves the combobox role and its expanded state to us (APG combobox). */}
                 <Input
                   className="paper-palette-input"
@@ -118,9 +125,9 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
                   role="combobox"
                   aria-expanded={props.page === undefined}
                   onKeyDown={(event) => {
-                    if (event.key === "Backspace" && query === "" && props.scope !== undefined) {
+                    if (event.key === "Backspace" && query === "" && props.choosing !== undefined) {
                       event.preventDefault();
-                      props.onBack?.();
+                      props.choosing.onBack();
                       return;
                     }
                     if (props.page === undefined || event.key !== "Enter") return;
@@ -134,9 +141,9 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
                 <ListBox
                   // A new list for each step: the active row belongs to the list it was in, so the
                   // choices open with none, and ↓ starts at the first.
-                  key={props.scope ?? ""}
+                  key={props.choosing?.title ?? ""}
                   className="paper-palette-list"
-                  aria-label={props.listLabel ?? label}
+                  aria-label={props.choosing?.title ?? label}
                   // A section the query emptied shows no overline, and no rows at all shows `empty`.
                   items={sections.filter((section) => section.items.length > 0)}
                   // The rows draw their chips for `platform`: React Aria re-renders cached rows when it changes.
@@ -220,8 +227,9 @@ function Row({ item, section, platform, onAction, onHighlight, currentLabel }: R
  */
 function RowMeta({ item, platform, currentLabel }: Pick<RowProps, "item" | "platform" | "currentLabel">): ReactNode {
   const isCurrent = item.isCurrent === true;
-  const disabledNote = item.isDisabled === true ? (item.disabledReason ?? item.group) : item.group;
-  const note = isCurrent ? currentLabel : disabledNote;
+  let note = item.group;
+  if (isCurrent) note = currentLabel;
+  else if (item.isDisabled === true) note = item.disabledReason ?? item.group;
   if (note === undefined && item.shortcut === undefined) return null;
   return (
     <Text slot="description" className="paper-palette-meta">
