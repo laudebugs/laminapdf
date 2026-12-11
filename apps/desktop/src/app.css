@@ -203,6 +203,13 @@ body {
   padding-inline-start: var(--desktop-window-buttons-inset);
 }
 
+/* With no document open the top bar is the topmost bar: it takes the tab strip's height, so the
+   bar doesn't grow or shrink as the first document opens or the last closes, and the window
+   buttons, placed for the strip (chrome.rs), sit at its middle. Its controls are no taller. */
+:root[data-title-bar="overlay"] .paper-reader-shell > .paper-top-bar {
+  min-block-size: max(var(--paper-document-tab-strip-height), calc(var(--ui-target) + var(--paper-border-width)));
+}
+
 /* macOS translucency (design language §7.33): the window is transparent over the sidebar
    material, and the tab strip, the top bar and the docked rail (a drawer rail stays solid) paint
    the palette's ground at an alpha that keeps every text colour on them at 4.5:1 over a white or
