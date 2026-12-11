@@ -1,4 +1,4 @@
-/* The shell's regions (§5.1, ADR 0024 §1): the left rail docked beside the canvas on `surface`, its
+/* The shell's regions (§5.1, ADR 0024 §1): the left rail docked beside the canvas on `ground`, its
    resize handle on the rail's inner edge (an accent line while hovered, dragged or focused), and
    below the rail breakpoint the rail as a drawer over the canvas with a scrim; the inspector docked
    on the right, which takes its width from the canvas rather than covering it. */
@@ -9,7 +9,7 @@
     inline-size: var(--paper-rail-width);
     min-inline-size: var(--paper-rail-width-min);
     border-inline-end: var(--paper-border-width) solid var(--paper-hairline);
-    background: var(--paper-surface);
+    background: var(--paper-ground);
     overflow: auto;
   }
 

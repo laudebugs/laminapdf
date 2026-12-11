@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
+import { THEMES } from "@laminapdf/tokens";
 import { describe, expect, it } from "vitest";
-import { manifest, precacheList, precacheVersion } from "../plugins/pwa.ts";
+import { manifest, precacheList, precacheVersion, themeColorTags } from "../plugins/pwa.ts";
 import { APP_ICONS } from "../vite.config.ts";
 
 describe("the manifest", () => {
@@ -18,6 +19,22 @@ describe("the manifest", () => {
       display: "standalone",
       file_handlers: [{ action: "/", accept: { "application/pdf": [".pdf"] } }],
     });
+  });
+});
+
+describe("the browser's bar before the page runs", () => {
+  it("is the top bar's colour, Paper's ground, in the device's light and in its dark", () => {
+    expect(manifest()).toMatchObject({
+      theme_color: THEMES.light.teal.ground,
+      background_color: THEMES.light.teal.ground,
+      user_preferences: {
+        color_scheme_dark: { theme_color: THEMES.dark.teal.ground, background_color: THEMES.dark.teal.ground },
+      },
+    });
+    expect(themeColorTags().map((tag) => tag.attrs)).toEqual([
+      { name: "theme-color", media: "(prefers-color-scheme: light)", content: THEMES.light.teal.ground },
+      { name: "theme-color", media: "(prefers-color-scheme: dark)", content: THEMES.dark.teal.ground },
+    ]);
   });
 });
 

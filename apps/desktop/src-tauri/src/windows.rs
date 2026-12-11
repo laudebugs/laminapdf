@@ -179,6 +179,7 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
         .title(title(None))
         .inner_size(width, height)
         .min_inner_size(640.0, 480.0);
+    let builder = crate::chrome::overlay_title_bar(builder);
     // Only pass an explicit theme on build: leaving it unset lets GTK / macOS / Windows inherit
     // the OS's theme without `tao`'s Linux `SetTheme(None)` forcing Light mode.
     let builder = match theme.window_theme() {
@@ -202,7 +203,7 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
     {
         app.state::<Windows>().set_os_theme(os_theme);
     }
-    show_ground(&window, theme, palette, None);
+    paint_native_chrome(&window, theme, palette, None);
     let physical = corner.filter(|at| matches!(at, Position::Physical(_)));
     if let Some(at) = physical
         && let Err(error) = window.set_position(at)
@@ -226,33 +227,112 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
     Ok(())
 }
 
-/// The palette's `ground` (packages/tokens) in light and dark, which the window shows until the
-/// webview paints: a dark Forest window then opens dark green, not white (motion plan §5).
-const fn ground(palette: Palette, theme: Theme) -> Color {
+/// The colours of a palette's mode that the window draws natively.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PaletteColours {
+    /// `ground` (`[r, g, b]`): the window before the webview paints, and Windows 11's caption.
+    pub(crate) ground: [u8; 3],
+    /// `text`: the caption's title on Windows 11.
+    pub(crate) text: [u8; 3],
+}
+
+/// The palette's `ground` and `text` (packages/tokens) in `theme`: a dark Forest window opens dark
+/// green, not white (motion plan §5), and its Windows 11 caption is the top bar's colour.
+pub(crate) const fn palette_colours(palette: Palette, theme: Theme) -> PaletteColours {
+    // [light, dark].
     let [light, dark] = match palette {
-        Palette::Paper => [[0xF7, 0xF4, 0xEE], [0x1E, 0x1D, 0x1A]],
-        Palette::Clay => [[0xFA, 0xF3, 0xE8], [0x2A, 0x1E, 0x16]],
-        Palette::Plum => [[0xF6, 0xEE, 0xF2], [0x24, 0x14, 0x1F]],
-        Palette::Amethyst => [[0xF4, 0xEB, 0xFB], [0x1C, 0x0F, 0x2B]],
-        Palette::Forest => [[0xEE, 0xF3, 0xEC], [0x14, 0x20, 0x1A]],
-        Palette::HighContrast => [[0xFF, 0xFF, 0xFF], [0x00, 0x00, 0x00]],
+        Palette::Paper => [
+            PaletteColours {
+                ground: [0xF7, 0xF4, 0xEE],
+                text: [0x1F, 0x1D, 0x1A],
+            },
+            PaletteColours {
+                ground: [0x1E, 0x1D, 0x1A],
+                text: [0xEC, 0xE7, 0xDE],
+            },
+        ],
+        Palette::Clay => [
+            PaletteColours {
+                ground: [0xFA, 0xF3, 0xE8],
+                text: [0x2A, 0x1E, 0x16],
+            },
+            PaletteColours {
+                ground: [0x2A, 0x1E, 0x16],
+                text: [0xF4, 0xEA, 0xDC],
+            },
+        ],
+        Palette::Plum => [
+            PaletteColours {
+                ground: [0xF6, 0xEE, 0xF2],
+                text: [0x33, 0x20, 0x2C],
+            },
+            PaletteColours {
+                ground: [0x24, 0x14, 0x1F],
+                text: [0xF3, 0xE4, 0xEC],
+            },
+        ],
+        Palette::Amethyst => [
+            PaletteColours {
+                ground: [0xF4, 0xEB, 0xFB],
+                text: [0x2A, 0x12, 0x40],
+            },
+            PaletteColours {
+                ground: [0x1C, 0x0F, 0x2B],
+                text: [0xF0, 0xE3, 0xFB],
+            },
+        ],
+        Palette::Forest => [
+            PaletteColours {
+                ground: [0xEE, 0xF3, 0xEC],
+                text: [0x16, 0x24, 0x1B],
+            },
+            PaletteColours {
+                ground: [0x14, 0x20, 0x1A],
+                text: [0xE3, 0xEB, 0xE1],
+            },
+        ],
+        Palette::HighContrast => [
+            PaletteColours {
+                ground: [0xFF, 0xFF, 0xFF],
+                text: [0x00, 0x00, 0x00],
+            },
+            PaletteColours {
+                ground: [0x00, 0x00, 0x00],
+                text: [0xFF, 0xFF, 0xFF],
+            },
+        ],
     };
-    let [r, g, b] = if matches!(theme, Theme::Dark) { dark } else { light };
+    if matches!(theme, Theme::Dark) { dark } else { light }
+}
+
+/// The palette's `ground` in `theme`, as the window's colour.
+const fn ground(palette: Palette, theme: Theme) -> Color {
+    let [r, g, b] = palette_colours(palette, theme).ground;
     Color(r, g, b, 0xFF)
 }
 
 /// Gives a window, and its webview, the ground colour of `palette` in `theme` (or `os_theme` /
-/// the OS's theme when following the system) until the webview paints: as it is built, on a
-/// theme or palette preference change, and when the OS's theme changes (`lib.rs`'s window events).
-pub(crate) fn show_ground(window: &tauri::WebviewWindow, theme: UiTheme, palette: Palette, os_theme: Option<Theme>) {
+/// the OS's theme when following the system) until the webview paints, and Windows 11's caption
+/// that colour too: as it is built, on a theme or palette preference change, and when the OS's
+/// theme changes (`lib.rs`'s window events). A macOS window stays transparent: the material
+/// behind it shows until the webview paints (chrome.rs).
+pub(crate) fn paint_native_chrome(
+    window: &tauri::WebviewWindow,
+    theme: UiTheme,
+    palette: Palette,
+    os_theme: Option<Theme>,
+) {
     let effective = theme
         .window_theme()
         .or(os_theme)
         .or_else(|| window.theme().ok())
         .unwrap_or(Theme::Light);
-    if let Err(error) = window.set_background_color(Some(ground(palette, effective))) {
+    if !cfg!(target_os = "macos")
+        && let Err(error) = window.set_background_color(Some(ground(palette, effective)))
+    {
         tracing::warn!("could not set the window's background colour: {error}");
     }
+    crate::chrome::paint_caption(window, palette, effective);
 }
 
 /// Applies the mode `theme` to a window's native chrome (title bar on Windows/macOS, GTK dark variant on
@@ -269,14 +349,14 @@ pub(crate) fn apply_look(app: &AppHandle, window: &tauri::WebviewWindow, theme: 
         tracing::warn!("could not set the window's theme: {error}");
     }
     if target.is_some() {
-        show_ground(window, theme, palette, target);
+        paint_native_chrome(window, theme, palette, target);
     } else {
         // `set_theme(None)` runs asynchronously on the main thread; read `window.theme()` after it
-        // settles so `show_ground` never sees the previous explicit theme on macOS/Windows.
+        // settles so `paint_native_chrome` never sees the previous explicit theme on macOS/Windows.
         let win = window.clone();
-        if let Err(error) = app.run_on_main_thread(move || show_ground(&win, theme, palette, None)) {
+        if let Err(error) = app.run_on_main_thread(move || paint_native_chrome(&win, theme, palette, None)) {
             tracing::warn!("could not schedule ground update: {error}");
-            show_ground(window, theme, palette, None);
+            paint_native_chrome(window, theme, palette, None);
         }
     }
 }
@@ -298,7 +378,7 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
     match theme.window_theme() {
         None => {
             app.state::<Windows>().set_os_theme(os_theme);
-            show_ground(&webview, theme, palette, Some(os_theme));
+            paint_native_chrome(&webview, theme, palette, Some(os_theme));
         }
         Some(wanted) => {
             if cfg!(target_os = "linux") && os_theme != wanted {
@@ -307,7 +387,7 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
                     tracing::warn!("could not re-apply the window's theme: {error}");
                 }
             }
-            show_ground(&webview, theme, palette, Some(wanted));
+            paint_native_chrome(&webview, theme, palette, Some(wanted));
         }
     }
 }
@@ -512,8 +592,46 @@ mod tests {
         assert_eq!((new, other), (MoveTo::NewWindow, MoveTo::Window("doc-3".into())));
     }
 
+    /// WCAG 2.x contrast of two opaque colours.
+    fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+        let luminance = |rgb: [u8; 3]| {
+            let [r, g, b] = rgb.map(|c| {
+                let s = f64::from(c) / 255.0;
+                if s <= 0.040_45 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
     #[test]
-    fn the_window_ground_should_be_the_tokens_ground() {
+    fn the_captions_title_should_be_readable_on_every_palettes_ground() {
+        let palettes = [
+            Palette::Paper,
+            Palette::Clay,
+            Palette::Plum,
+            Palette::Amethyst,
+            Palette::Forest,
+            Palette::HighContrast,
+        ];
+        for palette in palettes {
+            for theme in [Theme::Light, Theme::Dark] {
+                let PaletteColours { ground, text } = palette_colours(palette, theme);
+                assert!(
+                    contrast(text, ground) >= 4.5,
+                    "{palette:?} {theme:?}'s title is hard to read"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_native_colours_should_be_the_tokens_ground_and_text() {
         let tokens = include_str!("../../../../packages/tokens/src/generated/tokens.css");
         // The declarations of the block that opens with `selector`.
         let block = |selector: &str| {
@@ -544,9 +662,11 @@ mod tests {
         }
         for (palette, light, dark) in palettes {
             for (theme, selector) in [(Theme::Light, &light), (Theme::Dark, &dark)] {
-                let Color(r, g, b, _) = ground(palette, theme);
-                let wanted = format!("--paper-ground: #{r:02X}{g:02X}{b:02X};");
-                assert!(block(selector).contains(&wanted), "{selector} has no {wanted}");
+                let PaletteColours { ground, text } = palette_colours(palette, theme);
+                for (token, [r, g, b]) in [("ground", ground), ("text", text)] {
+                    let wanted = format!("--paper-{token}: #{r:02X}{g:02X}{b:02X};");
+                    assert!(block(selector).contains(&wanted), "{selector} has no {wanted}");
+                }
             }
         }
     }

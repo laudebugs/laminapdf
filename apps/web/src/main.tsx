@@ -20,6 +20,7 @@ import { parseFragment, remoteUrl } from "./open/url-fragment.ts";
 import { watchFragment } from "./open/watch.ts";
 import { resumeLastDocument } from "./reading/resume.ts";
 import { Engine } from "./session.ts";
+import { followThemeColor } from "./theme-color.ts";
 
 for (const font of FONT_PRELOADS) {
   const link = document.createElement("link");
@@ -37,6 +38,9 @@ for (const font of FONT_PRELOADS) {
 const pressable = document.createElement("meta");
 pressable.id = "react-aria-pressable-style";
 document.head.append(pressable);
+
+// The browser's bar (a phone's toolbar, an installed app's title bar) takes the top bar's colour.
+followThemeColor(document, window);
 
 const root = document.getElementById("app");
 if (root === null) throw new Error("index.html has no #app");

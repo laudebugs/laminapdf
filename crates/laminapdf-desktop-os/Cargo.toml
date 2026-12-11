@@ -1,6 +1,6 @@
 [package]
 name = "laminapdf-desktop-os"
-description = "The calls Lamina PDF's desktop reader makes into the OS: its recent-documents lists, Windows' app ID and which file an open handle reads."
+description = "The calls Lamina PDF's desktop reader makes into the OS: its recent-documents lists, Windows' app ID, which file an open handle reads, and the window chrome's settings and colours."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -27,9 +27,20 @@ security-scoped = []
 thiserror = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# The block AppKit calls when the accessibility display options change (Reduce transparency).
+block2 = { workspace = true }
 objc2 = { workspace = true }
-# Printing (D4c): the print panel and its info, and Core Graphics images over Core Foundation data.
-objc2-app-kit = { workspace = true, features = ["NSApplication", "NSPrintInfo", "NSPrintPanel", "NSResponder", "NSWindow"] }
+# Printing (D4c): the print panel and its info, and Core Graphics images over Core Foundation data;
+# the workspace's Reduce transparency setting and its change notification.
+objc2-app-kit = { workspace = true, features = [
+    "NSAccessibility",
+    "NSApplication",
+    "NSPrintInfo",
+    "NSPrintPanel",
+    "NSResponder",
+    "NSWindow",
+    "NSWorkspace",
+] }
 objc2-core-foundation = { workspace = true, features = ["CFData", "CFString", "CFURL"] }
 objc2-core-graphics = { workspace = true, features = [
     "CGColorSpace",
@@ -37,11 +48,24 @@ objc2-core-graphics = { workspace = true, features = [
     "CGDataProvider",
     "CGImage",
 ] }
-objc2-foundation = { workspace = true, features = ["NSGeometry", "NSURL", "NSData", "NSString", "NSFileManager", "NSPathUtilities", "NSError"] }
+objc2-foundation = { workspace = true, features = [
+    "NSGeometry",
+    "NSURL",
+    "NSData",
+    "NSString",
+    "NSFileManager",
+    "NSPathUtilities",
+    "NSError",
+    "NSNotification",
+    "NSOperation",
+    "block2",
+] }
 
 [target.'cfg(windows)'.dependencies]
 # Printing (D4c): the print dialog, its global memory, and GDI's printer device context.
+# Windows 11's caption colour (DwmSetWindowAttribute).
 windows = { workspace = true, features = [
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Storage_Xps",
     "Win32_System_Memory",
