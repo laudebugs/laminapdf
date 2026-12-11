@@ -13,7 +13,7 @@
 import type { DesktopShell } from "./engine/desktop-engine-client.ts";
 
 /** Reduce transparency changed (src-tauri/src/chrome.rs): carries whether it is on. */
-export const TRANSPARENCY_EVENT = "chrome://reduce-transparency";
+export const REDUCE_TRANSPARENCY_EVENT = "chrome://reduce-transparency";
 
 /** The bars that stand in for the title bar: the tab strip, and the top bar. */
 const TITLE_BARS = ".paper-document-tabs, .paper-top-bar";
@@ -50,11 +50,14 @@ interface Root {
   removeAttribute(name: string): void;
 }
 
-/** Marks `root` translucent, unless the system reduces transparency. */
-export function showTransparency(root: Root, reducesTransparency: boolean): void {
-  if (reducesTransparency) root.removeAttribute("data-translucent");
-  else root.setAttribute("data-translucent", "");
+/** Marks `root` translucent, or solid: the bars are solid while the system reduces transparency. */
+export function markTranslucent(root: Root, isTranslucent: boolean): void {
+  if (isTranslucent) root.setAttribute("data-translucent", "");
+  else root.removeAttribute("data-translucent");
 }
+
+/** The main mouse button, as `MouseEvent.button` reports it. */
+const PRIMARY_BUTTON = 0;
 
 /**
  * Starts the overlay title bar and the translucent bars in `view`, a macOS window. Until Rust says
@@ -64,39 +67,49 @@ export function showTransparency(root: Root, reducesTransparency: boolean): void
 export function watchMacChrome(view: Window, shell: DesktopShell): () => void {
   const root = view.document.documentElement;
   root.setAttribute("data-title-bar", "overlay");
+  // A plain press of the main button: a Control-click opens the context menu, as on a title bar.
+  const plainPress = (event: MouseEvent) => event.button === PRIMARY_BUTTON && !event.ctrlKey;
   const press = (event: MouseEvent) => {
-    // A double-click's second press waits for its release, as a native title bar's does.
-    if (event.button !== 0 || event.detail !== 1 || !dragsWindow(event.target)) return;
-    // No focus moves and no text is selected: the press belongs to the window.
+    if (!plainPress(event) || !dragsWindow(event.target)) return;
+    // No focus moves and no text is selected, on either press of a double-click: the press
+    // belongs to the window.
     event.preventDefault();
-    shell.invoke("plugin:window|start_dragging").catch(reportFailure("drag the window"));
+    // A double-click's second press waits for its release, as a native title bar's does.
+    const isFirstPress = event.detail === 1;
+    if (isFirstPress) shell.invoke("plugin:window|start_dragging").catch(reportFailure("drag the window"));
   };
   const release = (event: MouseEvent) => {
-    if (event.button !== 0 || event.detail !== 2 || !dragsWindow(event.target)) return;
+    const isDoubleClick = event.detail === 2;
+    if (!plainPress(event) || !isDoubleClick || !dragsWindow(event.target)) return;
     shell.invoke("title_bar_double_click").catch(reportFailure("act on the title bar's double-click"));
   };
   view.document.addEventListener("mousedown", press);
   view.document.addEventListener("mouseup", release);
 
   let stopped = false;
-  let changed = false;
+  let heardChange = false;
   let unlisten: (() => void) | undefined;
   const show = (reduces: boolean) => {
-    if (!stopped) showTransparency(root, reduces);
+    if (!stopped) markTranslucent(root, !reduces);
   };
-  // A change heard before the first reading's answer is newer than it.
+  // If a change arrives before the first reading's answer, keep the change: it is newer.
   const showFirst = (reduces: boolean) => {
-    if (!changed) show(reduces);
+    if (!heardChange) show(reduces);
   };
   const showChange = (reduces: boolean) => {
-    changed = true;
+    heardChange = true;
     show(reduces);
   };
-  shell.invoke<boolean>("system_transparency").then(showFirst, reportFailure("read Reduce transparency"));
-  shell.listen<boolean>(TRANSPARENCY_EVENT, showChange).then((stop) => {
-    if (stopped) stop();
-    else unlisten = stop;
-  }, reportFailure("follow Reduce transparency"));
+  // Listen first, then read: a change between Rust's reading and the listener's start would
+  // otherwise be lost until the next one.
+  shell
+    .listen<boolean>(REDUCE_TRANSPARENCY_EVENT, showChange)
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    }, reportFailure("follow Reduce transparency"))
+    .then(() => shell.invoke<boolean>("system_transparency"))
+    .then(showFirst, reportFailure("read Reduce transparency"));
 
   return () => {
     stopped = true;

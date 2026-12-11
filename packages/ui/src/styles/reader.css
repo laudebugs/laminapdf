@@ -2,7 +2,8 @@
    hairline, the file name in Newsreader 16/500 with an ellipsis, its note in 12 muted), the page
    input (24 tall; 30 wide for a page number, a character wider than a label such as A-1, as the
    44 px of §7.1; tabular figures; "/ N" muted), the zoom
-   percentage between its 26 px buttons, and the Commands button with its chip. */
+   percentage between its 26 px buttons, the Commands button with its chip, and the status bar,
+   on `ground` as the top bar is. */
 @layer paper.components {
   /* The shell never scrolls sideways, down to a 320 wide phone: its parts shrink or wrap instead
      (the phone tests check that nothing reaches past the window). */

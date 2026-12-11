@@ -12,10 +12,9 @@
 //!   removes only the entries this app added.
 //!
 //! It also reads what the window chrome needs from the OS ([`reduces_transparency`],
-//! [`title_bar_double_click`]) and colours Windows 11's caption ([`set_caption_colour`]).
-//!
-//! It also opens a document's file so that other apps may still write, rename and delete it
-//! ([`open_shared`]), and says which file an open handle reads ([`file_identity`]), so a document
+//! [`title_bar_double_click`]) and colours Windows 11's caption ([`set_caption_colour`]). It opens
+//! a document's file so that other apps may still write, rename and delete it ([`open_shared`]),
+//! and says which file an open handle reads ([`file_identity`]), so a document
 //! read by path can tell its own file from one an atomic save put in its place.
 //!
 //! Every recent-list call must run on the app's main thread (`AppKit`'s and GTK's rule; on Windows the

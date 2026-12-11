@@ -192,21 +192,21 @@ body {
   inline-size: 140px;
 }
 
-/* macOS: no title bar of its own (window-chrome.ts). The window's buttons sit 20 px in, centred
-   in the topmost bar: the tab strip, or with no document open the top bar. That bar starts 80 px
-   in to clear them, and keeps the inset in full screen, where the buttons hide. */
-:root[data-title-bar="overlay"] :is(.paper-reader-head > .paper-document-tabs, .paper-reader-shell > .paper-top-bar) {
-  padding-inline-start: var(--desktop-window-buttons-inset);
-}
-
+/* macOS: no title bar of its own (window-chrome.ts). The window's buttons sit 20 px in, in the
+   topmost bar: the 34 px tab strip, or with no document open the top bar. Either bar starts its
+   content 80 px in to clear them, full screen included, where the buttons hide. */
 :root {
   --desktop-window-buttons-inset: 80px;
 }
 
+:root[data-title-bar="overlay"] :is(.paper-reader-head > .paper-document-tabs, .paper-reader-shell > .paper-top-bar) {
+  padding-inline-start: var(--desktop-window-buttons-inset);
+}
+
 /* macOS translucency (design language §7.33): the window is transparent over the sidebar
-   material, and the tab strip, the top bar and the rail paint the palette's ground at an alpha that
-   keeps muted text at 4.5:1 over a white or a black desktop (window-chrome.test.ts measures each
-   palette): 93% in light and 90% in dark. The page area, the panels, the status bar and the
+   material, and the tab strip, the top bar and the docked rail (a drawer rail stays solid) paint the
+   palette's ground at an alpha that keeps every text colour on them at 4.5:1 over a white or a
+   black desktop (test/window-bars-alpha.test.ts checks each palette): 93% in light and 90% in dark. The page area, the panels, the status bar and the
    secondary toolbar stay solid. High contrast and forced colours stay solid, and so does
    everything while Reduce transparency is on, when the root loses `data-translucent`. */
 :root {

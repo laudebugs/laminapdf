@@ -203,7 +203,7 @@ pub(crate) fn build_window(app: &AppHandle, label: &str, corner: Option<Position
     {
         app.state::<Windows>().set_os_theme(os_theme);
     }
-    show_ground(&window, theme, palette, None);
+    paint_native_chrome(&window, theme, palette, None);
     let physical = corner.filter(|at| matches!(at, Position::Physical(_)));
     if let Some(at) = physical
         && let Err(error) = window.set_position(at)
@@ -239,35 +239,70 @@ pub(crate) struct PaletteColours {
 /// The palette's `ground` and `text` (packages/tokens) in `theme`: a dark Forest window opens dark
 /// green, not white (motion plan §5), and its Windows 11 caption is the top bar's colour.
 pub(crate) const fn palette_colours(palette: Palette, theme: Theme) -> PaletteColours {
-    // [light ground, light text], [dark ground, dark text].
+    // [light, dark].
     let [light, dark] = match palette {
         Palette::Paper => [
-            [[0xF7, 0xF4, 0xEE], [0x1F, 0x1D, 0x1A]],
-            [[0x1E, 0x1D, 0x1A], [0xEC, 0xE7, 0xDE]],
+            PaletteColours {
+                ground: [0xF7, 0xF4, 0xEE],
+                text: [0x1F, 0x1D, 0x1A],
+            },
+            PaletteColours {
+                ground: [0x1E, 0x1D, 0x1A],
+                text: [0xEC, 0xE7, 0xDE],
+            },
         ],
         Palette::Clay => [
-            [[0xFA, 0xF3, 0xE8], [0x2A, 0x1E, 0x16]],
-            [[0x2A, 0x1E, 0x16], [0xF4, 0xEA, 0xDC]],
+            PaletteColours {
+                ground: [0xFA, 0xF3, 0xE8],
+                text: [0x2A, 0x1E, 0x16],
+            },
+            PaletteColours {
+                ground: [0x2A, 0x1E, 0x16],
+                text: [0xF4, 0xEA, 0xDC],
+            },
         ],
         Palette::Plum => [
-            [[0xF6, 0xEE, 0xF2], [0x33, 0x20, 0x2C]],
-            [[0x24, 0x14, 0x1F], [0xF3, 0xE4, 0xEC]],
+            PaletteColours {
+                ground: [0xF6, 0xEE, 0xF2],
+                text: [0x33, 0x20, 0x2C],
+            },
+            PaletteColours {
+                ground: [0x24, 0x14, 0x1F],
+                text: [0xF3, 0xE4, 0xEC],
+            },
         ],
         Palette::Amethyst => [
-            [[0xF4, 0xEB, 0xFB], [0x2A, 0x12, 0x40]],
-            [[0x1C, 0x0F, 0x2B], [0xF0, 0xE3, 0xFB]],
+            PaletteColours {
+                ground: [0xF4, 0xEB, 0xFB],
+                text: [0x2A, 0x12, 0x40],
+            },
+            PaletteColours {
+                ground: [0x1C, 0x0F, 0x2B],
+                text: [0xF0, 0xE3, 0xFB],
+            },
         ],
         Palette::Forest => [
-            [[0xEE, 0xF3, 0xEC], [0x16, 0x24, 0x1B]],
-            [[0x14, 0x20, 0x1A], [0xE3, 0xEB, 0xE1]],
+            PaletteColours {
+                ground: [0xEE, 0xF3, 0xEC],
+                text: [0x16, 0x24, 0x1B],
+            },
+            PaletteColours {
+                ground: [0x14, 0x20, 0x1A],
+                text: [0xE3, 0xEB, 0xE1],
+            },
         ],
         Palette::HighContrast => [
-            [[0xFF, 0xFF, 0xFF], [0x00, 0x00, 0x00]],
-            [[0x00, 0x00, 0x00], [0xFF, 0xFF, 0xFF]],
+            PaletteColours {
+                ground: [0xFF, 0xFF, 0xFF],
+                text: [0x00, 0x00, 0x00],
+            },
+            PaletteColours {
+                ground: [0x00, 0x00, 0x00],
+                text: [0xFF, 0xFF, 0xFF],
+            },
         ],
     };
-    let [ground, text] = if matches!(theme, Theme::Dark) { dark } else { light };
-    PaletteColours { ground, text }
+    if matches!(theme, Theme::Dark) { dark } else { light }
 }
 
 /// The palette's `ground` in `theme`, as the window's colour.
@@ -281,7 +316,12 @@ const fn ground(palette: Palette, theme: Theme) -> Color {
 /// that colour too: as it is built, on a theme or palette preference change, and when the OS's
 /// theme changes (`lib.rs`'s window events). A macOS window stays transparent: the material
 /// behind it shows until the webview paints (chrome.rs).
-pub(crate) fn show_ground(window: &tauri::WebviewWindow, theme: UiTheme, palette: Palette, os_theme: Option<Theme>) {
+pub(crate) fn paint_native_chrome(
+    window: &tauri::WebviewWindow,
+    theme: UiTheme,
+    palette: Palette,
+    os_theme: Option<Theme>,
+) {
     let effective = theme
         .window_theme()
         .or(os_theme)
@@ -309,14 +349,14 @@ pub(crate) fn apply_look(app: &AppHandle, window: &tauri::WebviewWindow, theme: 
         tracing::warn!("could not set the window's theme: {error}");
     }
     if target.is_some() {
-        show_ground(window, theme, palette, target);
+        paint_native_chrome(window, theme, palette, target);
     } else {
         // `set_theme(None)` runs asynchronously on the main thread; read `window.theme()` after it
-        // settles so `show_ground` never sees the previous explicit theme on macOS/Windows.
+        // settles so `paint_native_chrome` never sees the previous explicit theme on macOS/Windows.
         let win = window.clone();
-        if let Err(error) = app.run_on_main_thread(move || show_ground(&win, theme, palette, None)) {
+        if let Err(error) = app.run_on_main_thread(move || paint_native_chrome(&win, theme, palette, None)) {
             tracing::warn!("could not schedule ground update: {error}");
-            show_ground(window, theme, palette, None);
+            paint_native_chrome(window, theme, palette, None);
         }
     }
 }
@@ -338,7 +378,7 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
     match theme.window_theme() {
         None => {
             app.state::<Windows>().set_os_theme(os_theme);
-            show_ground(&webview, theme, palette, Some(os_theme));
+            paint_native_chrome(&webview, theme, palette, Some(os_theme));
         }
         Some(wanted) => {
             if cfg!(target_os = "linux") && os_theme != wanted {
@@ -347,7 +387,7 @@ pub(crate) fn on_theme_changed(app: &AppHandle, label: &str, os_theme: Theme) {
                     tracing::warn!("could not re-apply the window's theme: {error}");
                 }
             }
-            show_ground(&webview, theme, palette, Some(wanted));
+            paint_native_chrome(&webview, theme, palette, Some(wanted));
         }
     }
 }

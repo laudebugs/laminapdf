@@ -29,8 +29,9 @@ export function manifest(): Record<string, unknown> {
     // (src/theme-color.ts): Paper's ground, the top bar's colour, in the device's light or dark.
     background_color: light.ground,
     theme_color: light.ground,
-    // Read where the browser supports a dark scheme for the manifest; ignored elsewhere.
-    color_scheme_dark: { background_color: dark.ground, theme_color: dark.ground },
+    // The dark device's colours, which Chromium reads from `user_preferences` (its manifest
+    // dark-mode proposal); other browsers ignore the member and keep the light ones above.
+    user_preferences: { color_scheme_dark: { background_color: dark.ground, theme_color: dark.ground } },
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

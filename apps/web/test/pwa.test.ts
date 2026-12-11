@@ -27,7 +27,9 @@ describe("the browser's bar before the page runs", () => {
     expect(manifest()).toMatchObject({
       theme_color: THEMES.light.teal.ground,
       background_color: THEMES.light.teal.ground,
-      color_scheme_dark: { theme_color: THEMES.dark.teal.ground, background_color: THEMES.dark.teal.ground },
+      user_preferences: {
+        color_scheme_dark: { theme_color: THEMES.dark.teal.ground, background_color: THEMES.dark.teal.ground },
+      },
     });
     expect(themeColorTags().map((tag) => tag.attrs)).toEqual([
       { name: "theme-color", media: "(prefers-color-scheme: light)", content: THEMES.light.teal.ground },
