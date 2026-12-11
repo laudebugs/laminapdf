@@ -118,6 +118,8 @@ async function settledGrip(page: Page): Promise<{ x: number; y: number; width: n
   const handle = page.locator('[data-content-handle="e"]:not([hidden])').first();
   const frames = () =>
     page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // Shown first: two reads of no handle at all would look held still.
+  await handle.waitFor();
   await heldStill(async () => {
     await frames();
     return handle.boundingBox();
