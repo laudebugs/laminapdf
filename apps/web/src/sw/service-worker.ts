@@ -61,8 +61,29 @@ async function shell(request: Request): Promise<Response> {
   return (await caches.match("/", { cacheName: SHELL })) ?? fetch(request);
 }
 
+/**
+ * The open fonts' index: the network's, which the weekly sync may have changed, kept for the times
+ * the network isn't there. A font's files below it never change (their folder names the package's
+ * version), so `asset` keeps those for good.
+ */
+async function openFontsIndex(request: Request): Promise<Response> {
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      const copy = response.clone();
+      void caches.open(LAZY_ASSETS).then((cache) => cache.put(request, copy));
+    }
+    return response;
+  } catch (error) {
+    const kept = await caches.match(request, { cacheName: LAZY_ASSETS });
+    if (kept === undefined) throw error;
+    return kept;
+  }
+}
+
 /** A cached asset, else the network; a hashed asset fetched now is kept for next time. */
 async function asset(request: Request, url: URL): Promise<Response> {
+  if (url.pathname === "/open-fonts.json") return openFontsIndex(request);
   const cached =
     (await caches.match(request, { cacheName: SHELL })) ?? (await caches.match(request, { cacheName: LAZY_ASSETS }));
   if (cached !== undefined) return cached;

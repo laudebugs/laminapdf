@@ -1,6 +1,8 @@
-// The reader's Workers (ADR 0011 §1): static assets from Vite's dist/, no Worker code, so every
-// request is answered by the asset server and nothing can be uploaded. Unknown paths get
-// index.html (the app's own routes). The headers are public/_headers. Deployed by
+// The reader's Workers (ADR 0011 §1): static assets from Vite's dist/, and one Worker script that
+// answers only the open-fonts mirror's two paths from an R2 bucket (worker/open-fonts.ts), so every
+// other request is answered by the asset server without running code, and nothing can be uploaded.
+// Unknown paths get index.html (the app's own routes). The headers are public/_headers; the
+// Worker sets the same ones on its own responses. Deployed by
 // .github/workflows/web-deploy.yml (todo C4d; apps/web/DEPLOY.md): production at
 // app.laminapdf.com from `web-v*` tags only, and staging at staging-app.laminapdf.com
 // (env.staging below) from pushes to main. The per-PR previews live on a third Worker,
@@ -17,11 +19,20 @@
   // One address: no workers.dev copy of production, and no preview URL for each production version.
   "workers_dev": false,
   "preview_urls": false,
+  "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    // Only the mirror's paths reach the script. A path under /open-fonts/ the bucket lacks is the
+    // script's 404, not the app's fallback page.
+    "run_worker_first": ["/open-fonts.json", "/open-fonts/*"]
   },
-  // No Worker code runs, so there are no Worker logs to keep (ADR 0011 §5).
+  // The mirror's fonts, filled by the sync job (docs/agents/ci-and-release.md); the Worker only reads
+  // it. Staging reads the same bucket: its paths name each package's version, so it can't change
+  // what production serves.
+  "r2_buckets": [{ "binding": "OPEN_FONTS", "bucket_name": "lamina-pdf-open-fonts" }],
+  // The Worker keeps no logs: a request for a font says which font a document uses (ADR 0011 §5).
   "observability": { "enabled": false },
   "env": {
     // Staging: main's reader, as the Worker lamina-pdf-web-staging. Each key is set here, not
@@ -31,10 +42,14 @@
       "routes": [{ "pattern": "staging-app.laminapdf.com", "custom_domain": true }],
       "workers_dev": false,
       "preview_urls": false,
+      "main": "worker/index.ts",
       "assets": {
         "directory": "./dist",
-        "not_found_handling": "single-page-application"
+        "not_found_handling": "single-page-application",
+        "binding": "ASSETS",
+        "run_worker_first": ["/open-fonts.json", "/open-fonts/*"]
       },
+      "r2_buckets": [{ "binding": "OPEN_FONTS", "bucket_name": "lamina-pdf-open-fonts" }],
       "observability": { "enabled": false }
     }
   }

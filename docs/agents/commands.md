@@ -374,6 +374,10 @@ pnpm --filter @laminapdf/updates manifest <show|validate|put|pause|resume|set-ro
 pnpm --filter @laminapdf/updates dev # the update Worker on `wrangler dev` with local R2
 pnpm --filter @laminapdf/web dev     # the web reader (after `wasm` and the viewer's build:wasm; apps/web/README.md); `build`, then
                              #   `preview` serves dist/ through `wrangler dev` with the production headers on port 8788
+node apps/web/scripts/open-fonts/cli.ts seed [family...]  # from apps/web: put the installed @fontsource families (default noto-sans) and an index in
+                             #   wrangler dev's local R2, which the reader's Worker serves at /open-fonts/*; `plan` rewrites apps/web/open-fonts/manifest.json and
+                             #   `upload` fills the R2 bucket (R2_* secrets): the Open fonts workflow runs both
+pnpm --filter @laminapdf/web types  # regenerate apps/web/worker/generated/worker-configuration.d.ts after changing wrangler.jsonc (`typecheck` checks it is current)
 cargo xtask web build        # the reader into apps/web/dist/ from a fresh checkout: the WebAssembly modules without their tests,
                              #   @laminapdf/sdk, the packages the app imports, then the app (what web-deploy.yml deploys)
 cargo xtask web docs-runner  # what the docs' example runner needs (B7e): the WebAssembly modules without their tests,

@@ -10,6 +10,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { Browser, Download, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
+import { ownFiles } from "./own-files.ts";
 import { clean, load, started, type Watched } from "./reader.ts";
 
 const origin = inject("origin");
@@ -149,6 +150,9 @@ describe(`the open fonts in the edit-text inspector (${BROWSER})`, () => {
     expect(files.length).toBeGreaterThan(0);
     for (const file of files)
       expect(file).toMatch(/^\/open-fonts\/noto-sans-[\d.]+\/noto-sans-[a-z-]+-400-normal\.woff$/);
+    // Each is a file the privacy check accepts: the index lists it.
+    const allowed = await ownFiles(origin, inject("ca"));
+    for (const path of watched.mirror) expect(allowed(new URL(path, origin)), path).toBe(true);
     await expect.poll(() => inspector.getByText("Noto Sans · the whole font").count()).toBeGreaterThan(0);
 
     await retype(page, NEW_TEXT);
@@ -193,5 +197,20 @@ describe(`the open fonts in the edit-text inspector (${BROWSER})`, () => {
     expect(await inspector.getByRole("button", { name: "Try again" }).count()).toBe(1);
     expect(await page.locator(".paper-top-bar-save-state").textContent()).not.toMatch(/unsaved change/);
     await clean(watched);
+  });
+});
+
+describe("the privacy check's list of the reader's own files", () => {
+  it("takes the build's files and the mirror's, and nothing else", async () => {
+    const allowed = await ownFiles(origin, inject("ca"));
+    const at = (path: string) => allowed(new URL(path, origin));
+    expect([at("/"), at("/open-fonts.json"), at("/sw.js")]).toEqual([true, true, true]);
+    expect(at("/open-fonts/noto-sans-5.3.0/LICENSE.txt")).toBe(true);
+    // A file the index doesn't list, one the build doesn't have, and a query on a file that is there.
+    expect(at("/open-fonts/other-1.0.0/other-latin-400-normal.woff")).toBe(false);
+    expect(at("/open-fonts/noto-sans-5.3.0/noto-sans-latin-450-normal.woff")).toBe(false);
+    expect(at("/assets/not-in-the-build.js")).toBe(false);
+    expect(at("/api/anything")).toBe(false);
+    expect(at("/open-fonts.json?family=noto-sans")).toBe(false);
   });
 });

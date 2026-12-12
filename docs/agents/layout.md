@@ -350,8 +350,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #   writes `#url=…&page=…` keeping raw values, navigation.ts, watch.ts on load/hashchange/popstate; C6b: history.ts,
 │                        #   each viewer jump a browser history entry marked with its id), src/sw/service-worker.ts and plugins/pwa.ts (C7b: the
 │                        #   service worker (the shell and WebAssembly precached, same-origin GETs only, headers kept, updates on Reload) and the
-│                        #   manifest from the tokens with file_handlers), plugins/open-fonts.ts (U9c: the open-fonts mirror, the WOFF files of the
-│                        #   pinned @fontsource/* devDependencies under open-fonts/ with open-fonts.json, their index), src/offline/ (updates, online, control, launch, install, document-cache;
+│                        #   manifest from the tokens with file_handlers), worker/ (U9i: the Worker script that answers /open-fonts.json and /open-fonts/* from the R2 bucket, open-fonts.ts the handler, generated/ its runtime
+│                        #   types), open-fonts/manifest.json (the 250 families the mirror holds: version, tarball hash, licence, faces, subsets), scripts/open-fonts/ (the sync:
+│                        #   cli.ts plan | upload | seed, the tarball and package checks, the weekly plan, the S3-signed upload to R2, the local bucket the e2e seeds), src/offline/ (updates, online, control, launch, install, document-cache;
 │                        #   R15's notice, toasts and install dialog), src/recent.tsx (recent files and Settings › Storage and privacy),
 │                        #   src/output.tsx (C6c: Print, Download a copy and Document
 │                        #   properties with their dialogs and toasts; properties-editing.tsx, lazily loaded: the properties form's edits), src/download-name.ts (a safe file name),
