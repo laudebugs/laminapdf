@@ -240,7 +240,7 @@ In December 2026 the owner reviewed the editor and chose these in design canvase
 
 **Deliverable:** the menus, the themes, the open-fonts offer, the palette's choices, the transitions and the dropdowns above, and a chosen design for the rail's tabs.
 **Accepted when:** each todo's acceptance criteria pass; every palette passes the token contrast checks in light and dark.
-**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), U9e (taken into [U9k](../todos/done/U9k-calm-palettes-and-choices.md)), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9k](../todos/done/U9k-calm-palettes-and-choices.md), [U9l](../todos/done/U9l-docs-current-page.md), [U9m](../todos/done/U9m-open-from-recent-row.md), [U9o](../todos/ongoing/U9o-button-looks.md), [U9p](../todos/ongoing/U9p-menu-icons.md), [U9q](../todos/ongoing/U9q-text-colour-sets.md)
+**Todos:** [U9a](../todos/done/U9a-grouped-menus.md), [U9b](../todos/done/U9b-palettes.md), [U9c](../todos/done/U9c-open-fonts.md), [U9d](../todos/ready/U9d-rail-tabs.md), U9e (taken into [U9k](../todos/done/U9k-calm-palettes-and-choices.md)), [U9f](../todos/done/U9f-motion-and-feel.md), [U9g](../todos/done/U9g-own-dropdowns.md), [U9h](../todos/ready/U9h-form-field-lists.md), [U9i](../todos/ready/U9i-open-fonts-on-r2.md), [U9j](../todos/ready/U9j-app-bar-follows-the-palette.md), [U9k](../todos/done/U9k-calm-palettes-and-choices.md), [U9l](../todos/done/U9l-docs-current-page.md), [U9n](../todos/done/U9n-palette-arrows-wrap.md), [U9m](../todos/done/U9m-open-from-recent-row.md), [U9o](../todos/done/U9o-button-looks.md), [U9p](../todos/done/U9p-menu-icons.md), [U9q](../todos/done/U9q-text-colour-sets.md)
 
 ### Changes to existing todos
 
@@ -345,6 +345,7 @@ Ticked by the PR that completes them.
 - [ ] Lamina's own lists for PDF form fields (U9h)
 - [x] The docs mark the current page with a tinted row in bold, with no bar or underline (U9l)
 - [x] A document grows out of its Recent row and shrinks back into it (U9m)
-- [ ] Tinted buttons, outlined and danger kinds, and an icon on every toggle (U9o)
-- [ ] An icon on every menu item (U9p)
-- [ ] Text colour from sets of colours or the picker (U9q)
+- [x] Tinted buttons, outlined and danger kinds, and an icon on every toggle (U9o)
+- [x] An icon on every menu item (U9p)
+- [x] Text colour from sets of colours or the picker (U9q)
+- [x] The command palette's arrows wrap round at either end (U9n)

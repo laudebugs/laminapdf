@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9o` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9k](../done/U9k-calm-palettes-and-choices.md) |
+| Depends on | [U9k](./U9k-calm-palettes-and-choices.md) |
 | ADRs | None |
 | Branch | `feat/u9o-button-looks` |
 | PR title | `feat(ui): tinted buttons, outlined and danger kinds, and an icon on every toggle` |
@@ -43,22 +43,22 @@ They then asked for an **outlined** kind besides the tinted one, for **Delete** 
 
 **Out of scope**
 
-- Missing icons in menus ([U9p](../ongoing/U9p-menu-icons.md))
-- The text colour picker ([U9q](../ongoing/U9q-text-colour-sets.md))
+- Missing icons in menus ([U9p](./U9p-menu-icons.md))
+- The text colour picker ([U9q](./U9q-text-colour-sets.md))
 - Choices that aren't toggles: the mode switcher, page-appearance chips, palette cards, export cards, page tiles
 
 ## Tasks
 
-- [ ] `button-tint` in `tokens.json`, its contrast pair and the generated files
-- [ ] Secondary, outline and danger buttons in `button.css`
-- [ ] Toggles in `toggle.css` and `toggle.tsx`; the icons; each toggle's icon
-- [ ] Show password; the design language's §7.4, §7.24 and icon table
+- [x] `button-tint` in `tokens.json`, its contrast pair and the generated files
+- [x] Secondary, outline and danger buttons in `button.css`
+- [x] Toggles in `toggle.css` and `toggle.tsx`; the icons; each toggle's icon
+- [x] Show password; the design language's §7.4, §7.24 and icon table
 
 ## Acceptance criteria
 
-- [ ] In every palette, light and dark, a secondary button is tinted and semibold, with no border except in the high-contrast theme and palette, and its label passes 4.5:1
-- [ ] Every toggle shows an icon (or a colour dot) before its label; none changes width when turned on
-- [ ] Delete buttons with a label have a red outline (icon-only buttons, such as the Organise toolbar's Delete, keep the icon button's look)
+- [x] In every palette, light and dark, a secondary button is tinted and semibold, with no border except in the high-contrast theme and palette, and its label passes 4.5:1
+- [x] Every toggle shows an icon (or a colour dot) before its label; none changes width when turned on
+- [x] Delete buttons with a label have a red outline (icon-only buttons, such as the Organise toolbar's Delete, keep the icon button's look)
 
 ## Post-merge checks
 
