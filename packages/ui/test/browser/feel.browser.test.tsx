@@ -1,10 +1,11 @@
 // The feel of the shared controls and panels (docs/guidelines/motion.md §4, §5): buttons, toggles
 // and swatches shrink a little while pressed, at once, and grow back on release, but not under
 // reduced motion; the docked rail slides in and out at its width while it takes no input as it
-// leaves; a loading panel shows still skeletons that fade in after a moment, with one status
-// outside them, mounted across loading and loaded.
+// leaves, and leaves at once when its document closes; a loading panel shows still skeletons that
+// fade in after a moment, with one status outside them, mounted across loading and loaded.
 
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { Button, IconButton, LeftRail, RecentList, ShellLayout, SwatchGroup, ToolToggle } from "../../src/index.ts";
@@ -90,9 +91,23 @@ describe("press feedback", () => {
   });
 });
 
-describe("the docked rail", () => {
-  const TABS = [{ id: "pages", label: "Pages", panel: "Pages" }];
+/** The docked rail's one tab. */
+const TABS = [{ id: "pages", label: "Pages", panel: "Pages" }];
 
+/** A rail whose tabs go when its document closes, as the reader's do; it hands `onClosable` the close. */
+function RailOfDocument({
+  layout,
+  onClosable,
+}: {
+  layout: ShellLayout;
+  onClosable: (close: () => void) => void;
+}): ReactNode {
+  const [tabs, setTabs] = useState<typeof TABS>(TABS);
+  useEffect(() => onClosable(() => setTabs([])), [onClosable]);
+  return <LeftRail layout={layout} tabs={tabs} />;
+}
+
+describe("the docked rail", () => {
   /** The rail's running transitions' properties, recorded the moment it is marked leaving. */
   function recordExit(host: HTMLElement): () => { inert: boolean; properties: string[] } | undefined {
     let seen: { inert: boolean; properties: string[] } | undefined;
@@ -134,6 +149,27 @@ describe("the docked rail", () => {
     layout.toggleRail();
     await expect.poll(exit).toEqual({ inert: true, properties: ["opacity", "translate"] });
     await expect.poll(() => host.querySelector(".paper-left-rail")).toBe(null);
+  });
+
+  it("leaves at once, with no exit, when its document closes", async () => {
+    await prefer("no-preference");
+    const layout = new ShellLayout();
+    let closeDocument = () => {};
+    const host = renderIn(
+      <RailOfDocument
+        layout={layout}
+        onClosable={(close) => {
+          closeDocument = close;
+        }}
+      />,
+    );
+    const exit = recordExit(host);
+    layout.toggleRail();
+    await expect.poll(() => host.querySelector(".paper-left-rail")).not.toBe(null);
+    await settled();
+    flushSync(closeDocument);
+    expect(host.querySelector(".paper-left-rail")).toBe(null);
+    expect(exit()).toBeUndefined();
   });
 
   it("only fades under reduced motion", async () => {

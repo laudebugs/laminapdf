@@ -204,7 +204,12 @@ function ViewerHost({
 
 /** A history with nowhere to go, for a top bar without a view. */
 const NOWHERE: HistoryState = { current: undefined, back: undefined, forward: undefined };
-const NO_HISTORY: ExternalStore<HistoryState> = { getState: () => NOWHERE, subscribe: () => () => undefined };
+const NO_HISTORY: ExternalStore<HistoryState> = fixedStore(NOWHERE);
+
+/** A store whose state never changes, so it has nothing to tell: a new state needs a new store. */
+function fixedStore<State>(state: State): ExternalStore<State> {
+  return { getState: () => state, subscribe: () => () => undefined };
+}
 
 /**
  * Back and Forward (R07): where each goes, as page labels, and their handlers. Both step the
@@ -622,14 +627,15 @@ function EngineDebugMenu({ engine }: { engine: Engine }): ReactNode {
 /** What the canvas shows: the home, a link's failure, an open failure, and the view. */
 function Canvas({
   engine,
-  state,
+  view,
   copy,
   viewer,
   recent,
   readerMode,
 }: {
   engine: Engine;
-  state: ReaderState;
+  /** What the canvas shows, as the document switch has it (`useDocumentView`). */
+  view: CanvasView;
   copy: Copy;
   viewer: Viewer | undefined;
   /** The home screen's Recent list. */
@@ -639,30 +645,67 @@ function Canvas({
 }): ReactNode {
   const { reader } = engine;
   const linkProblem = useStoreState(engine, (s) => s.linkProblem);
-  const { settled, opening } = useSettledState(state);
-  // The engine's state as the canvas shows it: opening and closing a document switch views.
-  const shown = useViewSwitch(settled.phase, documentSwitch);
-  const closed = useClosed(shown, linkProblem !== undefined);
+  const { phase, settled, opening } = view;
+  const closed = useClosed(phase, linkProblem !== undefined);
   return (
     <>
-      {shown === "empty" && linkProblem === undefined ? (
+      {phase === "empty" && linkProblem === undefined ? (
         <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed} busy={opening}>
           {recent}
           <p className="web-privacy">{message("reader.open.privacy")}</p>
         </OpenDropZone>
       ) : null}
-      {shown === "empty" && linkProblem !== undefined ? (
+      {phase === "empty" && linkProblem !== undefined ? (
         <RemoteFailure
           reason={linkProblem}
           onHome={() => engine.dismissLinkProblem()}
           onChooseFile={() => void reader.openFromPicker()}
         />
       ) : null}
-      {shown === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
-      <ViewerHost viewer={viewer} visible={shown === "open"} covered={readerMode.on} />
-      {shown === "open" ? readerMode.view : null}
+      {phase === "error" && settled.phase === "error" ? <Failure state={settled} reader={reader} copy={copy} /> : null}
+      <ViewerHost viewer={viewer} visible={phase === "open"} covered={readerMode.on} />
+      {phase === "open" ? readerMode.view : null}
     </>
   );
+}
+
+/** What the canvas shows: its phase as the document switch has it, the settled state, and whether a document opens. */
+interface CanvasView {
+  /** The phase on screen: `settled.phase`, except for the frame a starting switch keeps the previous phase. */
+  readonly phase: ReaderState["phase"];
+  readonly settled: ReaderState;
+  /** Whether a document chosen on the home screen is opening, with the home screen still showing. */
+  readonly opening: boolean;
+}
+
+/** The reader's state as the window shows it (`useDocumentView`). */
+interface DocumentView {
+  /** The state the chrome draws: while a document switch starts, the one from before it. */
+  readonly state: ReaderState;
+  /** `state` as a store, for the top bar. */
+  readonly shownReader: ExternalStore<ReaderState>;
+  readonly canvas: CanvasView;
+}
+
+/**
+ * The reader's state as the window draws it: while a document switch starts, the state from
+ * before it, for the chrome and the canvas alike.
+ *
+ * Opening a document from the home screen and closing it are view switches (`useViewSwitch`). The
+ * canvas keeps its old view for the frame the browser captures, and takes the new one inside the
+ * switch; the chrome must change in that same frame. A chrome that changed first would show the
+ * home screen's top bar over the document for a frame.
+ */
+function useDocumentView(live: ReaderState): DocumentView {
+  const { settled, opening } = useSettledState(live);
+  const phase = useViewSwitch(settled.phase, documentSwitch);
+  const isSwitching = phase !== settled.phase;
+  // The last state drawn outside a switch, kept while one starts ("adjust state when a prop changes").
+  const [lastOutsideSwitch, setLastOutsideSwitch] = useState(live);
+  if (!isSwitching && lastOutsideSwitch !== live) setLastOutsideSwitch(live);
+  const state = isSwitching ? lastOutsideSwitch : live;
+  const shownReader = useMemo(() => fixedStore(state), [state]);
+  return { state, shownReader, canvas: { phase, settled, opening } };
 }
 
 /**
@@ -840,7 +883,7 @@ function both(first: ReactNode, second: ReactNode): ReactNode {
 
 /** The reader over `engine`, on `platform`. */
 export function App({ engine, platform, network, updates, debug }: AppProps): ReactNode {
-  const state = useReaderState(engine.reader);
+  const { state, shownReader, canvas } = useDocumentView(useReaderState(engine.reader));
   // The fields the root shows, each on its own: the engine's state changes with every edit.
   const viewer = useStoreState(engine, (s) => s.viewer);
   const { shell, palette, setPalette } = useAppShell(platform);
@@ -880,7 +923,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
           notice={both(notice, editing.notice)}
           topBar={
             <ReaderTopBarWithEditItems
-              reader={engine.reader}
+              reader={shownReader}
               {...(shown === undefined ? {} : { viewer: shown })}
               {...editing.topBar}
               modeArea={editing.modeArea}
@@ -903,7 +946,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
         >
           <Canvas
             engine={engine}
-            state={state}
+            view={canvas}
             copy={copy}
             viewer={viewer}
             recent={recent.home}
