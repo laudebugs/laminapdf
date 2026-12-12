@@ -141,8 +141,8 @@
   }
 
   /* The high-contrast theme and palette keep the secondary button's control border, hairline
-     while disabled: there, an edge says "button" more plainly than a tint. These follow the
-     disabled rules above, so the hairline wins over them. */
+     while disabled: there, an edge says "button" more plainly than a tint. The disabled rule
+     below is the more specific one, so a disabled button's edge is the hairline. */
   :where([data-theme="high-contrast"], [data-palette="high-contrast"]) .paper-button[data-variant="secondary"] {
     border-color: var(--paper-control-border);
   }

@@ -15,7 +15,7 @@
 
 ## Goal
 
-On 2026-12-11 the owner pointed out that text buttons such as Organise's Insert, Move to page… and Page setup were white boxes with a grey edge in every palette, and asked for buttons that are easy to read. Of four directions (today's look, A tinted, B ink outline, C icon and label, D grouped tracks), they chose to combine two:
+On 2026-12-11 the owner pointed out that text buttons such as Organise's Insert, Move to page… and Page setup were white boxes with a grey edge in every palette, and asked for buttons that read as buttons. Of four new directions (A tinted, B ink outline, C icon and label, D grouped tracks) and today's look, they chose to combine two:
 
 - **A for buttons:** the everyday (secondary) button takes a tint of the palette's accent, with no border and a semibold label.
 - **C for toggles:** a toggle has no box, an icon before its word and a semibold label, and is tinted with an accent edge when on.
@@ -56,7 +56,7 @@ They then asked for an **outlined** kind besides the tinted one, for **Delete** 
 
 ## Acceptance criteria
 
-- [ ] In every palette, light and dark, a secondary button is tinted, borderless and semibold, and its label passes 4.5:1
+- [ ] In every palette, light and dark, a secondary button is tinted and semibold, with no border except in the high-contrast theme and palette, and its label passes 4.5:1
 - [ ] Every toggle shows an icon (or a colour dot) before its label; none changes width when turned on
 - [ ] Delete buttons with a label have a red outline (icon-only buttons, such as the Organise toolbar's Delete, keep the icon button's look)
 
@@ -70,4 +70,4 @@ The tokens' contrast test (text on `button-tint`); `states.browser.test.tsx` (a 
 
 ## Docs to update
 
-The design language: §2 (`field`, `control-border` and the new `button-tint`), §7.4, §7.24, the find bar in §7.30 and the icon table.
+The design language: §2 (`field`, `control-border` and the new `button-tint`), the §4 Borders exception for tinted buttons, §7.4, §7.24, the find bar (§7.30), the §8.9 checklist and the icon table.

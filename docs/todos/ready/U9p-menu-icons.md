@@ -21,7 +21,8 @@ On 2026-12-11 the owner found menus with items missing their icons (Page setup, 
 
 - `packages/ui/src/overlays/popover.tsx`: `Menu` and `MenuEntry`, whose `icon` is optional; an item with none leaves its 16 px column empty
 - Menus that drop their commands' icons: `organise/toolbar.tsx` (Insert, More page actions, Page setup), `edit/save-ui.tsx` (Save), `comment/panel-menu.ts` (the Comments panel's More)
-- Commands with no icon: `pages.edit-boxes`, `make-landscape`, `make-portrait`, `pages.reverse`, `pages.select-all`, `document.split`, `document.merge`, `file.save-as`, `file.save-optimised`, `initial-view`, the web More menu's Inspect objects and Open, the six Comments More commands, the page's context menu, the zoom presets, the Sanitise report's Export items
+- Commands with no icon: `pages.edit-boxes`, `make-landscape`, `make-portrait`, `pages.reverse`, `pages.select-all`, `document.split`, `document.merge`, `file.save-as`, `file.save-optimised`, `initial-view`
+- Menu items with no icon: the web More menu's Inspect objects and Open, the six Comments More commands, the page's context menu, the zoom presets, the Sanitise report's Export items
 - `comment/comments-panel.tsx`: the Filter and Status menus' hand-built items have no icon column, so their labels sit in it
 
 ## Scope

@@ -350,7 +350,7 @@ Rules:
 
 **Radius:** `3` shortcut chips, appearance-chip previews · `4` buttons, inputs, rows, swatches tiles · `6` floating panels (selection toolbar, palette, dialog), appearance chips, phone bar buttons · `12` bottom sheet top corners · `height / 2` pills and circles (colour swatches, avatar, page pill). `10` is only the drawn macOS window; the drawn Windows and Linux frames use `8` **(proposed)**.
 
-**Borders:** 1 px everywhere. `hairline` separates regions (top bar bottom, rail right, inspector left, status bar top, secondary toolbar bottom, toolbar dividers 1×18 px). `control-border` on anything you type into or press that has no other boundary. **Exception (decided, U9o):** a secondary button's `button-tint` fill is its boundary, though only about 1.2:1 against `ground`: the owner chose borderless tinted buttons on 2026-12-11, its 600 label names it as a button (WCAG 1.4.11 asks 3:1 only of what is needed to identify a control), and the high-contrast theme and palette keep its `control-border` edge. Selected state: 2 px `accent` underline (modes, tabs) or 1 px `accent` border + `accent-tint` fill (toggles).
+**Borders:** 1 px everywhere. `hairline` separates regions (top bar bottom, rail right, inspector left, status bar top, secondary toolbar bottom, toolbar dividers 1×18 px). `control-border` on anything you type into or press that has no other boundary. **Exception (decided, U9o):** a secondary button's `button-tint` fill is its boundary, though it reaches only about 1.2:1 against `ground`. The owner chose borderless tinted buttons on 2026-12-11. The button's semibold (600) label identifies it as a button, and WCAG 1.4.11 asks 3:1 only of what is needed to identify a control. The high-contrast theme and palette keep its `control-border` edge. Selected state: 2 px `accent` underline (modes, tabs) or 1 px `accent` border + `accent-tint` fill (toggles).
 
 **Shadows** only on the page sheet and on short-lived floating layers. Panels never have shadows.
 
@@ -728,9 +728,9 @@ Heights: 32 (default, padding 0 16), 30 (inspector, padding 0 14), 26 (top bar, 
 
 **Kinds (decided, U9o):** the owner chose, on 2026-12-11, buttons that read as buttons in every palette:
 
-- **Secondary**, the everyday button: `button-tint` with no border and a 600 label. In the high-contrast theme and palette it keeps a `control-border` edge, which says "button" more plainly than a tint there.
+- **Secondary:** the everyday button, on `button-tint` with no border and a 600 label. In the high-contrast theme and palette it keeps a `control-border` edge, which says "button" more plainly than a tint there.
 - **Outline:** no fill, a 1 px `text-3` edge and a 600 label, for a second choice that should read apart from the tinted ones ("Choose image…" beside "Use this signature").
-- **Danger:** a `danger` label in a 1 px `danger` outline, 600, so a destructive button never reads as an ordinary one. **Danger, filled** stays the confirm button of a destructive dialog.
+- **Danger:** a 600 `danger` label in a 1 px `danger` outline, so a destructive button never reads as an ordinary one. **Danger, filled** stays the confirm button of a destructive dialog.
 - **Primary** and **ghost** are unchanged.
 
 ```html
@@ -1174,7 +1174,7 @@ Badge sets **(proposed)**, all at this size:
 
 In `@laminapdf/ui`: `ToolToggle`, and `ToggleButton` for other pressed buttons.
 
-From the Comment toolbar: 28 high, padding `0 10px`, gap 6, radius 4, 16 px icon + 13 px label in `text` 600, 1 px transparent border; selected = `accent` border, `accent-tint`, `accent`. **Every toggle has an icon (decided, U9o):** a 16 px icon before the label, or for a colour choice (a redaction's fill) a 14 px dot of that colour with a `control-border` edge, so a row of toggles reads by shape as well as by word. The label is 600 on and off, so turning a toggle on changes its fill and edge, never its width. Hover and pressed lay the `hover` and `pressed` layers over the selected or unselected fill. Right end: a 12 `muted` context note ("1 comment on this page").
+From the Comment toolbar: 28 high, padding `0 10px`, gap 6, radius 4, 16 px icon + 13 px label in `text` 600, 1 px transparent border; selected = `accent` border, `accent-tint` fill, `accent` label. **Every toggle has an icon (decided, U9o):** a 16 px icon before the label, or for a colour choice (a redaction's fill) a 14 px dot of that colour with a `control-border` edge, so a row of toggles reads by shape as well as by word. The label is 600 on and off, so turning a toggle on changes its fill and edge, never its width. Hover and pressed lay the `hover` and `pressed` layers over the selected or unselected fill. Right end: a 12 `muted` context note ("1 comment on this page").
 
 ```html
 <button aria-pressed="true" style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #1F5C63; background: #E1E6E3; color: #1F5C63; border-radius: 4px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14.5 4.5l5 5L11 18H6v-5z"></path><path d="M4 20.5h9"></path></svg>Highlight</button>

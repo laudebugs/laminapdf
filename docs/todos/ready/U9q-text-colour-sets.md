@@ -15,13 +15,13 @@
 
 ## Goal
 
-On 2026-12-11 the owner asked for different text colours in the edit-text inspector, with a preselected group of colours by default and the colour picker for any other. Of three layouts they chose 2: the inspector shows one colour button with the current colour; pressing it opens every set (Standard, Muted, Bold) in one grid, with "Pick a colour…" at the bottom.
+On 2026-12-11 the owner asked for different text colours in the edit-text inspector, with a preselected group of colours by default and the colour picker for any other. Of three layouts they chose the second: the inspector shows one colour button with the current colour; pressing it opens every set (Standard, Muted, Bold) in one grid, with "Pick a colour…" at the bottom.
 
 ## Context
 
 - `packages/ui/src/content/commands.ts`: `CONTENT_COLOURS` (ink, grey, teal, red) and custom hex colours
 - `packages/ui/src/content/inspector.tsx`: `ColourRow` draws the swatches and the "Custom…" swatch
-- The proposed sets, each readable on white (4.5:1 or more): Standard (ink, graphite, navy, blue, teal, green, red, purple), Muted (charcoal, slate, denim, sage, ochre, brick, plum, moss), Bold (black, royal, cyan, emerald, orange, crimson, magenta, violet)
+- The proposed sets, each readable on white (4.5:1 or more): Standard (ink, graphite, navy, blue, teal, green, red, purple), Muted (charcoal, slate, denim, sage, ochre, brick, plum, moss), Vivid (black, royal, cyan, emerald, orange, crimson, magenta, violet; not "Bold", which would clash with the Bold toggle beside it)
 
 ## Scope
 
