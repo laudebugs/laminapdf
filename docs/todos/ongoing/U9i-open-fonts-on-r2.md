@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9i` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | [U9c](../done/U9c-open-fonts.md) |
@@ -26,6 +26,13 @@
 - **Today's headers:** `apps/web/public/_headers` serves the fonts in every environment with a year-long immutable cache, `Cross-Origin-Resource-Policy: same-origin` and no `Access-Control-Allow-Origin`, so other sites can't use them in their pages. Worker responses don't get `_headers`, so the Worker must set these itself.
 - **The asset manifest:** ADR 0011 §3 guarantee 6 says every request to the reader's origin is for a file in the build's asset manifest, and C4c's suite checks each request against it. The mirror's files aren't in the build, so the guarantee and the check must name them.
 
+## Decisions
+
+The owner decided on 2026-12-12:
+
+- **The cut:** the 250 most popular families by monthly npm downloads of their `@fontsource/*` package (about 92% of all downloads, 248 of them under OFL-1.1 or Apache-2.0), not the whole library of 2,181. The sync takes the ranking from npm's download counts, and the manifest lists the families it chose, so a change to the cut is a reviewed change to the manifest. The bucket is `lamina-pdf-open-fonts`, created by the owner on 2026-12-12; staging reads the same versioned paths.
+- **Lato and the other fonts that reserve a name:** allowed. The OFL lets anyone redistribute an unmodified font under its reserved name; the reserved name only binds modified versions, and the mirror serves each file as Fontsource built it. The sync still refuses a licence other than OFL-1.1 or Apache-2.0.
+
 ## Scope
 
 **In scope**
@@ -42,7 +49,7 @@
 
 **Out of scope** (and which todo covers it)
 
-- Fonts whose licence reserves a font name (Lato, Merriweather, Lora): left out until the owner decides.
+- Anything outside the owner's cut: see Decisions.
 - The 12 families under other licences: left out unless ADR 0019 is widened.
 - The desktop reader: it has no mirror of its own. Serving it means allowing its Tauri origin alone; a todo of its own if wanted.
 
