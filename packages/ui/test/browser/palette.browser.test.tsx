@@ -321,12 +321,12 @@ describe("CommandPalette", () => {
     const keys: [string, string][] = [
       ["{ArrowDown}", "Fit width"],
       ["{ArrowDown}", "Copy"],
-      // The disabled Export row is skipped, and the arrows stop at either end.
+      // The disabled Export row is skipped, and the arrows wrap round at either end.
       ["{ArrowDown}", "Find"],
-      ["{ArrowDown}", "Find"],
+      ["{ArrowDown}", "Fit width"],
+      ["{ArrowUp}", "Find"],
       ["{ArrowUp}", "Copy"],
       ["{Home}", "Fit width"],
-      ["{ArrowUp}", "Fit width"],
       ["{End}", "Find"],
       ["{PageUp}", "Fit width"],
       ["{PageDown}", "Find"],

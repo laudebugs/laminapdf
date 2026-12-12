@@ -750,7 +750,7 @@ jobs:
         with:
           cache: true
       - name: Install qpdf (the structure check on every saved copy)
-        run: sudo apt-get install -y --no-install-recommends qpdf
+        uses: $/.github/actions/qpdf
       - name: Point xtask at the corpus folder
         run: echo "LAMINA_PDF_CORPUS_DIR=$RUNNER_TOOL_CACHE/lamina-corpus" >> "$GITHUB_ENV"
       - run: cargo xtask corpus fetch

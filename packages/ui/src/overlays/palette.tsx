@@ -157,6 +157,8 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
                   key={props.choosing?.title ?? ""}
                   className="paper-palette-list"
                   aria-label={props.choosing?.title ?? label}
+                  // ↓ on the last row comes back to the first, and ↑ on the first goes to the last.
+                  shouldFocusWrap
                   // A section the query emptied shows no overline, and no rows at all shows `empty`.
                   items={sections.filter((section) => section.items.length > 0)}
                   // The rows draw their chips for `platform`: React Aria re-renders cached rows when it changes.

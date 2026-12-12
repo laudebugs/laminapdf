@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9o](../ongoing/U9o-button-looks.md) |
+| Depends on | [U9o](../done/U9o-button-looks.md) |
 | ADRs | None |
 | Branch | `feat/u9p-menu-icons` |
 | PR title | `feat(ui): an icon on every menu item` |
@@ -35,7 +35,7 @@ On 2026-12-11 the owner found menus with items missing their icons (Page setup, 
 
 **Out of scope**
 
-- Toggles and buttons ([U9o](../ongoing/U9o-button-looks.md))
+- Toggles and buttons ([U9o](../done/U9o-button-looks.md))
 
 ## Tasks
 
