@@ -2,8 +2,9 @@ import { isLaminaPdfError } from "@laminapdf/sdk";
 import { beforeEach, describe, expect, it } from "vitest";
 import { HttpRangeByteSource } from "./http-range.js";
 
-/** A 1 MiB file whose byte i is i mod 251, so any slice can be checked. */
+/** A 1 MiB file whose byte i is i mod 251, so any slice can be checked, after a PDF header. */
 const FILE = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => i % 251);
+FILE.set(new TextEncoder().encode("%PDF-1.7\n"));
 
 /** How the test server answers, switched per test. */
 interface Behaviour {
@@ -14,6 +15,10 @@ interface Behaviour {
   delayMs: number;
   /** Leave Content-Length out of full answers, as a chunked or compressed one would. */
   noLength: boolean;
+  /** What the server holds, when it isn't {@link FILE}. */
+  file?: Uint8Array;
+  /** The `Content-Type` it sends, when it sends one. */
+  type?: string | undefined;
 }
 
 let behaviour: Behaviour;
@@ -23,19 +28,21 @@ const inits: RequestInit[] = [];
 
 /** The server's answer to a request with header `range`. */
 function answer(range: string | undefined): Response {
+  const file = behaviour.file ?? FILE;
   const headers: Record<string, string> = { ETag: behaviour.etag };
+  if (behaviour.type !== undefined) headers["Content-Type"] = behaviour.type;
   const m = /^bytes=(\d*)-(\d*)$/.exec(range ?? "");
   if (!behaviour.ranges || m === null) {
-    requests.push({ range, bytes: FILE.length });
-    const length: Record<string, string> = behaviour.noLength ? {} : { "Content-Length": `${FILE.length}` };
-    return new Response(FILE.slice(), { status: 200, headers: { ...headers, ...length } });
+    requests.push({ range, bytes: file.length });
+    const length: Record<string, string> = behaviour.noLength ? {} : { "Content-Length": `${file.length}` };
+    return new Response(file.slice(), { status: 200, headers: { ...headers, ...length } });
   }
-  const start = m[1] === "" ? FILE.length - Number(m[2]) : Number(m[1]);
-  const end = m[1] === "" || m[2] === "" ? FILE.length - 1 : Math.min(FILE.length - 1, Number(m[2]));
+  const start = m[1] === "" ? Math.max(0, file.length - Number(m[2])) : Number(m[1]);
+  const end = m[1] === "" || m[2] === "" ? file.length - 1 : Math.min(file.length - 1, Number(m[2]));
   const shift = behaviour.badRange && m[1] !== "" ? 1 : 0;
-  headers["Content-Range"] = `bytes ${start + shift}-${end}/${FILE.length}`;
+  headers["Content-Range"] = `bytes ${start + shift}-${end}/${file.length}`;
   requests.push({ range, bytes: end - start + 1 });
-  return new Response(FILE.slice(start, end + 1), { status: 206, headers });
+  return new Response(file.slice(start, end + 1), { status: 206, headers });
 }
 
 /** A fetch that answers as a file server would, after `delayMs`, and records every request. */
@@ -70,8 +77,8 @@ describe("HttpRangeByteSource", () => {
     expect(source.readSync(10_000, 100)).toBeUndefined();
     await source.fill([[10_000, 100]]);
     expect(source.readSync(10_000, 100)).toEqual(FILE.subarray(10_000, 10_100));
-    // The probe, then one block.
-    expect(requests.map((r) => r.range)).toEqual(["bytes=-65536", "bytes=8192-12287"]);
+    // The probe, the first block (the PDF check reads it), then one block.
+    expect(requests.map((r) => r.range)).toEqual(["bytes=-65536", "bytes=0-4095", "bytes=8192-12287"]);
   });
 
   it("reads across blocks and from the probe's tail", async () => {
@@ -142,22 +149,23 @@ describe("HttpRangeByteSource", () => {
 
   it("counts only bytes received, not reads the probe's tail answers", async () => {
     const source = await open();
-    expect(source.loaded).toBe(65_536);
+    // The probe's tail and the first block the PDF check reads.
+    expect(source.loaded).toBe(65_536 + 4096);
     await source.fill([[FILE.length - 100, 100]]);
-    expect(source.loaded).toBe(65_536);
+    expect(source.loaded).toBe(65_536 + 4096);
   });
 
   it("fails on a Content-Range that isn't the range asked for", async () => {
     const source = await open();
     behaviour.badRange = true;
-    const error = await source.fill([[0, 1]]).catch((e: unknown) => e);
+    const error = await source.fill([[8192, 1]]).catch((e: unknown) => e);
     expect(isLaminaPdfError(error, "fetch-failed")).toBe(true);
   });
 
   it("fails with source-changed when the file changes between reads", async () => {
     const source = await open();
     behaviour.etag = '"v2"';
-    const error = await source.fill([[0, 1]]).catch((e: unknown) => e);
+    const error = await source.fill([[8192, 1]]).catch((e: unknown) => e);
     expect(isLaminaPdfError(error, "source-changed")).toBe(true);
   });
 
@@ -165,7 +173,7 @@ describe("HttpRangeByteSource", () => {
     const source = await open();
     behaviour.delayMs = 5_000;
     const controller = new AbortController();
-    const filling = source.fill([[0, 1]], controller.signal);
+    const filling = source.fill([[8192, 1]], controller.signal);
     controller.abort(new Error("stop"));
     await expect(filling).rejects.toThrow("stop");
   });
@@ -173,7 +181,92 @@ describe("HttpRangeByteSource", () => {
   it("reports the bytes read so far", async () => {
     const seen: number[] = [];
     const source = await open({ onProgress: ({ loaded, total }) => seen.push(loaded / total) });
-    await source.fill([[0, 1]]);
-    expect(seen).toEqual([65_536 / FILE.length, (65_536 + 4096) / FILE.length]);
+    await source.fill([[8192, 1]]);
+    // Opening reports the probe and the first block the PDF check reads; then the block asked for.
+    expect(seen[0]).toBe((65_536 + 4096) / FILE.length);
+    expect(seen.at(-1)).toBe((65_536 + 2 * 4096) / FILE.length);
+  });
+});
+
+describe("the PDF check", () => {
+  const text = (value: string) => new TextEncoder().encode(value);
+  /** `size` bytes of filler, with `head` at `at`. */
+  const filled = (size: number, head = "", at = 0) => {
+    const bytes = new Uint8Array(size).fill(0x61);
+    bytes.set(text(head), at);
+    return bytes;
+  };
+  const reasonOf = async (opening: Promise<unknown>) => {
+    const error = await opening.catch((e: unknown) => e);
+    expect(isLaminaPdfError(error, "not-pdf")).toBe(true);
+    return (error as { data: { reason: string } }).data.reason;
+  };
+
+  /** A server that sends `file` whole, in 64 KiB chunks, and counts the bytes pulled from it. */
+  function chunked(file: Uint8Array, type: string): { fetch: typeof fetch; pulled: () => number } {
+    let pulled = 0;
+    const fetcher: typeof fetch = () => {
+      let at = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (at >= file.length) return controller.close();
+          const chunk = file.subarray(at, at + 65_536);
+          at += chunk.length;
+          pulled += chunk.length;
+          controller.enqueue(chunk);
+        },
+      });
+      return Promise.resolve(
+        new Response(body, { status: 200, headers: { "Content-Type": type, "Content-Length": `${file.length}` } }),
+      );
+    };
+    return { fetch: fetcher, pulled: () => pulled };
+  }
+
+  it("says a web page is a web page, and doesn't download it", async () => {
+    const server = chunked(filled(20 * 1024 * 1024, "<!doctype html>"), "text/html; charset=utf-8");
+    expect(await reasonOf(open({ fetch: server.fetch }))).toBe("web-page");
+    expect(server.pulled()).toBeLessThanOrEqual(65_536);
+  });
+
+  it("refuses a whole download that doesn't start like a PDF as soon as its first 1,024 bytes say so", async () => {
+    const server = chunked(filled(20 * 1024 * 1024), "application/octet-stream");
+    expect(await reasonOf(open({ fetch: server.fetch }))).toBe("no-header");
+    expect(server.pulled()).toBeLessThanOrEqual(2 * 65_536);
+  });
+
+  it("refuses a short file that doesn't start like a PDF, whole or by range", async () => {
+    behaviour.file = filled(3000, "alert(1)");
+    behaviour.type = "application/javascript";
+    behaviour.ranges = false;
+    expect(await reasonOf(open())).toBe("no-header");
+    behaviour.ranges = true;
+    expect(await reasonOf(open())).toBe("no-header");
+  });
+
+  it("calls an HTML answer to a range request a web page too", async () => {
+    behaviour.file = filled(3000, "<html>");
+    behaviour.type = "text/html";
+    expect(await reasonOf(open())).toBe("web-page");
+  });
+
+  it("takes the header anywhere in the first 1,024 bytes, and no later", async () => {
+    behaviour.file = filled(5000, "%PDF-1.4", 1016);
+    await expect(open()).resolves.toBeDefined();
+    behaviour.file = filled(5000, "%PDF-1.4", 1020);
+    expect(await reasonOf(open())).toBe("no-header");
+  });
+
+  it("opens a PDF the server calls something else, or nothing", async () => {
+    for (const type of ["application/octet-stream", "binary/octet-stream", "text/plain", undefined]) {
+      behaviour.type = type;
+      await expect(open()).resolves.toBeDefined();
+    }
+  });
+
+  it("refuses only what was fetched, so a failed fetch is still a fetch failure", async () => {
+    const failing: typeof fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    const error = await open({ fetch: failing }).catch((e: unknown) => e);
+    expect(isLaminaPdfError(error, "fetch-failed")).toBe(true);
   });
 });
