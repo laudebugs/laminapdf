@@ -3,12 +3,12 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9q` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9o](../ongoing/U9o-button-looks.md) |
+| Depends on | [U9o](./U9o-button-looks.md) |
 | ADRs | None |
-| Branch | `feat/u9q-text-colour-sets` |
+| Branch | `feat/u9p-u9q-menu-icons-and-colours` (with U9p, at the owner's request) |
 | PR title | `feat(ui): text colour from sets of colours or the picker` |
 | Size | M |
 | PR | — |

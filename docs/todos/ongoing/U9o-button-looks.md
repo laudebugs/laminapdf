@@ -43,8 +43,8 @@ They then asked for an **outlined** kind besides the tinted one, for **Delete** 
 
 **Out of scope**
 
-- Missing icons in menus ([U9p](../ready/U9p-menu-icons.md))
-- The text colour picker ([U9q](../ready/U9q-text-colour-sets.md))
+- Missing icons in menus ([U9p](../ongoing/U9p-menu-icons.md))
+- The text colour picker ([U9q](../ongoing/U9q-text-colour-sets.md))
 - Choices that aren't toggles: the mode switcher, page-appearance chips, palette cards, export cards, page tiles
 
 ## Tasks
