@@ -114,6 +114,7 @@ function Row(props: {
       </button>
       <div className="paper-redact-row-actions">
         <ToggleButton
+          icon="check"
           isSelected={row.review === "accepted"}
           isDisabled={props.locked}
           aria-label={laterMessage("redact.accept.named", { name })}
@@ -122,6 +123,7 @@ function Row(props: {
           {laterMessage("redact.accept")}
         </ToggleButton>
         <ToggleButton
+          icon="close"
           isSelected={row.review === "rejected"}
           isDisabled={props.locked}
           aria-label={laterMessage("redact.reject.named", { name })}

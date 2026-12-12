@@ -448,10 +448,15 @@ function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boo
           {laterMessage("content.style")}
         </span>
         <PressedGroup label={laterMessage("content.style")} className="paper-comment-text-toggles">
-          <ToggleButton isSelected={text.bold.value} isDisabled={disabled} onChange={text.bold.onChange}>
+          <ToggleButton icon="bold" isSelected={text.bold.value} isDisabled={disabled} onChange={text.bold.onChange}>
             {laterMessage("content.bold")}
           </ToggleButton>
-          <ToggleButton isSelected={text.italic.value} isDisabled={disabled} onChange={text.italic.onChange}>
+          <ToggleButton
+            icon="italic"
+            isSelected={text.italic.value}
+            isDisabled={disabled}
+            onChange={text.italic.onChange}
+          >
             {laterMessage("content.italic")}
           </ToggleButton>
         </PressedGroup>
@@ -589,6 +594,7 @@ function PointsBlock({ points, disabled }: { points: ContentPointFields; disable
           {(["corner", "smooth"] as const).map((kind) => (
             <ToggleButton
               key={kind}
+              icon={kind === "corner" ? "polyline" : "ink"}
               isSelected={points.kind.value === kind}
               isDisabled={disabled}
               onChange={chooseOnPress(kind, points.kind.onChange)}

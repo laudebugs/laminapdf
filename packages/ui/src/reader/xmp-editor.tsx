@@ -390,10 +390,10 @@ function Toolbar({
   return (
     <div className="paper-xmp-toolbar">
       <PressedGroup label={laterMessage("properties.xmp.view")} className="paper-xmp-views">
-        <ToggleButton isSelected={view === "properties"} onChange={chooseOnPress("properties", onView)}>
+        <ToggleButton icon="list" isSelected={view === "properties"} onChange={chooseOnPress("properties", onView)}>
           {laterMessage("properties.xmp.view.properties")}
         </ToggleButton>
-        <ToggleButton isSelected={view === "raw"} onChange={chooseOnPress("raw", onView)}>
+        <ToggleButton icon="format-code" isSelected={view === "raw"} onChange={chooseOnPress("raw", onView)}>
           {laterMessage("properties.xmp.view.raw")}
         </ToggleButton>
       </PressedGroup>

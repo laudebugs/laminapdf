@@ -13,9 +13,22 @@
     border: var(--paper-border-width) solid transparent;
     border-radius: var(--paper-radius-4);
     background-color: transparent;
-    color: var(--paper-text-3);
+    color: var(--paper-text);
     font: var(--paper-type-control);
+    /* Semibold whether on or off (U9o): the label reads at a glance, and turning a toggle on
+       changes its fill and edge, not its width. */
+    font-weight: 600;
     white-space: nowrap;
+  }
+
+  /* A colour choice's mark (redaction fill): a 14 px dot with a control-border edge, so white
+     shows on a light ground. */
+  .paper-toggle-swatch {
+    inline-size: var(--paper-space-14);
+    block-size: var(--paper-space-14);
+    border: var(--paper-border-width) solid var(--paper-control-border);
+    border-radius: 50%;
+    background-color: var(--swatch);
   }
 
   .paper-toggle[data-selected],
@@ -23,7 +36,6 @@
     border-color: var(--paper-accent);
     background-color: var(--paper-accent-tint);
     color: var(--paper-accent);
-    font-weight: 600;
   }
 
   /* A selected toggle's hover and press move its label to accent-strong and primary-pressed, as
@@ -50,6 +62,11 @@
   }
 
   @media (forced-colors: active) {
+    /* The dot shows a colour of the page, which forced colours would replace. */
+    .paper-toggle-swatch {
+      forced-color-adjust: none;
+    }
+
     .paper-toggle[data-selected],
     .paper-tool-toggle[data-selected] {
       border-color: Highlight;

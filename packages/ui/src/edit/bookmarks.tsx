@@ -168,10 +168,10 @@ function Details({ item, props }: { item: BookmarkItem; props: BookmarkEditorPro
         {laterMessage("bookmarks.useCurrentView")}
       </Button>
       <div className="paper-bookmark-style">
-        <ToggleButton isSelected={style.bold} isDisabled={still} onChange={(bold) => set({ bold })}>
+        <ToggleButton icon="bold" isSelected={style.bold} isDisabled={still} onChange={(bold) => set({ bold })}>
           {laterMessage("bookmarks.bold")}
         </ToggleButton>
-        <ToggleButton isSelected={style.italic} isDisabled={still} onChange={(italic) => set({ italic })}>
+        <ToggleButton icon="italic" isSelected={style.italic} isDisabled={still} onChange={(italic) => set({ italic })}>
           {laterMessage("bookmarks.italic")}
         </ToggleButton>
       </div>

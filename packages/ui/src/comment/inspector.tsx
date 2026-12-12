@@ -6,6 +6,7 @@
 // outline's width in a file from elsewhere) shows as "As in the file" until it is set. Several
 // selected annotations show what they share: colour, opacity and Delete.
 
+import type { IconName } from "@laminapdf/icons";
 import { type ReactNode, type Ref, useRef } from "react";
 import { Button } from "../components/button.js";
 import { Switch } from "../components/choice.js";
@@ -30,6 +31,12 @@ import {
 } from "./commands.js";
 import { TextFields, type TextFieldsProps } from "./text-inspector.js";
 
+/** Each border style's icon in the Border toggles. */
+const BORDER_ICON: Readonly<Record<BorderStyleName, IconName>> = {
+  solid: "border-solid",
+  dashed: "border-dashed",
+  cloudy: "cloud",
+};
 /** A choice the inspector offers: its value now (undefined: as in the file) and what sets it. */
 export interface InspectorChoice<Value> {
   readonly value: Value | undefined;
@@ -170,6 +177,7 @@ function BorderField({
         {styles.map((style) => (
           <ToggleButton
             key={style}
+            icon={BORDER_ICON[style]}
             isSelected={border.value === style}
             isDisabled={disabled}
             onChange={chooseOnPress(style, border.onChange)}

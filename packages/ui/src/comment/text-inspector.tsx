@@ -142,10 +142,10 @@ export function TextFields(props: TextFieldsProps): ReactNode {
       <FontField font={font} disabled={disabled} />
       <SizeField size={size} disabled={disabled} />
       <ToggleRow label={laterMessage("inspector.style")}>
-        <ToggleButton isSelected={bold.value === true} isDisabled={disabled} onChange={bold.onChange}>
+        <ToggleButton icon="bold" isSelected={bold.value === true} isDisabled={disabled} onChange={bold.onChange}>
           {laterMessage("inspector.bold")}
         </ToggleButton>
-        <ToggleButton isSelected={italic.value === true} isDisabled={disabled} onChange={italic.onChange}>
+        <ToggleButton icon="italic" isSelected={italic.value === true} isDisabled={disabled} onChange={italic.onChange}>
           {laterMessage("inspector.italic")}
         </ToggleButton>
       </ToggleRow>
