@@ -98,7 +98,7 @@ describe(`cursors in ${BROWSER}`, () => {
     await page.getByRole("button", { name: "Choose a file" }).click();
     await (await chooser).setFiles(LOCKED.pathname);
     await page.getByRole("dialog", { name: "Enter the password" }).waitFor();
-    await page.locator(".paper-password-show").waitFor();
+    await page.locator(".paper-password-field .paper-toggle").waitFor();
     expect(await wrong(page, "password", 3)).toEqual([]);
     await clean(watched);
   });

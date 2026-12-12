@@ -38,7 +38,6 @@
     .paper-recent-row,
     .paper-zoom-percent,
     .paper-commands-button,
-    .paper-password-show,
     .paper-document-tabs-menu,
     .paper-bottom-bar-button,
     .paper-document-tab,
@@ -119,7 +118,6 @@
     .paper-recent-row,
     .paper-zoom-percent,
     .paper-commands-button,
-    .paper-password-show,
     .paper-document-tabs-menu,
     .paper-bottom-bar-button
   )[data-hovered]:not([data-pressed], [data-disabled], [data-pending]) {

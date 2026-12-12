@@ -6,7 +6,7 @@
 
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, type RefObject, useId, useState } from "react";
-import { ToggleButton as AriaToggleButton } from "react-aria-components";
+import { ToggleButton } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
 import { PASSWORD_INPUT_ATTRIBUTES } from "./password-attributes.js";
 
@@ -68,9 +68,9 @@ export function PasswordField(props: PasswordFieldProps): ReactNode {
             if (event.key === "Enter") props.onEnter?.();
           }}
         />
-        <AriaToggleButton className="paper-password-show" aria-label={showLabel} isSelected={shown} onChange={setShown}>
+        <ToggleButton icon="eye" aria-label={showLabel} isSelected={shown} onChange={setShown}>
           {laterMessage("protect.show")}
-        </AriaToggleButton>
+        </ToggleButton>
       </div>
       {error === undefined ? (
         help === undefined ? null : (
