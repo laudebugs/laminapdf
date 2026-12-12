@@ -236,6 +236,7 @@ const EN = {
   "reader.open.paste": "or paste one with",
   "reader.open.pasteOrLink": "or paste a PDF or a link with",
   "reader.open.link.ask": "Open {name} from {host}?",
+  "reader.open.link.askPage": "Open the page at {host}?",
   "reader.open.link.open": "Open",
   "reader.open.link.cancel": "Cancel",
   "reader.open.link.insecure": "Lamina PDF opens only secure addresses.",
@@ -720,9 +721,9 @@ const EN = {
   "storage.summary.files": "Keeps recent files",
   "storage.summary.positions": "Keeps where you stopped reading",
   "storage.summary.none": "Keeps no recent files or where you stopped",
-  "storage.rememberLocal": "Remember recent local files",
+  "storage.rememberLocal": "Remember recent files",
   "storage.rememberLocal.help":
-    "The home screen lists the files you open on this device, and the reader keeps copies of large files for next time. Both stay in this browser. Files opened from a link are never listed.",
+    "The home screen lists the files you open, and the web address of each one opened from a link, and the reader keeps copies of large files for next time. All of it stays in this browser.",
   "storage.rememberPositions": "Remember where I stopped reading",
   "storage.rememberPositions.help":
     "Kept in this browser only: each document reopens at its page, place and zoom. Turning it off forgets every position.",
@@ -821,6 +822,7 @@ const EN = {
   "command.args.url.invalid": "Type a web address starting with https://.",
   "command.args.url.insecure": "Lamina PDF opens only secure addresses. Start with https://.",
   "command.args.url.preview": "Open {name} from {host}",
+  "command.args.url.previewPage": "Open the page at {host}",
   "choice.clockwise": "Clockwise",
   "choice.counter-clockwise": "Counter-clockwise",
   "choice.single": "Single page",

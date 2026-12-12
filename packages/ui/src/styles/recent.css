@@ -60,6 +60,12 @@
     font: var(--paper-type-caption);
   }
 
+  /* A link's row: the link icon before its host, on the caption's line. */
+  .paper-recent-meta > svg {
+    margin-inline-end: var(--paper-space-4);
+    vertical-align: -0.125em;
+  }
+
   .paper-recent-date {
     grid-column: 2;
     grid-row: 1 / span 2;

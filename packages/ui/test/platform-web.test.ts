@@ -509,6 +509,23 @@ describe("storage and recent files on the web", () => {
     expect(names).not.toContain("doc-1.pdf");
   });
 
+  it("keeps a link's entry by its address, apart from a local file of the same name, with no handle", async () => {
+    const platform = createWebPlatform(chromiumLike({ indexedDB: fakeIndexedDb() }));
+    const url = "https://example.com/reports/q3.pdf?token=abc";
+    await platform.recent.add({ ...fakeFile("q3.pdf"), handle: fakeHandle("q3.pdf").handle });
+    await platform.recent.add(fakeFile("q3.pdf"), { url, pages: 3 });
+    await platform.recent.add(fakeFile("q3.pdf"), { url, pages: 4 });
+    const entries = await platform.recent.list();
+    expect(entries.map((e) => [e.name, e.url, e.pages, e.hasHandle])).toEqual([
+      ["q3.pdf", url, 4, false],
+      ["q3.pdf", undefined, undefined, true],
+    ]);
+    const link = entries[0];
+    expect(await platform.recent.reopen?.(link?.id ?? "")).toBeUndefined();
+    await platform.recent.clear();
+    expect(await platform.recent.list()).toEqual([]);
+  });
+
   it("keeps every document added at once", async () => {
     const { recent } = createWebPlatform(fakeScope({ indexedDB: fakeIndexedDb() }));
     await Promise.all(["a.pdf", "b.pdf", "c.pdf"].map((name) => recent.add(fakeFile(name))));

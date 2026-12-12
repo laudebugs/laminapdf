@@ -1,7 +1,9 @@
 // The home screen's Recent list (R01): each recent document as a button, its name in Newsreader
 // over a line saying it is on this device, how many pages it has and the page the reader stopped
-// at, the date it was last opened at the end. Linked documents are never listed (ADR 0011). A local
-// document the reader can't read again without a picker says so; pressing it asks for the file.
+// at, the date it was last opened at the end. A document opened from a web address says its host,
+// with a link icon, in place of "This device" (ADR 0011 as amended 2026-12-12); pressing it asks the
+// site again. A local document the reader can't read again without a picker says so; pressing it
+// asks for the file.
 // Clear list empties the list in this browser; it sits beside Continue reading when that is the
 // only document. An entry whose file is gone (the desktop checks) says "File not found" in place of
 // a button, with Remove beside it when the app can remove one entry; so does an entry the picker
@@ -9,6 +11,7 @@
 // with its page. The list is hidden when empty: a first visit needs
 // no empty state.
 
+import { Icon } from "@laminapdf/icons/react";
 import { createContext, type ReactNode, useContext, useId } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { Button } from "../components/button.js";
@@ -59,9 +62,24 @@ export function recentMeta(entry: RecentFile, reopens: boolean, stopped?: number
   const pages =
     entry.pages === undefined ? [] : [countMessage(entry.pages, { one: "recent.page", many: "recent.pages" })];
   const at = stopped === undefined ? [] : [message("recent.stoppedAt", { page: stopped + 1 })];
-  return [message("recent.thisDevice"), ...pages, ...at, ...(reopens ? [] : [message("recent.chooseAgain")])].join(
+  return [whereFrom(entry), ...pages, ...at, ...(reopens || isLink(entry) ? [] : [message("recent.chooseAgain")])].join(
     " · ",
   );
+}
+
+/** Whether `entry` is a document opened from a web address, which reopens by asking its site. */
+function isLink(entry: RecentFile): boolean {
+  return entry.url !== undefined;
+}
+
+/** Where `entry` comes from: its site's host for a link, else this device. */
+function whereFrom(entry: RecentFile): string {
+  if (entry.url === undefined) return message("recent.thisDevice");
+  try {
+    return new URL(entry.url).host;
+  } catch {
+    return entry.url;
+  }
 }
 
 /** One row: the name over its meta line, the date at the end. */
@@ -80,7 +98,10 @@ function Row({
   return (
     <AriaButton className="paper-recent-row" data-document-origin={isOrigin || undefined} onPress={() => onOpen(entry)}>
       <span className="paper-recent-name">{entry.name}</span>
-      <span className="paper-recent-meta">{meta}</span>
+      <span className="paper-recent-meta">
+        {isLink(entry) ? <Icon name="link" size={14} /> : null}
+        {meta}
+      </span>
       <span className="paper-recent-date">{date.format(entry.lastOpened)}</span>
     </AriaButton>
   );
@@ -101,9 +122,9 @@ function ContinueSection({
   const { entry, page, pageCount } = reading;
   const heading = useId();
   const parts = [
-    message("recent.thisDevice"),
+    whereFrom(entry),
     message("recent.continuePage", { page: page + 1, count: pageCount }),
-    ...(entry.hasHandle === true ? [] : [message("recent.chooseAgain")]),
+    ...(entry.hasHandle === true || isLink(entry) ? [] : [message("recent.chooseAgain")]),
   ];
   return (
     <section className="paper-recent" aria-labelledby={heading}>
@@ -181,7 +202,7 @@ function ListedRow({
   onOpen: (entry: RecentFile) => void;
   onRemove?: (entry: RecentFile) => void;
 }): ReactNode {
-  return entry.hasHandle === false && onRemove !== undefined ? (
+  return entry.hasHandle === false && !isLink(entry) && onRemove !== undefined ? (
     <RemovableRow entry={entry} meta={meta} date={date} onOpen={onOpen} onRemove={onRemove} />
   ) : (
     <Row entry={entry} meta={meta} date={date} onOpen={onOpen} />

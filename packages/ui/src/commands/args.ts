@@ -5,7 +5,7 @@
 
 import { type MessageId, message } from "../messages.js";
 import { MAX_ZOOM, MIN_ZOOM, pageFromInput, type Zoom } from "../reader/viewer-controls.js";
-import { linkIn, remoteName } from "../reader/web-link.js";
+import { fileNameIn, linkIn } from "../reader/web-link.js";
 import type { ArgsSchema, CommandContext, ParseResult } from "./types.js";
 
 const ok = <T>(value: T, summary: string): ParseResult<T> => ({ ok: true, value, summary });
@@ -113,7 +113,12 @@ export function parseUrl(text: string): ParseResult<string> {
   if (link === undefined) return fail(message("command.args.url.invalid"));
   if (!link.secure) return fail(message("command.args.url.insecure"));
   const { host } = new URL(link.url);
-  return ok(link.url, message("command.args.url.preview", { name: remoteName(link.url), host }));
+  const name = fileNameIn(link.url);
+  const preview =
+    name === undefined
+      ? message("command.args.url.previewPage", { host })
+      : message("command.args.url.preview", { name, host });
+  return ok(link.url, preview);
 }
 
 /** A web address, for `file.open-url`. */

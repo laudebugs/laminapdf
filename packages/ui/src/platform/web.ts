@@ -14,6 +14,7 @@ import type {
   PlatformFile,
   PlatformStorage,
   ReadingPositions,
+  RecentDetails,
   RecentFile,
   RecentFiles,
   SaveResult,
@@ -329,6 +330,26 @@ function webStorage(scope: WebScope, store: KeyValueStore, positions: ReadingPos
 const RECENT = "recent";
 const handleKey = (id: string) => `recent-handle:${id}`;
 
+/** Whether `entry` lists `file`: a link's entry by its address `url`, a local file's by its name and size. */
+function isEntryOf(entry: RecentFile, file: PlatformFile, url: string | undefined): boolean {
+  if (url !== undefined) return entry.url === url;
+  return entry.url === undefined && entry.name === file.name && entry.size === file.size;
+}
+
+/** The entry `id` for `file` opened now, with what `details` add. */
+function recentEntry(id: string, file: PlatformFile, details: RecentDetails, hasHandle: boolean): RecentFile {
+  return {
+    id,
+    name: file.name,
+    size: file.size,
+    lastOpened: Date.now(),
+    ...(details.pages === undefined ? {} : { pages: details.pages }),
+    ...(details.fingerprint === undefined ? {} : { fingerprint: details.fingerprint }),
+    ...(details.url === undefined ? {} : { url: details.url }),
+    hasHandle,
+  };
+}
+
 /** Recent documents in the key-value store; their file handles beside them where they can reopen. */
 function recentFiles(store: KeyValueStore, capabilities: Capabilities): RecentFiles {
   const list = async () => ((await store.get(RECENT)) as RecentFile[] | undefined) ?? [];
@@ -345,18 +366,9 @@ function recentFiles(store: KeyValueStore, capabilities: Capabilities): RecentFi
     add: (file, details = {}) =>
       serial(async () => {
         const entries = await list();
-        const same = entries.find((entry) => entry.name === file.name && entry.size === file.size);
-        const id = same?.id ?? crypto.randomUUID();
-        const hasHandle = capabilities.canReopenRecent && isFileHandle(file.handle);
-        const entry: RecentFile = {
-          id,
-          name: file.name,
-          size: file.size,
-          lastOpened: Date.now(),
-          ...(details.pages === undefined ? {} : { pages: details.pages }),
-          ...(details.fingerprint === undefined ? {} : { fingerprint: details.fingerprint }),
-          hasHandle,
-        };
+        const id = entries.find((entry) => isEntryOf(entry, file, details.url))?.id ?? crypto.randomUUID();
+        const hasHandle = details.url === undefined && capabilities.canReopenRecent && isFileHandle(file.handle);
+        const entry = recentEntry(id, file, details, hasHandle);
         const kept = [entry, ...entries.filter((e) => e.id !== id)];
         for (const dropped of kept.splice(RECENT_LIMIT)) await store.delete(handleKey(dropped.id));
         await store.set(RECENT, kept);

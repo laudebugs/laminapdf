@@ -1,14 +1,15 @@
 // Recent files (todo C7b; R01), in this run's browser. A local file opened once is listed on the
 // home screen with its page count, and pressing it opens it again (from its kept handle where the
-// browser keeps one, else from the picker). With the default settings a linked `#url=` document
-// adds nothing to the browser's storage. "Clear recent files and cached documents" empties both
-// the list (IndexedDB) and the cached copies (OPFS).
+// browser keeps one, else from the picker). A linked `#url=` document is listed by its site and its
+// address (ADR 0011 as amended 2026-12-12), and its site is asked again only when its row is pressed;
+// with Remember recent files off, nothing about it is kept. "Clear recent files and cached documents"
+// empties both the list (IndexedDB) and the cached copies (OPFS).
 
 import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { load, opened, started, WITHOUT_PICKER } from "./reader.ts";
+import { type InitScript, load, opened, started, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -86,9 +87,45 @@ describe(`recent files in ${BROWSER}`, () => {
     await page.close();
   });
 
-  it("keeps nothing about a linked document: neither its name nor its address (ADR 0011)", async () => {
-    const url = `${host.origin}/cors/ranges/hello.pdf`;
+  it("lists a linked document by its site, and asks the site again only when its row is pressed", async () => {
+    const path = "/cors/ranges/hello.pdf";
+    const url = `${host.origin}${path}?token=kept`;
     const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, undefined, {
+      ignoreHTTPSErrors: true,
+      home: false,
+    });
+    const { page } = watched;
+    await opened(watched, "hello.pdf");
+    await expect.poll(() => storedText(page)).toContain(url);
+    await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Close document" }).click();
+    const row = page.getByRole("button", { name: /hello\.pdf/ });
+    await expect.poll(() => row.textContent()).toContain(new URL(host.origin).host);
+    expect(await row.textContent()).not.toContain("Choose the file again");
+    // A reload lists it again and asks its site nothing.
+    const before = host.requests.filter((r) => r.path === path).length;
+    await page.reload();
+    await row.waitFor();
+    expect(host.requests.filter((r) => r.path === path)).toHaveLength(before);
+    await row.click();
+    await opened(watched, "hello.pdf");
+    expect(host.requests.filter((r) => r.path === path).length).toBeGreaterThan(before);
+    // Clear list forgets the address.
+    await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Close document" }).click();
+    await page.getByRole("button", { name: "Clear list" }).click();
+    await expect.poll(() => storedText(page)).not.toContain(host.origin);
+    await page.close();
+  });
+
+  it("keeps nothing about a linked document while Remember recent files is off", async () => {
+    const off: InitScript = {
+      script: () =>
+        localStorage.setItem("lamina.storage", JSON.stringify({ rememberLocal: false, rememberPositions: true })),
+      arg: [],
+    };
+    const url = `${host.origin}/cors/ranges/hello.pdf`;
+    const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, off, {
       ignoreHTTPSErrors: true,
       home: false,
     });

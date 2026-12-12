@@ -369,7 +369,7 @@ The web More menu (drawn) holds Download a copy (`file.save-copy`) · Print… (
 - With no unsaved changes, the document closes at once.
 - With unsaved changes, O03 asks: Save (then close), Don’t save, or Cancel. Cancel keeps the document, and when the close came from the address, the reader puts `#url=` back with `replaceState`.
 
-Closing saves the reading position a last time, frees the document in the worker, removes `#url=` from the address for a linked file, and shows the home screen (drawn: *R19-closed-home*). While “Remember recent local files” is on (the default), a local file is first in Recent, and with “Remember where I stopped reading” on too it reopens at its page; a linked file is never listed (ADR 0011). There is no undo: Recent, or the link, reopens it.
+Closing saves the reading position a last time, frees the document in the worker, removes `#url=` from the address for a linked file, and shows the home screen (drawn: *R19-closed-home*). While “Remember recent files” is on (the default), the closed file is first in Recent, and with “Remember where I stopped reading” on too it reopens at its page; a linked file is listed by its site’s host and reopens from its address (ADR 0011 as amended 2026-12-12). There is no undo: Recent, or the link, reopens it.
 
 **Accessibility.** The Close button is a `button` whose name includes the file name, so a screen-reader user hears what closes. After the close, focus moves to the home screen’s heading (`tabindex="-1"`), and a polite live region says “Closed Q3-board-report.pdf”. The window title returns to “lamina”. On the way to O03, focus moves into the dialog and returns to the control that asked when the reader cancels.
 
