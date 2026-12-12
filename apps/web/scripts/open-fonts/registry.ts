@@ -34,6 +34,9 @@ export function isOpen(listing: Listing): boolean {
 
 const ATTEMPTS = 4;
 
+/** Each retry waits this much longer than the one before. */
+const RETRY_STEP_MS = 2000;
+
 /** `fetch` that tries again after a failure or a 429/5xx, waiting longer each time. */
 async function fetchWithRetry(fetcher: typeof fetch, url: string): Promise<Response> {
   let failure = "";
@@ -46,9 +49,14 @@ async function fetchWithRetry(fetcher: typeof fetch, url: string): Promise<Respo
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
     }
-    await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+    await new Promise((resolve) => setTimeout(resolve, RETRY_STEP_MS * attempt));
   }
   throw new Error(`${url}: ${failure}`);
+}
+
+/** Where npm keeps the tarball of `@fontsource/<id>` at `version`. */
+export function tarballUrl(id: string, version: string): string {
+  return `https://registry.npmjs.org/@fontsource/${id}/-/${id}-${version}.tgz`;
 }
 
 /** The real sources: Fontsource's API, and npm's registry and download counts. */

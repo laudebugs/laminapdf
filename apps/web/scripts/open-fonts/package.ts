@@ -55,10 +55,13 @@ function completeFaces(id: string, metadata: FontsourceMetadata, files: PackageF
   for (const weight of metadata.weights) {
     for (const style of metadata.styles) {
       const face = { weight, style };
-      const names = metadata.subsets.map((subset) => openFontFile(id, subset, face));
-      if (names.every((name) => files.has(`files/${name}`))) {
+      const named = metadata.subsets.map((subset) => {
+        const name = openFontFile(id, subset, face);
+        return { name, bytes: files.get(`files/${name}`) };
+      });
+      if (named.every(({ bytes }) => bytes !== undefined)) {
         faces.push(face);
-        for (const name of names) out.set(`${folder}${name}`, files.get(`files/${name}`) as Uint8Array);
+        for (const { name, bytes } of named) out.set(`${folder}${name}`, bytes as Uint8Array);
       } else {
         incomplete.push(faceKey(face));
       }

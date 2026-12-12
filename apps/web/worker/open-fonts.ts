@@ -108,7 +108,8 @@ export async function serveMirror(request: Request, store: FontStore): Promise<R
     "Content-Type": typeOf(pathname),
     ETag: found.httpEtag,
   };
-  // A read with the caller's `If-None-Match` that found it current has no body; a HEAD never has one.
   if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-  return new Response(found.body ?? null, { status: found.body === undefined ? 304 : 200, headers });
+  // A read made with the caller's `If-None-Match` that found its copy current comes back with no body.
+  const callersCopyIsCurrent = found.body === undefined;
+  return new Response(found.body ?? null, { status: callersCopyIsCurrent ? 304 : 200, headers });
 }

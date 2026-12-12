@@ -33,6 +33,9 @@ function insidePackage(name: string): string {
 /**
  * The files of `tarball`, by their path inside the package (`package.json`, `files/inter-latin-400-normal.woff`).
  *
+ * PAX extended headers are skipped, so a path longer than the ustar header holds comes back
+ * truncated: a Fontsource file with one is then missing, and the package fails its checks by name.
+ *
  * @throws when the archive is cut short, or a path leaves the package (an absolute path or a `..`).
  */
 export function readTarball(tarball: Uint8Array): Map<string, Uint8Array> {

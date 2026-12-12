@@ -12,9 +12,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { seed } from "./fixture.ts";
 import { localStore } from "./local-store.ts";
-import { type Manifest, parseManifest, writeManifest } from "./manifest.ts";
+import { type Manifest, type ManifestFamily, parseManifest, writeManifest } from "./manifest.ts";
 import { changesBetween, plan } from "./plan.ts";
-import { npmSources } from "./registry.ts";
+import { npmSources, tarballUrl } from "./registry.ts";
 import { R2Store } from "./s3.ts";
 import { upload } from "./upload.ts";
 
@@ -27,39 +27,49 @@ function required(name: string): string {
   return value;
 }
 
-async function main(command: string | undefined): Promise<void> {
-  const manifest = parseManifest(readFileSync(MANIFEST, "utf8"));
-  if (command === "plan") {
-    const result = await plan(manifest, npmSources());
-    for (const note of result.notes) console.log(`skipped: ${note}`);
-    for (const change of changesBetween(manifest, result.manifest)) console.log(change);
-    writeFileSync(MANIFEST, writeManifest(result.manifest));
-    console.log(`${result.manifest.families.length} families`);
-  } else if (command === "upload") {
-    const store = new R2Store(required("R2_ACCOUNT_ID"), required("R2_BUCKET"), {
-      accessKeyId: required("R2_ACCESS_KEY_ID"),
-      secretAccessKey: required("R2_SECRET_ACCESS_KEY"),
-    });
-    const sources = npmSources();
-    const tarballOf = (family: Manifest["families"][number]) =>
-      sources.tarball({
-        version: family.version,
-        integrity: family.integrity,
-        tarball: `https://registry.npmjs.org/@fontsource/${family.id}/-/${family.id}-${family.version}.tgz`,
-      });
-    const done = await upload(manifest, store, tarballOf, console.log);
-    console.log(`${done.uploaded.length} families uploaded, ${done.present.length} already there`);
-  } else if (command === "seed") {
-    const { store, dispose } = await localStore();
-    const ids = process.argv.slice(3);
-    console.log((await seed(store, ids.length > 0 ? ids : ["noto-sans"])).length, "files put in the local bucket");
-    await dispose();
-  } else {
-    throw new Error("usage: cli.ts plan | upload | seed [family...]");
-  }
+/** `plan`: rewrites the manifest, and prints what changed and what was skipped. */
+async function planCommand(manifest: Manifest): Promise<void> {
+  const result = await plan(manifest, npmSources());
+  for (const note of result.notes) console.log(`skipped: ${note}`);
+  for (const change of changesBetween(manifest, result.manifest)) console.log(change);
+  writeFileSync(MANIFEST, writeManifest(result.manifest));
+  console.log(`${result.manifest.families.length} families`);
 }
 
-main(process.argv[2]).catch((error: unknown) => {
+/** `upload`: puts what the manifest lists in the R2 bucket the environment names. */
+async function uploadCommand(manifest: Manifest): Promise<void> {
+  const store = new R2Store(required("R2_ACCOUNT_ID"), required("R2_BUCKET"), {
+    accessKeyId: required("R2_ACCESS_KEY_ID"),
+    secretAccessKey: required("R2_SECRET_ACCESS_KEY"),
+  });
+  const sources = npmSources();
+  const tarballOf = (family: ManifestFamily) =>
+    sources.tarball({
+      version: family.version,
+      integrity: family.integrity,
+      tarball: tarballUrl(family.id, family.version),
+    });
+  const done = await upload(manifest, store, tarballOf, console.log);
+  console.log(`${done.uploaded.length} families uploaded, ${done.present.length} already there`);
+}
+
+/** `seed`: puts the installed families `ids` (Noto Sans by default) in this machine's local bucket. */
+async function seedCommand(ids: readonly string[]): Promise<void> {
+  const { store, dispose } = await localStore();
+  const put = await seed(store, ids.length > 0 ? ids : ["noto-sans"]);
+  console.log(`${put.length} files put in the local bucket`);
+  await dispose();
+}
+
+async function main(command: string | undefined, rest: readonly string[]): Promise<void> {
+  const manifest = parseManifest(readFileSync(MANIFEST, "utf8"));
+  if (command === "plan") await planCommand(manifest);
+  else if (command === "upload") await uploadCommand(manifest);
+  else if (command === "seed") await seedCommand(rest);
+  else throw new Error("usage: cli.ts plan | upload | seed [family...]");
+}
+
+main(process.argv[2], process.argv.slice(3)).catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });

@@ -47,10 +47,13 @@ export function indexOf(manifest: { readonly families: readonly Omit<ManifestFam
 
 /** What is wrong with one family `item` of the manifest, one line each. */
 function familyProblems(item: unknown, at: number): string[] {
-  const f = item as Partial<ManifestFamily>;
+  if (typeof item !== "object" || item === null) return [`family ${at}: it isn't an object`];
+  const f: Partial<ManifestFamily> = item;
   const name = typeof f.id === "string" ? f.id : `family ${at}`;
   const problems: string[] = [];
-  const check = (ok: boolean, what: string) => ok || problems.push(`${name}: ${what}`);
+  const check = (ok: boolean, what: string): void => {
+    if (!ok) problems.push(`${name}: ${what}`);
+  };
   check(typeof f.id === "string" && /^[a-z0-9][a-z0-9-]*$/.test(f.id), "its id isn't a Fontsource id");
   check(typeof f.family === "string" && f.family !== "", "it has no family name");
   check(typeof f.version === "string" && /^\d+\.\d+\.\d+$/.test(f.version), "its version isn't exact");
@@ -71,7 +74,7 @@ function familyProblems(item: unknown, at: number): string[] {
 export function manifestProblems(value: unknown): string[] {
   const families = (value as { families?: unknown } | null)?.families;
   if (!Array.isArray(families)) return ["the manifest has no `families` list"];
-  const ids = families.map((item: { id?: unknown }) => item?.id);
+  const ids = families.map((item: { id?: unknown } | null) => item?.id);
   const twice = ids.filter((id, at) => typeof id === "string" && ids.indexOf(id) !== at);
   return [...families.flatMap(familyProblems), ...twice.map((id) => `${id}: it is listed twice`)];
 }

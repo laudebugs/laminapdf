@@ -23,6 +23,22 @@ export function typeOfKey(key: string): string {
   return key.endsWith(".json") ? "application/json; charset=utf-8" : "text/plain; charset=utf-8";
 }
 
+/** Whether two lists hold the same strings in the same order. */
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, at) => item === b[at]);
+}
+
+/** @throws when the package read has another version, or other faces or subsets, than the manifest lists. */
+function assertMatchesManifest(family: ManifestFamily, read: Omit<ManifestFamily, "integrity">): void {
+  if (
+    read.version !== family.version ||
+    !sameList(read.faces, family.faces) ||
+    !sameList(read.subsets, family.subsets)
+  ) {
+    throw new Error(`${family.id}: the package's version, faces or subsets differ from the manifest's`);
+  }
+}
+
 /**
  * Puts every family of `manifest` that `store` lacks, then the index. `tarball` fetches a family's
  * package at the manifest's version. A package that fails its checks, or whose faces and subsets
@@ -45,14 +61,7 @@ export async function upload(
     const bytes = await tarball(family);
     checkIntegrity(family.id, bytes, family.integrity);
     const read = readFamily(family.id, readTarball(bytes));
-    const same = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
-    if (
-      read.facts.version !== family.version ||
-      !same(read.facts.faces, family.faces) ||
-      !same(read.facts.subsets, family.subsets)
-    ) {
-      throw new Error(`${family.id}: the package's faces or subsets differ from the manifest's`);
-    }
+    assertMatchesManifest(family, read.facts);
     for (const [key, file] of read.files) {
       if (key !== marker) await store.put(key, file, typeOfKey(key));
     }
