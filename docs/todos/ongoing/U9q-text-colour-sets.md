@@ -11,7 +11,7 @@
 | Branch | `feat/u9p-u9q-menu-icons-and-colours` (with U9p, at the owner's request) |
 | PR title | `feat(ui): text colour from sets of colours or the picker` |
 | Size | M |
-| PR | — |
+| PR | [#1124](https://github.com/laudebugs/laminapdf/pull/1124) |
 
 ## Goal
 

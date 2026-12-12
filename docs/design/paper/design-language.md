@@ -969,6 +969,13 @@ Circles with `aria-label` (colour name) and `aria-pressed`; 24 px in the seconda
 </div>
 ```
 
+**Text colour: colour sets (decided, U9q).** The owner chose this design on 2026-12-11. Text colour in Edit's inspectors is one field, `ColourSets` in `@laminapdf/ui`, rather than a row of swatches. Its colours are written into the document, so they are colour values, not tokens, and they look the same in every palette and under forced colours.
+
+- **The field:** a select-like button labelled "Colour", holding a 16 px dot of the colour in use and its name. A colour of no set shows its hex value; text whose colour the inspector can't read says "As in the file".
+- **The popover:** three sets, each a caption over a row of eight 24 px swatches. Standard comes first (the default): Ink, Graphite, Navy, Blue, Teal, Green, Red and Purple. Muted and Vivid follow. Every colour has a contrast of 5:1 or more on white paper. Only the colour in use is marked, with the swatches' 2 px ring in `text`; a set that doesn't hold it marks none.
+- **Keys:** each set is a grid of options; the arrow keys move through it, Enter chooses, Tab moves to the next set, and Escape closes the popover with no change. Choosing a colour closes it.
+- **Pick a colour…:** a text button under the sets that opens the Custom picker (colour area, hue slider and hex field) beneath them. The picker passes a colour on once a drag ends or a hex value is entered, and the popover stays open so the colour can be tried again.
+
 ### 7.13 Save note and save banner (signed file)
 
 From the files: a **status-bar note** while the signed file has unsaved changes: signature glyph, "Signed file." in `text`, the rest `muted`.
