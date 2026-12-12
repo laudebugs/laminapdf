@@ -11,7 +11,7 @@
 | Branch | `feat/u9o-button-looks` |
 | PR title | `feat(ui): tinted buttons, outlined and danger kinds, and an icon on every toggle` |
 | Size | M |
-| PR | — |
+| PR | [#1123](https://github.com/laudebugs/laminapdf/pull/1123) |
 
 ## Goal
 
