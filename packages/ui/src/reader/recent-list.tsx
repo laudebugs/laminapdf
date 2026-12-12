@@ -9,7 +9,7 @@
 // with its page. The list is hidden when empty: a first visit needs
 // no empty state.
 
-import { type ReactNode, useId } from "react";
+import { createContext, type ReactNode, useContext, useId } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { Button } from "../components/button.js";
 import { LoadingStatus, Skeleton, Skeletons } from "../components/progress.js";
@@ -41,7 +41,15 @@ export interface RecentListProps {
   continueReading?: ContinueReading | undefined;
   /** The locale dates are written in. */
   locale?: string;
+  /**
+   * The id of the entry a document opens from or closes back into: its row carries
+   * `data-document-origin`, which a view switch pairs with the document (motion.md §3).
+   */
+  originId?: RecentFile["id"] | undefined;
 }
+
+/** `RecentListProps.originId`, for the rows. */
+const Origin = createContext<RecentFile["id"] | undefined>(undefined);
 
 /**
  * The line under the name: where, how many pages, the page the reader stopped at (0-based,
@@ -68,8 +76,9 @@ function Row({
   date: Intl.DateTimeFormat;
   onOpen: (entry: RecentFile) => void;
 }): ReactNode {
+  const isOrigin = useContext(Origin) === entry.id;
   return (
-    <AriaButton className="paper-recent-row" onPress={() => onOpen(entry)}>
+    <AriaButton className="paper-recent-row" data-document-origin={isOrigin || undefined} onPress={() => onOpen(entry)}>
       <span className="paper-recent-name">{entry.name}</span>
       <span className="paper-recent-meta">{meta}</span>
       <span className="paper-recent-date">{date.format(entry.lastOpened)}</span>
@@ -189,9 +198,10 @@ export function RecentList({
   continueReading,
   locale,
   loading = false,
+  originId,
 }: RecentListProps): ReactNode {
   return (
-    <>
+    <Origin value={originId}>
       <LoadingStatus loading={loading} label={message("recent.loading")} />
       {loading ? (
         <RecentSkeletons />
@@ -206,7 +216,7 @@ export function RecentList({
           {...(locale === undefined ? {} : { locale })}
         />
       )}
-    </>
+    </Origin>
   );
 }
 
@@ -243,7 +253,7 @@ function RecentSections({
   stoppedAt,
   continueReading,
   locale,
-}: Omit<RecentListProps, "loading">): ReactNode {
+}: Omit<RecentListProps, "loading" | "originId">): ReactNode {
   const heading = useId();
   const rest = entries.filter((entry) => entry.id !== continueReading?.entry.id);
   if (rest.length === 0 && continueReading === undefined) return null;
