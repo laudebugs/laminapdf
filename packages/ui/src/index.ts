@@ -34,6 +34,7 @@ export {
   useCommands,
   useShortcutMap,
 } from "./commands/react.js";
+export { menuIcon } from "./commands/menu-entry.js";
 export {
   readerCommands,
   registerReaderCommands,

@@ -152,7 +152,8 @@ export interface Submenu<Id extends string> {
   /** Its key among the menu's items; never passed to `onAction`. */
   readonly id: string;
   readonly label: string;
-  readonly icon?: IconName;
+  /** Its icon, which every menu item has (design language §7.26). */
+  readonly icon: IconName;
   /** The submenu's items, in order. */
   readonly items: readonly MenuNode<Id>[];
 }
@@ -290,7 +291,7 @@ function drawTidied<Id extends string>(
     return (
       <SubmenuTrigger key={node.id}>
         <MenuItem id={node.id} textValue={node.label} className="paper-menu-item paper-submenu-item">
-          {node.icon === undefined ? <span className="paper-menu-icon" /> : <Icon name={node.icon} />}
+          <Icon name={node.icon} />
           <Text slot="label" className="paper-menu-label">
             {node.label}
           </Text>

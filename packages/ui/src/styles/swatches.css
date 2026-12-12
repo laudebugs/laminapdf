@@ -60,7 +60,8 @@
     content: "+";
   }
 
-  .paper-swatch[data-selected] .paper-swatch-dot {
+  .paper-swatch[data-selected] .paper-swatch-dot,
+  .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
     outline: var(--ui-ring-outline) solid var(--paper-text);
     outline-offset: var(--paper-focus-ring-offset-tight);
     box-shadow:
@@ -107,7 +108,8 @@
       border-color: CanvasText;
     }
 
-    .paper-swatch[data-selected] .paper-swatch-dot {
+    .paper-swatch[data-selected] .paper-swatch-dot,
+    .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
       outline-color: Highlight;
     }
   }
@@ -115,7 +117,7 @@
 
 /* The colour field (design language §7.12): a select-like button with the colour in use as a dot
    and its name, opening the colour sets in a popover. The sets are one grid of swatches, a set to a
-   row of eight, each 24 px in a 28 px cell; each set's name is a caption over its row, on a layer
+   row, each 24 px in a 28 px cell; the chosen one has the swatches' ring, from their rules above; each set's name is a caption over its row, on a layer
    of its own beside the grid, whose rows leave the captions their space. "Pick a colour…" opens
    the picker under the grid. The sets' colours are document colours, not tokens, so they keep
    their values under forced colours. */
@@ -183,7 +185,8 @@
 
   .paper-colour-set-swatches {
     display: grid;
-    grid-template-columns: repeat(8, var(--set-cell));
+    /* --set-columns: the colours in a set, so each set fills one row under its caption. */
+    grid-template-columns: repeat(var(--set-columns), var(--set-cell));
     column-gap: var(--paper-space-4);
     row-gap: calc(var(--set-caption) + var(--set-gap));
     padding-block-start: var(--set-caption);
@@ -200,15 +203,6 @@
   .paper-colour-set-item[data-focus-visible] {
     outline: var(--paper-focus-ring-width) solid var(--paper-focus);
     outline-offset: var(--paper-focus-ring-offset-tight);
-  }
-
-  /* The chosen colour: the swatches' ring in the text colour (§7.12). */
-  .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
-    outline: var(--ui-ring-outline) solid var(--paper-text);
-    outline-offset: var(--paper-focus-ring-offset-tight);
-    box-shadow:
-      0 0 0 var(--ui-ring-shadow) var(--paper-surface),
-      0 0 0 calc(2 * var(--ui-ring-shadow)) var(--paper-text);
   }
 
   .paper-colour-sets-pick {
@@ -234,10 +228,6 @@
     .paper-colour-sets-dot,
     .paper-colour-set-swatch {
       border-color: CanvasText;
-    }
-
-    .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
-      outline-color: Highlight;
     }
   }
 }

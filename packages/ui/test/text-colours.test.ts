@@ -11,6 +11,10 @@ const colours: readonly { readonly id: string; readonly hex: string }[] = TEXT_C
 );
 
 describe("the text colour sets", () => {
+  it("holds as many colours in each set, so each fills one row of the grid", () => {
+    expect(new Set(TEXT_COLOUR_SETS.map((set) => set.colours.length)).size).toBe(1);
+  });
+
   it("holds colours each 4.5:1 or more on white paper", () => {
     const faint = colours.filter((colour) => contrastRatio(hex(colour.hex), hex("#ffffff")) < 4.5);
     expect(faint.map((colour) => colour.id)).toEqual([]);

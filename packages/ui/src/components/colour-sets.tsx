@@ -124,8 +124,10 @@ function SetsGrid({
 }): ReactNode {
   const colours = sets.flatMap((set) => set.colours);
   const shown = colours.some((colour) => colour.hex === value);
+  // A set to a row: the sets hold as many colours each, so the first's count is every row's.
+  const columns = sets[0]?.colours.length ?? 0;
   return (
-    <div className="paper-colour-sets-grid">
+    <div className="paper-colour-sets-grid" style={{ "--set-columns": columns } as CSSProperties}>
       <div className="paper-colour-set-names">
         {sets.map((set) => (
           <span key={set.name} className="paper-colour-set-name">

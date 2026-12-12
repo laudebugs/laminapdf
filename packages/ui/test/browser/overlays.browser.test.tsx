@@ -286,12 +286,13 @@ const GROUPED: readonly MenuNode<string>[] = [
     kind: "submenu",
     id: "pages",
     label: "Pages",
+    icon: "pages",
     items: [
       { id: "rotate-right", label: "Rotate page right", icon: "file" as const },
       { id: "rotate-left", label: "Rotate page left", icon: "file" as const },
     ],
   },
-  { kind: "submenu", id: "empty", label: "Nothing here", items: [] },
+  { kind: "submenu", id: "empty", label: "Nothing here", icon: "file", items: [] },
   { id: "print", label: "Print…", icon: "file" as const },
   MENU_SEPARATOR,
 ];

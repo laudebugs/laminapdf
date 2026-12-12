@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { arrangeMore } from "./more-menu.ts";
 
 /** An item named after its id. */
-const item = (id: string): MenuEntry<string> => ({ id, label: id });
+const item = (id: string): MenuEntry<string> => ({ id, label: id, icon: "file" });
 
 /** The menu as text: items by id, "—" for a separator, a submenu as `name ▸ [its items]`. */
 function shape(nodes: readonly MenuNode<string>[]): unknown[] {
