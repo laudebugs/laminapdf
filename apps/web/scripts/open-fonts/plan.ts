@@ -29,6 +29,25 @@ async function entryOf(id: string, release: Awaited<ReturnType<Sources["release"
   return { entry, incomplete: read.incomplete };
 }
 
+/** What changed from `before` to `after`, one line per family: added, removed, or moved to a new version. */
+export function changesBetween(before: Manifest, after: Manifest): string[] {
+  const was = new Map(before.families.map((family) => [family.id, family]));
+  const is = new Map(after.families.map((family) => [family.id, family]));
+  const added = after.families
+    .filter((family) => !was.has(family.id))
+    .map((family) => `added ${family.id} ${family.version}`);
+  const removed = before.families
+    .filter((family) => !is.has(family.id))
+    .map((family) => `removed ${family.id} ${family.version}`);
+  const moved = after.families.flatMap((family) => {
+    const old = was.get(family.id);
+    return old !== undefined && old.version !== family.version
+      ? [`updated ${family.id} ${old.version} to ${family.version}`]
+      : [];
+  });
+  return [...added, ...removed, ...moved];
+}
+
 /**
  * The manifest of the `cut` most downloaded open families. A family whose latest package fails a
  * check (its licence, its hash, no complete face) is left out with a note, and the next in rank

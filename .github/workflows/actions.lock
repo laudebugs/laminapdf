@@ -96,6 +96,13 @@ workflows:
         - 'nick-fields/retry@v4.0.0'
         - 'pnpm/action-setup@v6.1.1'
         - 'taiki-e/install-action@v2.90.8'
+    '.github/workflows/open-fonts-sync.yml':
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/setup-node@v7.1.0'
+        - 'nick-fields/retry@v4.0.0'
+        - 'pnpm/action-setup@v6.1.1'
     '.github/workflows/release-train.yml':
         - 'actions-rust-lang/setup-rust-toolchain@v2.0.1'
         - 'actions/cache@v6.1.0'

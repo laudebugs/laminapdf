@@ -12,7 +12,7 @@ import {
   parseManifest,
 } from "../scripts/open-fonts/manifest.ts";
 import { checkIntegrity, integrityOf, readFamily } from "../scripts/open-fonts/package.ts";
-import { plan } from "../scripts/open-fonts/plan.ts";
+import { changesBetween, plan } from "../scripts/open-fonts/plan.ts";
 import { type Listing, mapLimit, type Release, type Sources } from "../scripts/open-fonts/registry.ts";
 import { type ObjectStore, sign } from "../scripts/open-fonts/s3.ts";
 import { readTarball } from "../scripts/open-fonts/tarball.ts";
@@ -268,6 +268,23 @@ describe("the weekly plan", () => {
     const second = await plan(first.manifest, changed, 1);
     expect(second.manifest.families).toEqual([]);
     expect(second.notes[0]).toMatch(/changed from the manifest's/);
+  });
+});
+
+describe("what a plan changed", () => {
+  const family = (id: string, version: string): ManifestFamily => ({
+    ...entry(id, version, tarball(packageFiles(id, version))),
+  });
+
+  it("names each family added, removed or moved to a new version", () => {
+    const before: Manifest = { families: [family("a", "1.0.0"), family("b", "1.0.0"), family("c", "2.0.0")] };
+    const after: Manifest = { families: [family("a", "1.1.0"), family("c", "2.0.0"), family("d", "3.0.0")] };
+    expect(changesBetween(before, after)).toEqual(["added d 3.0.0", "removed b 1.0.0", "updated a 1.0.0 to 1.1.0"]);
+  });
+
+  it("says nothing when nothing changed", () => {
+    const same: Manifest = { families: [family("a", "1.0.0")] };
+    expect(changesBetween(same, same)).toEqual([]);
   });
 });
 

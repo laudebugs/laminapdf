@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { seed } from "./fixture.ts";
 import { localStore } from "./local-store.ts";
 import { type Manifest, parseManifest, writeManifest } from "./manifest.ts";
-import { plan } from "./plan.ts";
+import { changesBetween, plan } from "./plan.ts";
 import { npmSources } from "./registry.ts";
 import { R2Store } from "./s3.ts";
 import { upload } from "./upload.ts";
@@ -31,7 +31,8 @@ async function main(command: string | undefined): Promise<void> {
   const manifest = parseManifest(readFileSync(MANIFEST, "utf8"));
   if (command === "plan") {
     const result = await plan(manifest, npmSources());
-    for (const note of result.notes) console.log(note);
+    for (const note of result.notes) console.log(`skipped: ${note}`);
+    for (const change of changesBetween(manifest, result.manifest)) console.log(change);
     writeFileSync(MANIFEST, writeManifest(result.manifest));
     console.log(`${result.manifest.families.length} families`);
   } else if (command === "upload") {
