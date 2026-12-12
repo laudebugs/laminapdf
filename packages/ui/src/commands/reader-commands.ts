@@ -248,6 +248,7 @@ function pageCommands(): AnyCommand[] {
     },
     {
       id: "nav.first-page",
+      icon: "arrow-up",
       title: title("nav.first-page"),
       group: "navigate",
       shortcuts: [keys("page", "Home")],
@@ -258,6 +259,7 @@ function pageCommands(): AnyCommand[] {
     },
     {
       id: "nav.last-page",
+      icon: "arrow-down",
       title: title("nav.last-page"),
       group: "navigate",
       shortcuts: [keys("page", "End")],
@@ -353,6 +355,7 @@ function zoomModeCommands(): AnyCommand[] {
   return [
     {
       id: "view.set-zoom",
+      icon: "zoom-in",
       title: title("view.set-zoom"),
       keywords: ["percent", "magnification"],
       group: "view",
@@ -363,6 +366,7 @@ function zoomModeCommands(): AnyCommand[] {
     } satisfies Command<Zoom>,
     {
       id: "view.actual-size",
+      icon: "single-page",
       title: title("view.actual-size"),
       keywords: ["100%", "zoom"],
       group: "view",
@@ -446,6 +450,7 @@ function settingsCommands(): AnyCommand[] {
     // Restart to update exists only while a downloaded update waits.
     delegated({
       id: "app.check-for-updates",
+      icon: "sync",
       title: title("app.check-for-updates"),
       keywords: ["update", "new version", "upgrade"],
       group: "app",

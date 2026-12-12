@@ -3,7 +3,7 @@
 // once a document is open (later.ts, #380): before that there are none.
 
 import type { CommandContext, CommandId, CommandRegistry, EditControls, GatedEntry } from "@laminapdf/ui";
-import { chipKeys } from "@laminapdf/ui";
+import { chipKeys, menuIcon } from "@laminapdf/ui";
 import { laterMessage, toolsOf } from "@laminapdf/ui/editing";
 
 /** The More menu's edit items (the web's Edit menu, O01), and the command each runs. */
@@ -42,7 +42,7 @@ export function editMenuItems(registry: CommandRegistry, context: CommandContext
         {
           id,
           label: registry.title(command, context),
-          ...(command.icon === undefined ? {} : { icon: command.icon }),
+          icon: menuIcon(command),
           ...(shortcut === undefined ? {} : { shortcut }),
           ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
         },

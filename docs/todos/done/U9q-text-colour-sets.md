@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9q` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9o](../done/U9o-button-looks.md) |
+| Depends on | [U9o](./U9o-button-looks.md) |
 | ADRs | None |
-| Branch | `feat/u9q-text-colour-sets` |
+| Branch | `feat/u9p-u9q-menu-icons-and-colours` (with U9p, at the owner's request) |
 | PR title | `feat(ui): text colour from sets of colours or the picker` |
 | Size | M |
-| PR | — |
+| PR | [#1124](https://github.com/laudebugs/laminapdf/pull/1124) |
 
 ## Goal
 
@@ -37,14 +37,14 @@ On 2026-12-11 the owner asked for different text colours in the edit-text inspec
 
 ## Tasks
 
-- [ ] The sets in `commands.ts`, with names for each colour
-- [ ] The colour button and its popover
-- [ ] Wire it into the edit-text and paragraph inspectors
+- [x] The sets in `commands.ts`, with names for each colour
+- [x] The colour button and its popover
+- [x] Wire it into the edit-text and paragraph inspectors
 
 ## Acceptance criteria
 
-- [ ] Every preset passes 4.5:1 on white
-- [ ] A colour chosen from a set or the picker applies to the selected text, as one edit
+- [x] Every preset passes 4.5:1 on white
+- [x] A colour chosen from a set or the picker applies to the selected text, as one edit
 
 ## Post-merge checks
 

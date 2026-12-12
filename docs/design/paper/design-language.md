@@ -509,6 +509,15 @@ Wrap each in:
 | Dashed border | `border-dashed` | `<path d="M4.5 9.5v-3h3M10.5 6.5h3M16.5 6.5h3v3M19.5 14.5v3h-3M13.5 17.5h-3M7.5 17.5h-3v-3"></path>` | A shape's Dashed border toggle (Comment) (U9o) |
 | Web | `globe` | `<circle cx="12" cy="12" r="8.5"></circle><ellipse cx="12" cy="12" rx="3.5" ry="8.5"></ellipse><path d="M3.5 12h17"></path>` | The capabilities page's Web filter (U9o) |
 | Hex | `hex` | `<polygon points="12,3.5 19.5,7.75 19.5,16.25 12,20.5 4.5,16.25 4.5,7.75"></polygon><path d="M9.5 10v4M14.5 10v4M9.5 12h5"></path>` | The object inspector's Hex view of a stream (U9o) |
+| Save | `save` | `<path d="M5 4.5h11l3 3v12H5z"></path><path d="M8 4.5v4.5h7V4.5"></path><path d="M8 19.5v-5.5h8v5.5"></path>` | Save (U9p) |
+| Save as | `save-as` | `<path d="M12 19.5H5v-15h10l3 3v3"></path><path d="M8 4.5v4h6v-4"></path><path d="M18 12.5l2 2-5.5 5.5h-2v-2z"></path>` | Save as… (U9p) |
+| Compress | `compress` | `<path d="M4.5 4.5L10 10M10 6v4H6"></path><path d="M19.5 19.5L14 14M14 18v-4h4"></path><path d="M19.5 4.5L14 10M14 6v4h4"></path><path d="M4.5 19.5L10 14M10 18v-4H6"></path>` | Save as optimised (U9p) |
+| Reverse | `reverse` | `<path d="M8 19.5v-15M5 7.5l3-3 3 3"></path><path d="M16 4.5v15M13 16.5l3 3 3-3"></path>` | Reverse pages (Organise) (U9p) |
+| Page boxes | `page-boxes` | `<rect x="4.5" y="4.5" width="15" height="15" rx="1"></rect><rect x="8" y="8" width="8" height="8"></rect>` | Page boxes… (Organise) (U9p) |
+| Landscape | `landscape` | `<path d="M3.5 6.5h13l4 4v7h-17z"></path><path d="M16.5 6.5v4h4"></path>` | Make landscape (Organise) (U9p) |
+| Portrait | `portrait` | `<path d="M6.5 3.5h7l4 4v13h-11z"></path><path d="M13.5 3.5v4h4"></path>` | Make portrait (Organise) (U9p) |
+| Split | `split` | `<rect x="4" y="7" width="6" height="10" rx="1"></rect><path d="M11.5 12h3M13 10.5l1.5 1.5-1.5 1.5"></path><rect x="16" y="4.5" width="4" height="6" rx="1"></rect><rect x="16" y="13.5" width="4" height="6" rx="1"></rect>` | Split document… (Organise) (U9p) |
+| Merge | `merge` | `<rect x="4" y="4.5" width="4" height="6" rx="1"></rect><rect x="4" y="13.5" width="4" height="6" rx="1"></rect><path d="M9.5 12h3M11 10.5l1.5 1.5-1.5 1.5"></path><rect x="14" y="7" width="6" height="10" rx="1"></rect>` | Merge documents… (Organise) (U9p) |
 | Strike | `strike` | `<path d="M5 12h14"></path><path d="M16 7.5c-.6-1.8-2.2-3-4.2-3-2.4 0-4.1 1.3-4.1 3.2 0 1.4.9 2.4 2.6 3"></path><path d="M8 16.5c.6 1.8 2.2 3 4.3 3 2.5 0 4.2-1.3 4.2-3.3 0-.9-.4-1.7-1.1-2.3"></path>` | Strike |
 | Caret | `caret` | `<path d="M6 17l6-10 6 10"></path><path d="M4 20.5h16"></path>` | Caret |
 | Text box | `text-box` | `<rect x="3.5" y="5.5" width="17" height="13" rx="1"></rect><path d="M8 9.5h8M12 9.5v6"></path>` | Text box |
@@ -960,6 +969,13 @@ Circles with `aria-label` (colour name) and `aria-pressed`; 24 px in the seconda
 </div>
 ```
 
+**Text colour: colour sets (decided, U9q).** The owner chose this design on 2026-12-11. Text colour in Edit's inspectors is one field, `ColourSetsField` in `@laminapdf/ui`, rather than a row of swatches. Its colours are written into the document, so they are colour values, not tokens, and they look the same in every palette and under forced colours.
+
+- **The field:** a select-like button labelled "Colour", holding a 16 px dot of the colour in use and its name. A colour of no set shows its hex value; text whose colour the inspector can't read says "As in the file".
+- **The popover:** three sets, each a caption over a row of eight 24 px swatches, all in one grid. Standard comes first (the default): Ink, Graphite, Navy, Blue, Teal, Green, Red and Purple. Muted and Vivid follow. Every colour must have a contrast of 4.5:1 or more on white paper, and each measures 5:1 or more; a unit test checks it. Only the colour in use is marked, with the swatches' 2 px ring in `text`; a set that doesn't hold it marks none.
+- **Keys:** the sets are one grid of options, a set to a row. The arrow keys move through it, so Down moves from a colour into the set below. Enter chooses, Tab leaves the grid for Pick a colour…, and Escape closes the popover with no change. Choosing a colour closes it.
+- **Pick a colour…:** a text button under the sets that opens the Custom picker (colour area, hue slider and hex field) beneath them. The picker passes a colour on once a drag ends or a hex value is entered, and the popover stays open so the colour can be tried again.
+
 ### 7.13 Save note and save banner (signed file)
 
 From the files: a **status-bar note** while the signed file has unsaved changes: signature glyph, "Signed file." in `text`, the rest `muted`.
@@ -1206,8 +1222,12 @@ In `@laminapdf/ui`: `Menu` with `MenuTrigger`, and `Popover` with `PopoverTrigge
 
 One menu for every lamina-drawn menu: toolbar menus (Shapes, Insert, Form data, Filter), More menus, the More tabs menu, context menus and the tab overflow menu. Native menus (the macOS menu bar, Windows and Linux menu bars) are drawn by the OS; the desktop boards only sketch them.
 
+**Every item has an icon (decided, U9p):** the column before the labels is never a gap, except in a checkbox list. `MenuEntry` and `Submenu` require an icon, so a menu written out item by item can't leave one out. A command's menu item takes the command's own icon, and a unit test checks that every command lamina's menus show has one. A command registered from outside lamina without an icon shows `action`, a generic mark.
+
+Lists of values take an icon that says what each value is. A zoom preset smaller than the page's actual size takes `zoom-out`, a larger one `zoom-in`, and 100% `single-page`; a document in the tab overflow menu takes `file`. A choice list marks its current choice with `check` in the icon column, as the debug menu's backend list does. The Comments panel's Filter menu is a checkbox list: the filters that are on show `check`, and the rest leave the column empty.
+
 - `role="menu"` popover (z 30) under its button: `surface`, `chip-border` edge, radius 6, floating shadow, padding 4, width 260 (wider when a label or shortcut needs it; the line under an item wraps instead of widening it). The item under the pointer or the keyboard takes the `accent-tint` and an inset `accent` line at once, with no `hover` layer; a press lays the `pressed` layer over it. The opening button shows the `pressed` fill and `aria-expanded="true"`.
-- Items 32 high (44 on touch), padding `0 10px`, gap 10: 16 px icon `text-3` (items without an icon indent to 36), 14 px label, shortcut chip at the right. Check and radio items (`menuitemcheckbox`, `menuitemradio`) show the Check icon in the icon column.
+- Items 32 high (44 on touch), padding `0 10px`, gap 10: 16 px icon `text-3` (a checkbox list's unchecked items leave the icon's space empty, so labels stay at 36), 14 px label, shortcut chip at the right. Check and radio items (`menuitemcheckbox`, `menuitemradio`) show the Check icon in the icon column.
 - Active item: the palette's active-row style (`accent-tint`, inset 1 px `accent` ring). Disabled: `disabled` text, `aria-disabled`, the reason in a tooltip. A destructive item goes last, in `danger`.
 - Separators 1 px `hairline` with 6 px side margins and 4 px above and below, between groups of items. A separator is never first, last or doubled, so a menu whose items come and go never shows a stray one (`MENU_SEPARATOR`; `tidyMenu` drops the strays). Optional overline group headers; an optional 12 `muted` note or footer hint below the items, outside `role="menu"`, linked with `aria-describedby`.
 - Submenus (`Submenu`, on React Aria's `SubmenuTrigger`) end with the Chevron right icon and open to the side, level with the item's top. Hovering the item, Right arrow, Enter or a click opens one; Left arrow or Escape closes it and returns to the item, which keeps the `accent-tint` while its submenu is open. Choosing an item in a submenu closes the whole menu. A submenu with no items is left out. Use one to gather rarer items under one name, so a long menu fits a short window: the More menu keeps Pages ▸, Protect ▸, More file actions ▸ and Help ▸. On a phone's menu sheet, a submenu is laid open as a section under its name in overline type instead. Context menus flip on collision and prefer not to cover the selection.

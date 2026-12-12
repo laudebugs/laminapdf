@@ -716,7 +716,7 @@ function pageMenu(count: number): MenuEntry<MenuId>[] {
   const del = count > 1 ? organiseWords("organise.menu.delete.many", { count }) : organiseWords("organise.menu.delete");
   return [
     { id: "insert-before", label: organiseWords("organise.menu.insert-before"), icon: "insert-page" },
-    { id: "insert-after", label: organiseWords("organise.menu.insert-after") },
+    { id: "insert-after", label: organiseWords("organise.menu.insert-after"), icon: "insert-page" },
     {
       id: "rotate-left",
       label: organiseWords("command.pages.rotate-left"),
@@ -733,9 +733,9 @@ function pageMenu(count: number): MenuEntry<MenuId>[] {
     { id: "move-to", label: organiseWords("command.pages.move-to"), icon: "move-to-page" },
     { id: "crop", label: organiseWords("command.pages.crop"), icon: "crop" },
     { id: "resize", label: organiseWords("command.pages.resize"), icon: "resize" },
-    { id: "edit-boxes", label: organiseWords("command.pages.edit-boxes") },
-    { id: "make-landscape", label: organiseWords("command.pages.make-landscape") },
-    { id: "make-portrait", label: organiseWords("command.pages.make-portrait") },
+    { id: "edit-boxes", label: organiseWords("command.pages.edit-boxes"), icon: "page-boxes" },
+    { id: "make-landscape", label: organiseWords("command.pages.make-landscape"), icon: "landscape" },
+    { id: "make-portrait", label: organiseWords("command.pages.make-portrait"), icon: "portrait" },
     { id: "edit-labels", label: organiseWords("command.pages.edit-labels"), icon: "tag" },
     { id: "delete", label: del, icon: "delete", isDestructive: true, shortcut: { mac: "Backspace", other: "Delete" } },
   ];

@@ -4,6 +4,7 @@
 // (useCommand), so it is disabled, with the reason, when the command can't run.
 
 import type { ReactNode } from "react";
+import { menuIcon } from "../commands/menu-entry.js";
 import { useCommand, useCommands } from "../commands/react.js";
 import type { CommandId } from "../commands/types.js";
 import { Button, IconButton } from "../components/button.js";
@@ -60,6 +61,7 @@ function CommandMenu({
     items.push({
       id,
       label: registry.title(command, context),
+      icon: menuIcon(command),
       ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
     });
   }

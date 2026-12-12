@@ -54,6 +54,7 @@ The set holds the design language's icons: the reader's, those the area boards d
 | Add and edit content (E6–E7) | add-text, edit-text, text-not-editable, image, link, page-marks, header-footer, bates-numbers, tools, align-left, align-centre, align-right, move, resize, select | none known |
 | Forms (E8–E9) | text-field, check-box, radio-group, dropdown, list-box, push-button, date, calculated, tab-order, detect-fields, snap-to-grid, reset | required field |
 | Buttons and toggles (U9o) | bold, italic, match-case, whole-words, border-solid, border-dashed, globe, hex | none |
+| Menus (U9p) | save, save-as, compress, reverse, page-boxes, landscape, portrait, split, merge | none |
 | Sign, protect and redact (E10–E12) | signed-file, signature-image, certificate, shield-cross, lock, key, smart-card, keyboard, redact, mark-text, mark-area | sanitise |
 | Convert, compare and produce (E13–E17) | ruler, distance, perimeter, area, layers, flatten, structure, accessibility, tag, action, play, cube, replace | OCR, compare, batch |
 | Account, cloud and product (H, E18, U5) | cloud, cloud-off, upload, offline, sync, server, bell, laptop, phone, add-to-home-screen, link | person (account) |

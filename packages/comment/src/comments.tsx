@@ -15,6 +15,7 @@ import {
   type CommentThreadItem,
   CommentThreadSummary,
   laterMessage,
+  STATUS_ICON,
   type StatusChoice,
   useInterchangeMenu,
 } from "@laminapdf/ui/editing";
@@ -259,7 +260,11 @@ export function AnnotationMenu({ controller }: { controller: CommentController }
   const id = useStoreState(controller, (s) => s.selection[0]?.id);
   const items: MenuEntry<MenuChoice>[] = [
     { id: "reply", label: laterMessage("comments.reply"), icon: "comment" },
-    ...(["accepted", "rejected", "done"] as const).map((s) => ({ id: s, label: laterMessage(`comments.status.${s}`) })),
+    ...(["accepted", "rejected", "done"] as const).map((s) => ({
+      id: s,
+      label: laterMessage(`comments.status.${s}`),
+      icon: STATUS_ICON[s],
+    })),
     { id: "show", label: laterMessage("comments.menu.show"), icon: "comments-list" },
     { id: "delete", label: laterMessage("comments.menu.delete"), icon: "delete", isDestructive: true },
   ];

@@ -28,7 +28,8 @@ export function DebugMenu({ backend, onBackendChange, keys }: DebugMenuProps): R
     id,
     // The current one says so in words, which a screen reader reads, as well as with the check.
     label: message(id === backend ? "debug.backendCurrent" : "debug.backend", { backend: NAMES[id] }),
-    ...(id === backend ? { icon: "check" as const } : {}),
+    // The other backend has the renderer's mark where the current one has its tick.
+    icon: id === backend ? "check" : "cube",
   }));
   return (
     <MenuTrigger>

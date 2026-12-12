@@ -281,6 +281,17 @@ const INTERCHANGE_COMMANDS = [
   "comments.print-summary",
 ] as const;
 
+/** Each interchange command's icon in the Comments panel's More menu. */
+const INTERCHANGE_ICONS: Readonly<Record<(typeof INTERCHANGE_COMMANDS)[number], IconName>> = {
+  "comments.export": "share",
+  "comments.export-markdown": "format-code",
+  "comments.copy-markdown": "copy",
+  "comments.import": "download",
+  "comments.flatten": "flatten",
+  "comments.summary": "list",
+  "comments.print-summary": "printer",
+};
+
 /** The interchange commands that change the document. */
 const INTERCHANGE_EDITS: ReadonlySet<CommandId> = new Set(["comments.import", "comments.flatten"]);
 
@@ -294,6 +305,7 @@ function interchangeCommand(id: (typeof INTERCHANGE_COMMANDS)[number]): Command<
     readOnly: !INTERCHANGE_EDITS.has(id),
     ...(INTERCHANGE_EDITS.has(id) ? { needs: "comment" as const } : {}),
     home: ["comments-panel"],
+    icon: INTERCHANGE_ICONS[id],
     ...(markdown
       ? { shortcuts: [{ mac: "Alt+Mod+E", other: "Alt+Mod+E", on: "mac" as const, scope: "global" as const }] }
       : {}),

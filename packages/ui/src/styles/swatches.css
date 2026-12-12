@@ -60,7 +60,8 @@
     content: "+";
   }
 
-  .paper-swatch[data-selected] .paper-swatch-dot {
+  .paper-swatch[data-selected] .paper-swatch-dot,
+  .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
     outline: var(--ui-ring-outline) solid var(--paper-text);
     outline-offset: var(--paper-focus-ring-offset-tight);
     box-shadow:
@@ -107,8 +108,126 @@
       border-color: CanvasText;
     }
 
-    .paper-swatch[data-selected] .paper-swatch-dot {
+    .paper-swatch[data-selected] .paper-swatch-dot,
+    .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
       outline-color: Highlight;
+    }
+  }
+}
+
+/* The colour field (design language §7.12): a select-like button with the colour in use as a dot
+   and its name, opening the colour sets in a popover. The sets are one grid of swatches, a set to a
+   row, each 24 px in a 28 px cell; the chosen one has the swatches' ring, from their rules above; each set's name is a caption over its row, on a layer
+   of its own beside the grid, whose rows leave the captions their space. "Pick a colour…" opens
+   the picker under the grid. The sets' colours are document colours, not tokens, so they keep
+   their values under forced colours. */
+@layer paper.components {
+  .paper-colour-sets {
+    display: grid;
+    gap: var(--paper-space-4);
+  }
+
+  .paper-colour-sets-button {
+    gap: var(--paper-space-8);
+  }
+
+  .paper-colour-sets-button > svg {
+    position: absolute;
+    inset-inline-end: var(--paper-select-chevron-inset);
+  }
+
+  .paper-colour-sets-dot,
+  .paper-colour-set-swatch {
+    flex: none;
+    inline-size: var(--paper-swatch-size-toolbar);
+    block-size: var(--paper-swatch-size-toolbar);
+    border: var(--paper-border-width) solid var(--paper-control-border);
+    border-radius: var(--paper-radius-pill);
+    background-color: var(--swatch);
+    forced-color-adjust: none;
+  }
+
+  .paper-colour-sets-dot {
+    inline-size: var(--paper-space-16);
+    block-size: var(--paper-space-16);
+  }
+
+  .paper-colour-sets-panel {
+    /* The popover is drawn outside the field, so the grid's measures live here. */
+    --set-caption: calc(var(--paper-space-16) + var(--paper-space-4));
+    --set-cell: var(--paper-swatch-size-inspector);
+    --set-gap: var(--paper-space-8);
+    display: grid;
+    gap: var(--paper-space-12);
+    inline-size: max-content;
+  }
+
+  /* The captions and the grid share one cell; the captions repeat every row's height. */
+  .paper-colour-sets-grid {
+    display: grid;
+  }
+
+  .paper-colour-set-names,
+  .paper-colour-set-swatches {
+    grid-area: 1 / 1;
+  }
+
+  .paper-colour-set-names {
+    display: grid;
+    grid-auto-rows: calc(var(--set-caption) + var(--set-cell) + var(--set-gap));
+    pointer-events: none;
+  }
+
+  .paper-colour-set-name {
+    font: var(--paper-type-caption);
+    color: var(--paper-muted);
+  }
+
+  .paper-colour-set-swatches {
+    display: grid;
+    /* --set-columns: the colours in a set, so each set fills one row under its caption. */
+    grid-template-columns: repeat(var(--set-columns), var(--set-cell));
+    column-gap: var(--paper-space-4);
+    row-gap: calc(var(--set-caption) + var(--set-gap));
+    padding-block-start: var(--set-caption);
+  }
+
+  .paper-colour-set-item {
+    display: grid;
+    place-items: center;
+    inline-size: var(--set-cell);
+    block-size: var(--set-cell);
+    border-radius: var(--paper-radius-pill);
+  }
+
+  .paper-colour-set-item[data-focus-visible] {
+    outline: var(--paper-focus-ring-width) solid var(--paper-focus);
+    outline-offset: var(--paper-focus-ring-offset-tight);
+  }
+
+  .paper-colour-sets-pick {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-4);
+    justify-self: start;
+    padding: var(--paper-space-4);
+    border: 0;
+    border-radius: var(--paper-radius-4);
+    background-color: transparent;
+    color: var(--paper-text);
+    font: var(--paper-type-body);
+    font-weight: 600;
+  }
+
+  .paper-colour-sets-pick[data-focus-visible] {
+    outline: var(--paper-focus-ring-width) solid var(--paper-focus);
+    outline-offset: var(--paper-focus-ring-offset);
+  }
+
+  @media (forced-colors: active) {
+    .paper-colour-sets-dot,
+    .paper-colour-set-swatch {
+      border-color: CanvasText;
     }
   }
 }

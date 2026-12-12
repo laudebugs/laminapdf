@@ -135,7 +135,7 @@ export function DocumentTabs({
 
 /** A tab's entry in the strip's menu: a missing file flagged "Not found", else the tab's page. */
 function tabEntry(tab: DocumentTab): MenuEntry<string> {
-  const entry: MenuEntry<string> = { id: `${TAB_ENTRY}${tab.id}`, label: tab.title };
+  const entry: MenuEntry<string> = { id: `${TAB_ENTRY}${tab.id}`, label: tab.title, icon: "file" };
   if (tab.missing === true) return { ...entry, icon: "warning", description: message("tabs.notFound") };
   return tab.detail === undefined ? entry : { ...entry, description: tab.detail };
 }

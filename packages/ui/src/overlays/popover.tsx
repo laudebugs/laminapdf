@@ -118,8 +118,8 @@ export interface MenuEntry<Id extends string> {
   id: Id;
   /** The visible label, which is also its name and its typeahead text. */
   label: string;
-  /** A 16 px icon before the label; items without one keep the icon's space. */
-  icon?: IconName;
+  /** The 16 px icon before the label. Every item has one (design language §7.26), so the type requires it. */
+  icon: IconName;
   /** Its shortcut, shown as a chip at the end. */
   shortcut?: ShortcutKeys;
   /** Whether it can't be chosen now. Give `disabledReason` so people know why. */
@@ -152,7 +152,8 @@ export interface Submenu<Id extends string> {
   /** Its key among the menu's items; never passed to `onAction`. */
   readonly id: string;
   readonly label: string;
-  readonly icon?: IconName;
+  /** Its icon, which every menu item has (design language §7.26). */
+  readonly icon: IconName;
   /** The submenu's items, in order. */
   readonly items: readonly MenuNode<Id>[];
 }
@@ -290,7 +291,7 @@ function drawTidied<Id extends string>(
     return (
       <SubmenuTrigger key={node.id}>
         <MenuItem id={node.id} textValue={node.label} className="paper-menu-item paper-submenu-item">
-          {node.icon === undefined ? <span className="paper-menu-icon" /> : <Icon name={node.icon} />}
+          <Icon name={node.icon} />
           <Text slot="label" className="paper-menu-label">
             {node.label}
           </Text>

@@ -66,19 +66,27 @@ export const PAGE_SETUP_COMMANDS = [
 /** One of them. */
 export type OrganiseCommand = (typeof ORGANISE_COMMANDS)[number];
 
-const ICONS: Partial<Record<OrganiseCommand, IconName>> = {
+/** Each command's icon, which its menu item and toolbar button show: every command has one. */
+const ICONS: Readonly<Record<OrganiseCommand, IconName>> = {
   "pages.insert-blank": "insert-page",
   "pages.delete": "delete",
   "pages.duplicate": "copy",
+  "pages.reverse": "reverse",
   "pages.move-to": "move-to-page",
+  "pages.select-all": "select",
   "pages.crop": "crop",
   "pages.resize": "resize",
+  "pages.edit-boxes": "page-boxes",
+  "pages.make-landscape": "landscape",
+  "pages.make-portrait": "portrait",
   "pages.edit-labels": "tag",
   "pages.insert-from-file": "file",
   "pages.insert-images": "image",
   "pages.replace": "replace",
   "pages.extract": "extract",
+  "document.merge": "merge",
   "document.merge-add-files": "file",
+  "document.split": "split",
 };
 
 /** The commands that write new files or only select: the file's own permissions don't gate them. */

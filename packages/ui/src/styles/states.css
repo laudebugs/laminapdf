@@ -30,6 +30,8 @@
     .paper-status-item,
     .paper-palette-row,
     .paper-swatch,
+    .paper-colour-set-item,
+    .paper-colour-sets-pick,
     .paper-appearance-chip,
     .paper-colour-palette-card,
     button.paper-outline-toggle,
@@ -92,7 +94,7 @@
      1 under reduced motion), at once like the pressed fill, and grow back with it on release. The
      scale is listed with the colours, so release animates it too; it is a transform, so nothing
      around the control moves. */
-  :where(.paper-button, .paper-icon-button, .paper-toggle, .paper-tool-toggle, .paper-swatch) {
+  :where(.paper-button, .paper-icon-button, .paper-toggle, .paper-tool-toggle, .paper-swatch, .paper-colour-set-item) {
     transition-property: --ui-state-layer, background-color, border-color, color, scale;
 
     &[data-pressed]:not([data-disabled], [data-pending]) {
@@ -110,6 +112,8 @@
     .paper-tool-toggle,
     .paper-status-item,
     .paper-swatch,
+    .paper-colour-set-item,
+    .paper-colour-sets-pick,
     .paper-appearance-chip,
     .paper-colour-palette-card,
     button.paper-outline-toggle,

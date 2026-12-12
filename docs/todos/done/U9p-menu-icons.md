@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9p` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9o](../done/U9o-button-looks.md) |
+| Depends on | [U9o](./U9o-button-looks.md) |
 | ADRs | None |
-| Branch | `feat/u9p-menu-icons` |
+| Branch | `feat/u9p-u9q-menu-icons-and-colours` (with U9q, at the owner's request) |
 | PR title | `feat(ui): an icon on every menu item` |
 | Size | M |
-| PR | — |
+| PR | [#1124](https://github.com/laudebugs/laminapdf/pull/1124) |
 
 ## Goal
 
@@ -35,18 +35,18 @@ On 2026-12-11 the owner found menus with items missing their icons (Page setup, 
 
 **Out of scope**
 
-- Toggles and buttons ([U9o](../done/U9o-button-looks.md))
+- Toggles and buttons ([U9o](./U9o-button-looks.md))
 
 ## Tasks
 
-- [ ] Pass icons through the three menu adapters
-- [ ] Draw the missing icons and give each command one
-- [ ] Fix the Filter and Status menus
+- [x] Pass icons through the three menu adapters
+- [x] Draw the missing icons and give each command one
+- [x] Fix the Filter and Status menus
 
 ## Acceptance criteria
 
-- [ ] No menu in the web or desktop reader shows an item without an icon
-- [ ] A test fails when a menu item has no icon
+- [x] No menu in the web or desktop reader shows an item without an icon
+- [x] A test fails when a menu item has no icon
 
 ## Post-merge checks
 

@@ -34,6 +34,7 @@ import {
   CommentThreadSummary,
   ReplyCount,
   STATUS_CHOICES,
+  STATUS_ICON,
   type StatusChoice,
 } from "./comment-thread.js";
 
@@ -167,10 +168,16 @@ function FilterMenu({ filters, onFilter }: Pick<CommentsPanelProps, "filters" | 
               <Header className="paper-menu-reason">{section.label}</Header>
               {section.options.map((o) => (
                 <MenuItem key={o.id} id={`${section.id}:${o.id}`} textValue={o.label} className="paper-menu-item">
-                  <Text slot="label" className="paper-menu-label">
-                    {o.label}
-                  </Text>
-                  <span className="paper-comments-filter-count">{o.count}</span>
+                  {({ isSelected }) => (
+                    <>
+                      {/* The icon column holds the tick of a filter that is on, as a menu's icons hold their place. */}
+                      {isSelected ? <Icon name="check" /> : <span className="paper-menu-icon" />}
+                      <Text slot="label" className="paper-menu-label">
+                        {o.label}
+                      </Text>
+                      <span className="paper-comments-filter-count">{o.count}</span>
+                    </>
+                  )}
                 </MenuItem>
               ))}
             </MenuSection>
@@ -258,6 +265,7 @@ function BulkBar({ ids, props }: { ids: readonly string[]; props: CommentsPanelP
           >
             {STATUS_CHOICES.map((s) => (
               <MenuItem key={s} id={s} textValue={laterMessage(`comments.status.${s}`)} className="paper-menu-item">
+                <Icon name={STATUS_ICON[s]} />
                 <Text slot="label" className="paper-menu-label">
                   {laterMessage(`comments.status.${s}`)}
                 </Text>

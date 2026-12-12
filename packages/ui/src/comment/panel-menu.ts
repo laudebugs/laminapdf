@@ -1,6 +1,7 @@
 // The Comments panel's More menu (C06, C07): export, import, flatten and the summary, each with
 // the reason it can't run now, read from the command registry so the palette and the menu agree.
 
+import { commandEntry } from "../commands/menu-entry.js";
 import { type CommandView, useCommand } from "../commands/react.js";
 import type { MenuEntry } from "../overlays/popover.js";
 
@@ -13,16 +14,7 @@ export interface InterchangeMenu {
 
 /** A menu item for `view`; none when the command is hidden in this shell. */
 function entry(view: CommandView): MenuEntry<string>[] {
-  const { availability } = view;
-  if (availability.state === "hidden") return [];
-  return [
-    {
-      id: view.id,
-      label: view.title,
-      ...(view.shortcut === undefined ? {} : { shortcut: view.shortcut }),
-      ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
-    },
-  ];
+  return view.availability.state === "hidden" ? [] : [commandEntry(view.id, view)];
 }
 
 /** The More menu's items for the document open, kept current as the reader and session change. */

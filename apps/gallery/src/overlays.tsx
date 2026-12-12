@@ -786,7 +786,7 @@ export function Sheets({ state }: { state: string }): ReactNode {
 /** The phone's More items: the reader's More menu. */
 const MORE = {
   items: [
-    { id: "open", label: "Open another file…" },
+    { id: "open", label: "Open another file…", icon: "folder" as const },
     { id: "rotate", label: "Rotate clockwise", icon: "rotate-right" as const },
     { id: "save", label: "Save a copy…", icon: "download" as const },
   ],
@@ -857,8 +857,14 @@ export function Menus({ state }: { state: string }): ReactNode {
         items={[
           { id: "open", label: "Open…", icon: "folder", shortcut: { mac: "⌘O", other: "Ctrl+O" } },
           { id: "rotate", label: "Rotate page", icon: "rotate-right" },
-          { id: "print", label: "Print…", isDisabled: true, disabledReason: "This file doesn't allow printing" },
-          { id: "close", label: "Close document", isDestructive: true },
+          {
+            id: "print",
+            label: "Print…",
+            icon: "printer",
+            isDisabled: true,
+            disabledReason: "This file doesn't allow printing",
+          },
+          { id: "close", label: "Close document", icon: "close", isDestructive: true },
         ]}
       />
     </MenuTrigger>

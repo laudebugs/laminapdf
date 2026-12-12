@@ -3,6 +3,7 @@
 // a Reply field, Mark as checked and the Status menu. The Comments panel lists them, and the
 // phone's comment sheet shows the one selected.
 
+import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useState } from "react";
 import { Badge, type BadgeTone } from "../components/badge.js";
@@ -22,6 +23,15 @@ export const STATUS_CHOICES = ["none", "accepted", "rejected", "cancelled", "don
 
 /** A status the Status menu sets. */
 export type StatusChoice = (typeof STATUS_CHOICES)[number];
+
+/** Each status's icon, in the Comments panel's Status menu and a comment's own menu. */
+export const STATUS_ICON: Readonly<Record<StatusChoice, IconName>> = {
+  none: "clear",
+  accepted: "check",
+  rejected: "close",
+  cancelled: "reset",
+  done: "positive",
+};
 
 /** One reply, as a thread lists it. */
 export interface CommentReplyItem {

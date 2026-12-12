@@ -46,7 +46,7 @@ function Strip({ log }: { log: string[] }) {
         log.push(`reorder ${ids.join("")}`);
         setTabs((all) => ids.map((id) => all.find((t) => t.id === id) as DocumentTab));
       }}
-      moves={[{ id: "new", label: "Move tab to new window" }]}
+      moves={[{ id: "new", label: "Move tab to new window", icon: "file" as const }]}
       onMove={(id) => log.push(`move ${id}`)}
       onDragStart={(id) => log.push(`drag ${id}`)}
       onDragOut={(id, outside) => log.push(`out ${id} ${outside ? "outside" : "inside"}`)}

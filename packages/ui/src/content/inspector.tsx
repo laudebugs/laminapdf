@@ -13,6 +13,7 @@ import { type CustomSwatch, type Swatch, SwatchGroup } from "../components/swatc
 import { ToggleButton } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
 import { CONTENT_COLOURS, CONTENT_DASHES, CONTENT_TEXT_SIZES, type ContentPaint, isCustomColour } from "./commands.js";
+import { TextColourField } from "./text-colour.js";
 
 /** A value the inspector shows and the choice that changes it. */
 export interface ContentChoice<Value> {
@@ -419,9 +420,6 @@ function ColourRow({
 /** A text box's fields: font, size, style, alignment, colour and Insert symbol…. */
 function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boolean }): ReactNode {
   const sizes = [...new Set<number>([...CONTENT_TEXT_SIZES, text.size.value])].sort((a, b) => a - b);
-  const textCustom = customSwatch(text.colour.value, (c) => {
-    if (!disabled) text.colour.onChange(c);
-  });
   return (
     <div className="paper-comment-text">
       <Select
@@ -469,17 +467,7 @@ function TextFields({ text, disabled }: { text: ContentTextFields; disabled: boo
         </PressedGroup>
       </div>
       <AlignmentField selected={text.align.value} isDisabled={disabled} onChange={text.align.onChange} />
-      <SwatchGroup
-        label={laterMessage("content.colour")}
-        size={28}
-        isDisabled={disabled}
-        swatches={SWATCHES}
-        custom={textCustom}
-        value={isCustomColour(text.colour.value) ? undefined : (text.colour.value ?? "ink")}
-        onChange={(c) => {
-          if (!disabled) text.colour.onChange(c);
-        }}
-      />
+      <TextColourField value={text.colour.value ?? "ink"} onChange={text.colour.onChange} isDisabled={disabled} />
       <Button size={30} icon="add-text" isDisabled={disabled} onPress={text.onInsertSymbol}>
         {laterMessage("content.insertSymbol")}
       </Button>

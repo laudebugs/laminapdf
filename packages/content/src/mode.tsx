@@ -39,7 +39,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ContentController, hintFor } from "./controller.ts";
 import { findSymbols, SYMBOL_GROUPS } from "./fonts/symbols.ts";
 import type { ContentEngine, ContentFlow } from "./host.ts";
-import { inspectorProps, textLook } from "./inspector-props.ts";
+import { inspectorProps, paintOf, textLook } from "./inspector-props.ts";
 import { nameOf } from "./objects.ts";
 import type { Picked } from "./original.ts";
 import { deleteLabelOf, originalInspectorProps } from "./original-inspector.ts";
@@ -268,7 +268,7 @@ function InspectorBody({ controller, viewer }: { controller: ContentController; 
           bold: typing.look.bold,
           italic: typing.look.italic,
           align: typing.look.align,
-          colour: undefined,
+          colour: paintOf(typing.look.color),
           text: typing.text,
           apply: (change) => controller.setLook(change),
           addFont: () => void controller.addFont(),
@@ -414,11 +414,14 @@ type MenuChoice =
   | "releaseClip"
   | "releaseMask";
 
+/** What a context menu item adds to its id and label: its icon, which every item has, and the rest. */
+type EntryExtra = Partial<MenuEntry<MenuChoice>> & Pick<MenuEntry<MenuChoice>, "icon">;
+
 /** Edit points, Release clipping and Release mask for what the file had, each off with its reason when it doesn't apply. */
 function existingEntries(
   controller: ContentController,
   picked: Picked | undefined,
-  entry: (id: MenuChoice, label: string, extra?: Partial<MenuEntry<MenuChoice>>) => MenuEntry<MenuChoice>,
+  entry: (id: MenuChoice, label: string, extra: EntryExtra) => MenuEntry<MenuChoice>,
 ): MenuEntry<MenuChoice>[] {
   if (picked === undefined) return [];
   const path = picked.objects.length === 1 && picked.objects[0]?.kind === "path";
@@ -432,9 +435,11 @@ function existingEntries(
       ...unless(path, "content.original.menu.notPath"),
     }),
     entry("releaseClip", laterMessage("content.original.menu.releaseClip"), {
+      icon: "crop",
       ...unless(covered.clipped, "content.original.menu.notClipped"),
     }),
     entry("releaseMask", laterMessage("content.original.menu.releaseMask"), {
+      icon: "eye",
       ...unless(covered.masked, "content.original.menu.notMasked"),
     }),
   ];
@@ -447,7 +452,7 @@ function ObjectMenu({ controller }: { controller: ContentController }): ReactNod
   const picked = useStoreState(controller, (s) => s.picked);
   const refused = picked?.objects.some((o) => o.readOnly !== undefined) === true;
   const image = selected?.kind === "image" || (picked?.objects.length === 1 && picked.objects[0]?.kind === "image");
-  const entry = (id: MenuChoice, label: string, extra: Partial<MenuEntry<MenuChoice>> = {}): MenuEntry<MenuChoice> => ({
+  const entry = (id: MenuChoice, label: string, extra: EntryExtra): MenuEntry<MenuChoice> => ({
     id,
     label,
     ...(refused ? { isDisabled: true, disabledReason: laterMessage("content.original.menu.unsupported") } : {}),
