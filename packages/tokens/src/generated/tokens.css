@@ -282,6 +282,7 @@
   --paper-accent-strong: #16454B;
   --paper-primary-pressed: #123A3F;
   --paper-accent-tint: #E1E6E3;
+  --paper-button-tint: #DDE2DD;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #EDF2F3;
 }
@@ -292,6 +293,7 @@
   --paper-accent-strong: #16454B;
   --paper-primary-pressed: #123A3F;
   --paper-accent-tint: #E1E6E3;
+  --paper-button-tint: #DDE2DD;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #EDF2F3;
   --paper-page-original-selection-tint: #CEDBDD;
@@ -311,6 +313,7 @@
   --paper-accent-strong: #1A3757;
   --paper-primary-pressed: #112E4D;
   --paper-accent-tint: #E2E4E4;
+  --paper-button-tint: #DFE0DE;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #EEF1F3;
   --paper-page-original-selection-tint: #D1D7DE;
@@ -330,6 +333,7 @@
   --paper-accent-strong: #472856;
   --paper-primary-pressed: #3D1E4C;
   --paper-accent-tint: #E8E2E4;
+  --paper-button-tint: #E4DEDE;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #F2EFF3;
   --paper-page-original-selection-tint: #DBD4DE;
@@ -349,6 +353,7 @@
   --paper-accent-strong: #35401F;
   --paper-primary-pressed: #2C3615;
   --paper-accent-tint: #E6E5DE;
+  --paper-button-tint: #E2E1D8;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #F0F1EF;
   --paper-page-original-selection-tint: #D7DAD2;
@@ -407,6 +412,7 @@
   --paper-accent-strong: #9BCFD3;
   --paper-primary-pressed: #B9DDE0;
   --paper-accent-tint: #343C3B;
+  --paper-button-tint: #29302E;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #29302E;
 }
@@ -417,6 +423,7 @@
   --paper-accent-strong: #AAC7E9;
   --paper-primary-pressed: #C4D8F0;
   --paper-accent-tint: #373B3F;
+  --paper-button-tint: #2C2F31;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #2C2F31;
 }
@@ -427,6 +434,7 @@
   --paper-accent-strong: #D6B6E7;
   --paper-primary-pressed: #E2CCEE;
   --paper-accent-tint: #3F383E;
+  --paper-button-tint: #322D31;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #322D31;
 }
@@ -437,6 +445,7 @@
   --paper-accent-strong: #BDCAA8;
   --paper-primary-pressed: #D1DAC2;
   --paper-accent-tint: #3B3C33;
+  --paper-button-tint: #2F2F28;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #2F2F28;
 }
@@ -447,6 +456,7 @@
   --paper-accent-strong: #9BCFD3;
   --paper-primary-pressed: #B9DDE0;
   --paper-accent-tint: #343C3B;
+  --paper-button-tint: #29302E;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #29302E;
 }
@@ -457,6 +467,7 @@
   --paper-accent-strong: #AAC7E9;
   --paper-primary-pressed: #C4D8F0;
   --paper-accent-tint: #373B3F;
+  --paper-button-tint: #2C2F31;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #2C2F31;
 }
@@ -467,6 +478,7 @@
   --paper-accent-strong: #D6B6E7;
   --paper-primary-pressed: #E2CCEE;
   --paper-accent-tint: #3F383E;
+  --paper-button-tint: #322D31;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #322D31;
 }
@@ -477,6 +489,7 @@
   --paper-accent-strong: #BDCAA8;
   --paper-primary-pressed: #D1DAC2;
   --paper-accent-tint: #3B3C33;
+  --paper-button-tint: #2F2F28;
   --paper-focus: var(--paper-accent);
   --paper-field-tint: #2F2F28;
 }
@@ -527,6 +540,7 @@
     --paper-accent-strong: #9BCFD3;
     --paper-primary-pressed: #B9DDE0;
     --paper-accent-tint: #343C3B;
+    --paper-button-tint: #29302E;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #29302E;
   }
@@ -539,6 +553,7 @@
     --paper-accent-strong: #AAC7E9;
     --paper-primary-pressed: #C4D8F0;
     --paper-accent-tint: #373B3F;
+    --paper-button-tint: #2C2F31;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #2C2F31;
   }
@@ -551,6 +566,7 @@
     --paper-accent-strong: #D6B6E7;
     --paper-primary-pressed: #E2CCEE;
     --paper-accent-tint: #3F383E;
+    --paper-button-tint: #322D31;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #322D31;
   }
@@ -563,6 +579,7 @@
     --paper-accent-strong: #BDCAA8;
     --paper-primary-pressed: #D1DAC2;
     --paper-accent-tint: #3B3C33;
+    --paper-button-tint: #2F2F28;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #2F2F28;
   }
@@ -575,6 +592,7 @@
     --paper-accent-strong: #9BCFD3;
     --paper-primary-pressed: #B9DDE0;
     --paper-accent-tint: #343C3B;
+    --paper-button-tint: #29302E;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #29302E;
   }
@@ -587,6 +605,7 @@
     --paper-accent-strong: #AAC7E9;
     --paper-primary-pressed: #C4D8F0;
     --paper-accent-tint: #373B3F;
+    --paper-button-tint: #2C2F31;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #2C2F31;
   }
@@ -599,6 +618,7 @@
     --paper-accent-strong: #D6B6E7;
     --paper-primary-pressed: #E2CCEE;
     --paper-accent-tint: #3F383E;
+    --paper-button-tint: #322D31;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #322D31;
   }
@@ -611,6 +631,7 @@
     --paper-accent-strong: #BDCAA8;
     --paper-primary-pressed: #D1DAC2;
     --paper-accent-tint: #3B3C33;
+    --paper-button-tint: #2F2F28;
     --paper-focus: var(--paper-accent);
     --paper-field-tint: #2F2F28;
   }
@@ -655,6 +676,7 @@
   --paper-accent-strong: #6E2455;
   --paper-primary-pressed: #5F234B;
   --paper-accent-tint: #E5D0DD;
+  --paper-button-tint: #E9D7E2;
   --paper-focus: #8A2F6B;
   --paper-field-tint: #F6EEF3;
   --paper-shadow-page: 0 1px 2px 0 rgba(51, 32, 44, 0.08), 0 8px 28px 0 rgba(51, 32, 44, 0.1);
@@ -704,6 +726,7 @@
   --paper-accent-strong: #E5C6D8;
   --paper-primary-pressed: #EDD7E3;
   --paper-accent-tint: #3D3439;
+  --paper-button-tint: #342930;
   --paper-focus: #D3A6C1;
   --paper-field-tint: #322A2F;
   --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -754,6 +777,7 @@
     --paper-accent-strong: #E5C6D8;
     --paper-primary-pressed: #EDD7E3;
     --paper-accent-tint: #3D3439;
+    --paper-button-tint: #342930;
     --paper-focus: #D3A6C1;
     --paper-field-tint: #322A2F;
     --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -804,6 +828,7 @@
   --paper-accent-strong: #5F15A0;
   --paper-primary-pressed: #521488;
   --paper-accent-tint: #E1CBF2;
+  --paper-button-tint: #E5D3F4;
   --paper-focus: #7A1FC2;
   --paper-field-tint: #F4EDFA;
   --paper-shadow-page: 0 1px 2px 0 rgba(42, 18, 64, 0.08), 0 8px 28px 0 rgba(42, 18, 64, 0.1);
@@ -853,6 +878,7 @@
   --paper-accent-strong: #D6C0EA;
   --paper-primary-pressed: #E2D2F0;
   --paper-accent-tint: #37303F;
+  --paper-button-tint: #2C2635;
   --paper-focus: #C1A2E1;
   --paper-field-tint: #2C2633;
   --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -903,6 +929,7 @@
     --paper-accent-strong: #D6C0EA;
     --paper-primary-pressed: #E2D2F0;
     --paper-accent-tint: #37303F;
+    --paper-button-tint: #2C2635;
     --paper-focus: #C1A2E1;
     --paper-field-tint: #2C2633;
     --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -953,6 +980,7 @@
   --paper-accent-strong: #2F5A20;
   --paper-primary-pressed: #294D1F;
   --paper-accent-tint: #D3DECF;
+  --paper-button-tint: #D9E3D5;
   --paper-focus: #3E6B2C;
   --paper-field-tint: #F0F3EE;
   --paper-shadow-page: 0 1px 2px 0 rgba(22, 36, 27, 0.08), 0 8px 28px 0 rgba(22, 36, 27, 0.1);
@@ -1002,6 +1030,7 @@
   --paper-accent-strong: #C0D8B5;
   --paper-primary-pressed: #D2E3CB;
   --paper-accent-tint: #363D37;
+  --paper-button-tint: #2B322B;
   --paper-focus: #A8C59C;
   --paper-field-tint: #2C322D;
   --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -1052,6 +1081,7 @@
     --paper-accent-strong: #C0D8B5;
     --paper-primary-pressed: #D2E3CB;
     --paper-accent-tint: #363D37;
+    --paper-button-tint: #2B322B;
     --paper-focus: #A8C59C;
     --paper-field-tint: #2C322D;
     --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -1102,6 +1132,7 @@
   --paper-accent-strong: #0B3D91;
   --paper-primary-pressed: #082E6D;
   --paper-accent-tint: #DBE1EB;
+  --paper-button-tint: #E2E8F2;
   --paper-focus: #0B3D91;
   --paper-field-tint: #EBEFF6;
   --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.08), 0 8px 28px 0 rgba(0, 0, 0, 0.1);
@@ -1151,6 +1182,7 @@
   --paper-accent-strong: #9CC3FF;
   --paper-primary-pressed: #BAD5FF;
   --paper-accent-tint: #282E38;
+  --paper-button-tint: #13171F;
   --paper-focus: #9CC3FF;
   --paper-field-tint: #13171F;
   --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -1201,6 +1233,7 @@
     --paper-accent-strong: #9CC3FF;
     --paper-primary-pressed: #BAD5FF;
     --paper-accent-tint: #282E38;
+    --paper-button-tint: #13171F;
     --paper-focus: #9CC3FF;
     --paper-field-tint: #13171F;
     --paper-shadow-page: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 8px 28px 0 rgba(0, 0, 0, 0.45);
@@ -1250,6 +1283,7 @@
   --paper-accent-strong: LinkText;
   --paper-primary-pressed: LinkText;
   --paper-accent-tint: Canvas;
+  --paper-button-tint: ButtonFace;
   --paper-focus: CanvasText;
   --paper-field-tint: Canvas;
   --paper-outline-blue: LinkText;
@@ -1300,6 +1334,7 @@
     --paper-accent-strong: LinkText;
     --paper-primary-pressed: LinkText;
     --paper-accent-tint: Canvas;
+    --paper-button-tint: ButtonFace;
     --paper-focus: CanvasText;
     --paper-field-tint: Canvas;
     --paper-outline-blue: LinkText;
