@@ -367,6 +367,7 @@ function recentFiles(store: KeyValueStore, capabilities: Capabilities): RecentFi
       serial(async () => {
         const entries = await list();
         const id = entries.find((entry) => isEntryOf(entry, file, details.url))?.id ?? crypto.randomUUID();
+        // A link reopens by its address, never from a handle.
         const hasHandle = details.url === undefined && capabilities.canReopenRecent && isFileHandle(file.handle);
         const entry = recentEntry(id, file, details, hasHandle);
         const kept = [entry, ...entries.filter((e) => e.id !== id)];

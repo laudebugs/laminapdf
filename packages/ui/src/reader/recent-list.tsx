@@ -62,14 +62,18 @@ export function recentMeta(entry: RecentFile, reopens: boolean, stopped?: number
   const pages =
     entry.pages === undefined ? [] : [countMessage(entry.pages, { one: "recent.page", many: "recent.pages" })];
   const at = stopped === undefined ? [] : [message("recent.stoppedAt", { page: stopped + 1 })];
-  return [whereFrom(entry), ...pages, ...at, ...(reopens || isLink(entry) ? [] : [message("recent.chooseAgain")])].join(
-    " · ",
-  );
+  const again = needsPicker(entry, reopens) ? [message("recent.chooseAgain")] : [];
+  return [whereFrom(entry), ...pages, ...at, ...again].join(" · ");
 }
 
 /** Whether `entry` is a document opened from a web address, which reopens by asking its site. */
 function isLink(entry: RecentFile): boolean {
   return entry.url !== undefined;
+}
+
+/** Whether `entry` is a local file with no kept handle, which the picker must find again. */
+function needsPicker(entry: RecentFile, reopens = entry.hasHandle === true): boolean {
+  return !isLink(entry) && !reopens;
 }
 
 /** Where `entry` comes from: its site's host for a link, else this device. */
@@ -78,6 +82,7 @@ function whereFrom(entry: RecentFile): string {
   try {
     return new URL(entry.url).host;
   } catch {
+    // The list is read from storage, which another build or the user may have changed: show it as it is.
     return entry.url;
   }
 }
@@ -124,7 +129,7 @@ function ContinueSection({
   const parts = [
     whereFrom(entry),
     message("recent.continuePage", { page: page + 1, count: pageCount }),
-    ...(entry.hasHandle === true || isLink(entry) ? [] : [message("recent.chooseAgain")]),
+    ...(needsPicker(entry) ? [message("recent.chooseAgain")] : []),
   ];
   return (
     <section className="paper-recent" aria-labelledby={heading}>

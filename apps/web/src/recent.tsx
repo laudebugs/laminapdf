@@ -2,9 +2,9 @@
 // browser only, unless the user turns that off. A document opened from a web address is listed by
 // its address (ADR 0011 as amended 2026-12-12), and pressing it opens that address again, so the
 // site is asked only on a press. A local entry reopens from the handle kept where the browser
-// allows (Chromium), else from the picker. The document open when
-// the app last closed comes first, as Continue reading, with the page its reader stopped at
-// (reading/positions.ts); every row says that page where one is kept. The "Storage and privacy"
+// allows (Chromium), else from the picker. The document open when the app last closed comes
+// first, as Continue reading, with the page its reader stopped at (reading/positions.ts); every
+// row says that page where one is kept. The "Storage and privacy"
 // section of the Settings dialog holds the choices, the button that clears the list and every
 // cached copy, and Forget reading positions.
 
@@ -210,7 +210,10 @@ function useDocumentRow(engine: Engine, entries: readonly RecentFile[]): Documen
 /** Reopens `entry`: a link through its address, a local file from its kept handle or the picker. */
 async function reopen(entry: RecentFile, platform: Platform, reader: ReaderController) {
   // The address watcher opens it, asking first when a document with changes is open.
-  if (entry.url !== undefined) return openAddress(window, entry.url);
+  if (entry.url !== undefined) {
+    openAddress(window, entry.url);
+    return;
+  }
   const file = entry.hasHandle === true ? await platform.recent.reopen?.(entry.id) : undefined;
   return file === undefined ? reader.openFromPicker() : reader.open(file);
 }

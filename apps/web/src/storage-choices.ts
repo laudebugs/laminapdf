@@ -9,7 +9,10 @@ const STORAGE_KEY = "lamina.storage";
 
 /** What the user chose to remember. */
 export interface StorageChoices {
-  /** List the documents opened on the home screen, web addresses included, and keep large files' copies (default on). */
+  /**
+   * On the home screen, list the documents opened, web addresses included, and keep large files'
+   * copies (default on). The name is older than the web addresses; it is kept with the stored choice.
+   */
   readonly rememberLocal: boolean;
   /** Keep where the reader stopped in each document, and reopen it there (default on). */
   readonly rememberPositions: boolean;
