@@ -98,6 +98,8 @@ describe("parseUrl and parseChoice", () => {
   it("says where the file will come from before anything is fetched", () => {
     const parsed = parseUrl("https://example.com/reports/q3.pdf");
     expect(parsed.ok && parsed.summary).toBe("Open q3.pdf from example.com");
+    const site = parseUrl("https://www.example.com/");
+    expect(site.ok && site.summary).toBe("Open the page at www.example.com");
   });
 
   it("takes a choice by its label or its value", () => {

@@ -1,9 +1,10 @@
-// Recent files (R01, plan §5): each local document the reader opens is listed on the home screen,
-// in this browser only, unless the user turns that off. A linked document is never listed: ADR
-// 0011 keeps its address out of storage and the recent list. Pressing an entry reopens it from the
-// handle kept where the browser allows (Chromium), else from the picker. The document open when
-// the app last closed comes first, as Continue reading, with the page its reader stopped at
-// (reading/positions.ts); every row says that page where one is kept. The "Storage and privacy"
+// Recent files (R01, plan §5): each document the reader opens is listed on the home screen, in this
+// browser only, unless the user turns that off. A document opened from a web address is listed by
+// its address (ADR 0011 as amended 2026-12-12), and pressing it opens that address again, so the
+// site is asked only on a press. A local entry reopens from the handle kept where the browser
+// allows (Chromium), else from the picker. The document open when the app last closed comes
+// first, as Continue reading, with the page its reader stopped at (reading/positions.ts); every
+// row says that page where one is kept. The "Storage and privacy"
 // section of the Settings dialog holds the choices, the button that clears the list and every
 // cached copy, and Forget reading positions.
 
@@ -24,6 +25,7 @@ import {
   useStoreState,
 } from "@laminapdf/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { openAddress } from "./open/address.ts";
 import { remoteUrlOf } from "./open/remote-file.ts";
 import { SESSION_KEY, stoppedAt } from "./reading/positions.ts";
 import type { Engine } from "./session.ts";
@@ -118,14 +120,19 @@ function useRecording(
   }, [closed, state.phase, platform, refresh]);
   useEffect(() => {
     if (file === undefined) return;
-    // A linked document's address is never kept (ADR 0011), and a local one only when allowed.
-    if (remoteUrlOf(file) !== undefined || !choices.rememberLocal) {
+    // Nothing is kept unless the user allows it, a linked document's address included.
+    if (!choices.rememberLocal) {
       void platform.storage.delete(SESSION_KEY).catch(reportError);
       return;
     }
     // The document closed (or another opened) before its entry was written: no record for it.
     let current = true;
-    const details = { ...(pages > 0 ? { pages } : {}), ...(fingerprint === undefined ? {} : { fingerprint }) };
+    const url = remoteUrlOf(file);
+    const details = {
+      ...(pages > 0 ? { pages } : {}),
+      ...(fingerprint === undefined ? {} : { fingerprint }),
+      ...(url === undefined ? {} : { url }),
+    };
     const record = async () => {
       const recentId = await platform.recent.add(file, details);
       if (!current) return;
@@ -200,8 +207,13 @@ function useDocumentRow(engine: Engine, entries: readonly RecentFile[]): Documen
   return { originId: rowOf(entries, open ?? lastClosed, knownId), lastClosed, know };
 }
 
-/** Reopens `entry`: from its kept handle, or the picker. */
+/** Reopens `entry`: a link through its address, a local file from its kept handle or the picker. */
 async function reopen(entry: RecentFile, platform: Platform, reader: ReaderController) {
+  // The address watcher opens it, asking first when a document with changes is open.
+  if (entry.url !== undefined) {
+    openAddress(window, entry.url);
+    return;
+  }
   const file = entry.hasHandle === true ? await platform.recent.reopen?.(entry.id) : undefined;
   return file === undefined ? reader.openFromPicker() : reader.open(file);
 }

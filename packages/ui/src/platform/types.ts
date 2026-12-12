@@ -174,7 +174,7 @@ export interface SignatureLibrary {
   clear(): Promise<void>;
 }
 
-/** A recently opened document: metadata only, never its bytes or a URL (ADR 0011 §3). */
+/** A recently opened document: metadata only, never its bytes; a linked document's address in `url` (ADR 0011 §3). */
 export interface RecentFile {
   readonly id: string;
   readonly name: string;
@@ -189,6 +189,11 @@ export interface RecentFile {
   readonly fingerprint?: string | undefined;
   /** The file is no longer where it was (the desktop checks): it can't reopen, only be removed. */
   readonly missing?: boolean | undefined;
+  /**
+   * The web address the document was opened from (ADR 0011 as amended 2026-12-12): the entry is a
+   * link's, kept by its address with no handle, and reopens by asking the site again.
+   */
+  readonly url?: string | undefined;
 }
 
 /** What `RecentFiles.add` keeps besides the file's name and size. */
@@ -197,6 +202,8 @@ export interface RecentDetails {
   readonly pages?: number | undefined;
   /** The document's fingerprint. */
   readonly fingerprint?: string | undefined;
+  /** The web address it was opened from, for a linked document: its entry is kept by that address. */
+  readonly url?: string | undefined;
 }
 
 /** The recently opened documents. */

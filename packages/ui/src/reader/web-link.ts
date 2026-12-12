@@ -37,12 +37,16 @@ export function secured(url: string): string {
 
 /** The file name a remote address shows: its last path segment, else its host. */
 export function remoteName(url: string): string {
-  const { pathname, hostname } = new URL(url);
-  const last = pathname
+  return fileNameIn(url) ?? new URL(url).hostname;
+}
+
+/** The file name an address names, its last path segment; undefined when it names only a site (`https://example.com/`). */
+export function fileNameIn(url: string): string | undefined {
+  const last = new URL(url).pathname
     .split("/")
     .filter((part) => part !== "")
     .at(-1);
-  if (last === undefined) return hostname;
+  if (last === undefined) return undefined;
   try {
     return plain(decodeURIComponent(last));
   } catch {

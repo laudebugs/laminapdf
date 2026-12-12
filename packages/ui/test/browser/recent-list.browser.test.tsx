@@ -1,6 +1,6 @@
 // The home screen's Recent list: Clear list has a home whatever the list holds, beside Continue
 // reading when that is the only document, else in the Recent section's heading. An entry whose file
-// is gone can't be opened, only removed.
+// is gone can't be opened, only removed. A document opened from a web address names its site.
 
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
@@ -146,5 +146,48 @@ describe("the row a document opens from and closes into", () => {
     );
     await page.getByRole("heading", { name: "Continue reading" }).element();
     expect(marked()).toEqual([expect.stringContaining("report.pdf")]);
+  });
+});
+
+describe("an entry opened from a web address", () => {
+  const LINK = {
+    id: "c",
+    name: "q3.pdf",
+    size: 0,
+    lastOpened: 0,
+    pages: 36,
+    hasHandle: false,
+    url: "https://files.example.org/reports/q3.pdf?token=abc",
+  };
+
+  it("names its site in place of this device, with a link icon, and never asks for the file", async () => {
+    const opened: string[] = [];
+    renderIn(
+      <RecentList
+        entries={[{ ...REPORT, hasHandle: true }, LINK]}
+        onOpen={(entry) => opened.push(entry.id)}
+        onClear={() => {}}
+        onRemove={() => {}}
+      />,
+    );
+    const meta = page.getByText("files.example.org · 36 pages");
+    await expect.element(meta).toBeVisible();
+    expect(meta.element().querySelector("svg")).not.toBeNull();
+    expect(page.getByText(/Choose the file again/).query()).toBeNull();
+    expect(page.getByRole("button", { name: "Remove q3.pdf from recent files" }).query()).toBeNull();
+    await page.getByText("q3.pdf").click();
+    expect(opened).toEqual(["c"]);
+  });
+
+  it("says its site under Continue reading too", async () => {
+    renderIn(
+      <RecentList
+        entries={[LINK]}
+        continueReading={{ entry: LINK, page: 4, pageCount: 36 }}
+        onOpen={() => {}}
+        onClear={() => {}}
+      />,
+    );
+    await expect.element(page.getByText("files.example.org · page 5 of 36")).toBeVisible();
   });
 });

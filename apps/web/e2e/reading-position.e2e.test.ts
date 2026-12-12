@@ -228,7 +228,7 @@ describe(`reading positions in ${BROWSER}`, () => {
     const { page } = watched;
     await opened(watched, "long-read.pdf");
     await readTo(page, 12, 150);
-    // The same link again, in the same browser: back at page 12; only its fingerprint was kept.
+    // The same link again, in the same browser: back at page 12; its position is kept under its fingerprint, never its address.
     const visit = async (path: string) => {
       await page.goto("about:blank");
       await page.goto(new URL(path, origin).href);

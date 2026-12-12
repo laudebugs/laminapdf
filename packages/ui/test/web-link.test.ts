@@ -1,6 +1,6 @@
 // What counts as a pasted link, and how a remote file is named (src/reader/web-link.ts).
 import { describe, expect, it } from "vitest";
-import { linkIn, remoteName, secured } from "../src/reader/web-link.ts";
+import { fileNameIn, linkIn, remoteName, secured } from "../src/reader/web-link.ts";
 
 describe("a link on its own", () => {
   it("is one https: or http: address, trimmed, kept as written", () => {
@@ -58,5 +58,14 @@ describe("what is not worth asking about", () => {
   it("names a file without control or direction characters in it", () => {
     expect(remoteName("https://example.com/q3%E2%80%AEfdp.exe")).toBe("q3fdp.exe");
     expect(remoteName("https://example.com/a%0Ab.pdf")).toBe("ab.pdf");
+  });
+});
+
+describe("the file an address names", () => {
+  it("is its last path segment, or nothing for an address that names only a site", () => {
+    expect(fileNameIn("https://example.com/reports/q3.pdf")).toBe("q3.pdf");
+    expect(fileNameIn("https://www.example.com/")).toBeUndefined();
+    expect(fileNameIn("https://www.example.com")).toBeUndefined();
+    expect(remoteName("https://www.example.com/")).toBe("www.example.com");
   });
 });

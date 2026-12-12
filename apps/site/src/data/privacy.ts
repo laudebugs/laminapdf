@@ -98,7 +98,7 @@ export const PROMISES: readonly Promise[] = [
   {
     heading: "What stays on your device, and how to clear it",
     body: [
-      "The reader keeps copies of the files you opened, so they open again without a connection. It also keeps a list of recent files: their names, sizes, page counts and when you opened them, never their contents or addresses. It also keeps your settings and its own files, so it works offline.",
+      "The reader keeps copies of the files you opened, so they open again without a connection. It also keeps a list of recent files: their names, sizes, page counts and when you opened them, never their contents. For a file opened from a web address, the list keeps that address, so you can open it again with one press; nothing on the list is fetched until you press it. Turning off Settings › Storage and privacy › Remember recent files keeps nothing about them. It also keeps your settings and its own files, so it works offline.",
       "Settings › Storage and privacy › Clear recent files and cached documents removes the copies and the list. Your browser's settings for this site remove everything.",
       "The desktop app keeps a list of the files you opened on this computer (their names, sizes and when you opened them) and adds them to your system's recent files. Clear list on its start window, or turning off Settings › Files › Remember recent files, empties both.",
     ],
@@ -106,7 +106,7 @@ export const PROMISES: readonly Promise[] = [
     proofs: [
       {
         file: "apps/web/e2e/recent-files.e2e.test.ts",
-        test: "keeps nothing about a linked document: neither its name nor its address (ADR 0011)",
+        test: "keeps nothing about a linked document while Remember recent files is off",
       },
       {
         file: "apps/web/e2e/recent-files.e2e.test.ts",

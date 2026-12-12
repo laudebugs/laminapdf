@@ -80,6 +80,12 @@ describe("pasting a link on the home screen", () => {
     expect(opened).toEqual([]);
   });
 
+  it("asks about the page at a site when the address names no file", async () => {
+    home();
+    paste("https://www.example.com/");
+    await expect.element(page.getByText("Open the page at www.example.com?")).toBeVisible();
+  });
+
   it("refuses an http: link, and offers the same address over https:", async () => {
     const { opened } = home();
     paste("http://example.com/reports/q3.pdf");

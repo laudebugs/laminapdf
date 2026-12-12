@@ -1,15 +1,18 @@
 // What the user chose to keep in this browser (Settings › Storage and privacy): whether recent
 // local files are listed, which also decides whether a large file's disk copy outlives its
 // document, and whether each document's reading position is kept, with the last document to come
-// back to. Kept in localStorage, read by the recent list and by the engine's opens. A linked file
-// is never listed: ADR 0011 keeps a document's address out of storage and the recent list.
+// back to. Kept in localStorage, read by the recent list and by the engine's opens. Remembering
+// recent files covers documents opened from a web address too: their addresses are listed with them.
 
 /** Where the choices are kept, in this browser only. */
 const STORAGE_KEY = "lamina.storage";
 
 /** What the user chose to remember. */
 export interface StorageChoices {
-  /** List local files on the home screen, and keep large files' copies for next time (default on). */
+  /**
+   * On the home screen, list the documents opened, web addresses included, and keep large files'
+   * copies (default on). The name is older than the web addresses; it is kept with the stored choice.
+   */
   readonly rememberLocal: boolean;
   /** Keep where the reader stopped in each document, and reopen it there (default on). */
   readonly rememberPositions: boolean;

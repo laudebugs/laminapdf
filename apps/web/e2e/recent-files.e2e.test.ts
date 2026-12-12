@@ -1,14 +1,15 @@
 // Recent files (todo C7b; R01), in this run's browser. A local file opened once is listed on the
 // home screen with its page count, and pressing it opens it again (from its kept handle where the
-// browser keeps one, else from the picker). With the default settings a linked `#url=` document
-// adds nothing to the browser's storage. "Clear recent files and cached documents" empties both
-// the list (IndexedDB) and the cached copies (OPFS).
+// browser keeps one, else from the picker). A linked `#url=` document is listed by its site and its
+// address (ADR 0011 as amended 2026-12-12), and its site is asked again only when its row is pressed;
+// with Remember recent files off, nothing about it is kept. "Clear recent files and cached documents"
+// empties both the list (IndexedDB) and the cached copies (OPFS).
 
 import { readFileSync } from "node:fs";
-import type { Browser, Page } from "playwright";
+import type { Browser, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { load, opened, started, WITHOUT_PICKER } from "./reader.ts";
+import { type InitScript, load, opened, started, WITHOUT_PICKER } from "./reader.ts";
 import { type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
 const origin = inject("origin");
@@ -37,6 +38,21 @@ function storedText(page: Page): Promise<string> {
     }
     return JSON.stringify(out, (_, value) => (value instanceof Blob ? "[blob]" : value));
   });
+}
+
+/** Closes the open document from the More menu. */
+async function closeDocument(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name: "Close document" }).click();
+}
+
+/** Opens Settings at Storage and privacy from the More menu, and returns the dialog. */
+async function storageSettings(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Storage and privacy" }).click();
+  return dialog;
 }
 
 /** The names in the OPFS root. */
@@ -86,17 +102,84 @@ describe(`recent files in ${BROWSER}`, () => {
     await page.close();
   });
 
-  it("keeps nothing about a linked document: neither its name nor its address (ADR 0011)", async () => {
-    const url = `${host.origin}/cors/ranges/hello.pdf`;
+  it("lists a linked document by its site, and asks the site again only when its row is pressed", async () => {
+    const path = "/cors/ranges/hello.pdf";
+    const url = `${host.origin}${path}?token=kept`;
     const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, undefined, {
       ignoreHTTPSErrors: true,
       home: false,
     });
+    const { page } = watched;
     await opened(watched, "hello.pdf");
+    await expect.poll(() => storedText(page)).toContain(url);
+    await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Close document" }).click();
+    const row = page.getByRole("button", { name: /hello\.pdf/ });
+    await expect.poll(() => row.textContent()).toContain(new URL(host.origin).host);
+    expect(await row.textContent()).not.toContain("Choose the file again");
+    // A reload lists it again and asks its site nothing.
+    const before = host.requests.filter((r) => r.path === path).length;
+    await page.reload();
+    await row.waitFor();
+    expect(host.requests.filter((r) => r.path === path)).toHaveLength(before);
+    await row.click();
+    await opened(watched, "hello.pdf");
+    expect(host.requests.filter((r) => r.path === path).length).toBeGreaterThan(before);
+    // Clear list forgets the address.
+    await page.getByRole("button", { name: "More" }).first().click();
+    await page.getByRole("menuitem", { name: "Close document" }).click();
+    await page.getByRole("button", { name: "Clear list" }).click();
+    await expect.poll(() => storedText(page)).not.toContain(host.origin);
+    await page.close();
+  });
+
+  it("keeps nothing about a linked document while Remember recent files is off", async () => {
+    const off: InitScript = {
+      script: () =>
+        localStorage.setItem("lamina.storage", JSON.stringify({ rememberLocal: false, rememberPositions: true })),
+      arg: [],
+    };
+    const url = `${host.origin}/cors/ranges/hello.pdf`;
+    const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, off, {
+      ignoreHTTPSErrors: true,
+      home: false,
+    });
+    await opened(watched, "hello.pdf");
+    // Closing writes the reading position, which comes after the open would have been recorded:
+    // once it is stored, so would the entry be.
+    await closeDocument(watched.page);
+    await expect.poll(() => storedText(watched.page)).toContain("pageCount");
     const stored = await storedText(watched.page);
     expect(stored).not.toContain("hello.pdf");
     expect(stored).not.toContain(host.origin);
     await watched.page.close();
+  });
+
+  it("forgets a listed address from Settings, by Clear and by turning Remember recent files off", async () => {
+    const url = `${host.origin}/cors/ranges/hello.pdf`;
+    const visit = async () => {
+      const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, undefined, {
+        ignoreHTTPSErrors: true,
+        home: false,
+      });
+      await opened(watched, "hello.pdf");
+      await expect.poll(() => storedText(watched.page)).toContain(url);
+      return watched.page;
+    };
+    let page = await visit();
+    await (await storageSettings(page))
+      .getByRole("button", { name: "Clear recent files and cached documents" })
+      .click();
+    await page.getByText("Recent files and cached documents cleared").waitFor();
+    expect(await storedText(page)).not.toContain(host.origin);
+    await page.close();
+    page = await visit();
+    const dialog = await storageSettings(page);
+    // The switch's input is hidden behind its drawn track: press its label, as a person does.
+    await dialog.getByText("Remember recent files", { exact: true }).click();
+    await expect.poll(() => dialog.getByRole("switch", { name: "Remember recent files" }).isChecked()).toBe(false);
+    await expect.poll(() => storedText(page)).not.toContain(host.origin);
+    await page.close();
   });
 
   it("empties the list and the cached documents from Settings", async () => {

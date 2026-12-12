@@ -22,7 +22,7 @@ import { message } from "../messages.js";
 import { usePlatform } from "../platform/context.js";
 import type { PlatformFile } from "../platform/types.js";
 import type { ReaderController } from "../state/reader-controller.js";
-import { linkIn, remoteName, secured, type WebLink } from "./web-link.js";
+import { fileNameIn, linkIn, secured, type WebLink } from "./web-link.js";
 
 /** Props of `OpenDropZone`. */
 export interface OpenDropZoneProps {
@@ -255,9 +255,7 @@ function PastedLink({
   onCancel: () => void;
 }): ReactNode {
   const { host } = new URL(link.url);
-  const question = link.secure
-    ? message("reader.open.link.ask", { name: remoteName(link.url), host })
-    : message("reader.open.link.insecure");
+  const question = link.secure ? openQuestion(link.url, host) : message("reader.open.link.insecure");
   return (
     <>
       <Icon name={link.secure ? "link" : "warning"} size={22} />
@@ -393,4 +391,12 @@ async function looksLikePdf(file: PlatformFile): Promise<boolean> {
   if (/\.pdf$/i.test(file.name)) return true;
   const head = await file.read(0, Math.min(1024, file.size));
   return String.fromCharCode(...head).includes("%PDF-");
+}
+
+/** "Open q3.pdf from example.com?", or "Open the page at example.com?" for an address that names no file. */
+function openQuestion(url: string, host: string): string {
+  const name = fileNameIn(url);
+  return name === undefined
+    ? message("reader.open.link.askPage", { host })
+    : message("reader.open.link.ask", { name, host });
 }
