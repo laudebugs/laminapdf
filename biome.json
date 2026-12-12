@@ -14,6 +14,7 @@
       "!!**/src/generated",
       "!!**/worker/generated",
       "!!apps/site/src/data/progress.json",
+      "!!apps/web/open-fonts/manifest.json",
       "!!**/schemas/*.schema.json",
       "!!**/pnpm-lock.yaml"
     ]
