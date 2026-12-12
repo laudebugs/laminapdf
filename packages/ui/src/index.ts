@@ -15,6 +15,7 @@ export {
   zoomArgs,
 } from "./commands/args.js";
 export { desktopCommands, registerDesktopCommands } from "./commands/desktop-commands.js";
+export { menuIcon } from "./commands/menu-entry.js";
 export {
   matchText,
   type Rankable,
@@ -34,7 +35,6 @@ export {
   useCommands,
   useShortcutMap,
 } from "./commands/react.js";
-export { menuIcon } from "./commands/menu-entry.js";
 export {
   readerCommands,
   registerReaderCommands,
