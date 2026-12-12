@@ -177,7 +177,7 @@ describe(`recent files in ${BROWSER}`, () => {
     const dialog = await storageSettings(page);
     // The switch's input is hidden behind its drawn track: press its label, as a person does.
     await dialog.getByText("Remember recent files", { exact: true }).click();
-    expect(await dialog.getByRole("switch", { name: "Remember recent files" }).isChecked()).toBe(false);
+    await expect.poll(() => dialog.getByRole("switch", { name: "Remember recent files" }).isChecked()).toBe(false);
     await expect.poll(() => storedText(page)).not.toContain(host.origin);
     await page.close();
   });
