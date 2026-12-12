@@ -37,7 +37,7 @@ They then asked for an **outlined** kind besides the tinted one, for **Delete** 
 - Secondary buttons on `button-tint`, semibold, with no border; the high-contrast theme and palette keep a `control-border` edge
 - A new `outline` variant: no fill, a `text-3` edge, semibold
 - `danger` buttons outlined in `danger`, semibold; the comment inspector's grey override removed
-- Toggles semibold in `text` on and off, so they need no hidden bold copy; an icon required on every `ToggleButton`, or a colour dot for a colour choice
+- Toggles semibold on and off (`text` when off, `accent` when on), so they need no hidden bold copy; an icon required on every `ToggleButton`, or a colour dot for a colour choice
 - Icons drawn for Bold, Italic, Match case, Whole words, solid and dashed borders, Web (globe) and Hex, and given to every toggle that lacked one
 - Show password as a standard toggle with the eye icon
 
@@ -58,7 +58,7 @@ They then asked for an **outlined** kind besides the tinted one, for **Delete** 
 
 - [ ] In every palette, light and dark, a secondary button is tinted, borderless and semibold, and its label passes 4.5:1
 - [ ] Every toggle shows an icon (or a colour dot) before its label; none changes width when turned on
-- [ ] Delete buttons have a red outline
+- [ ] Delete buttons with a label have a red outline (icon-only buttons, such as the Organise toolbar's Delete, keep the icon button's look)
 
 ## Post-merge checks
 

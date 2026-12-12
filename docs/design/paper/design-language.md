@@ -37,7 +37,7 @@ Contrast ratios are WCAG 2.x relative-luminance ratios. `@laminapdf/tokens` reco
 | `accent-strong` | `#16454B` | Link hover; primary hover | ground 9.63 · white on it 10.57 |
 | `on-accent` | `#FFFFFF` | Text on `accent` | 7.58 |
 | `accent-tint` | `#E1E6E3` | Selected rows and pressed toggles (= `accent` 12% over `surface`) | text 13.32 · accent 6.00 |
-| `button-tint` | `#DDE2DD` | Secondary buttons (= `accent` 12% over `ground`; U9o) | text 12.81 |
+| `button-tint` | `#DDE2DD` | Secondary buttons (= `accent` 12% over `ground`; U9o) | text 12.81 · ⚠ ground 1.2 · surface 1.25 (see Borders, §4) |
 | `selection-tint` | `#CEDBDD` | Text selection on an Original page (= `accent` 22% over white) | page ink 10.91 · ⚠ vs white page 1.42 (see note 1) |
 | `focus` | `#1F5C63` | Focus ring: same as `accent` | ground 6.91 · surface 7.21 · gutter 6.16 · accent-tint 6.00 |
 | `danger` | `#9B2335` | Destructive actions ("Delete highlight"), errors | ground 7.12 · surface 7.44 · white 7.82 |
@@ -350,7 +350,7 @@ Rules:
 
 **Radius:** `3` shortcut chips, appearance-chip previews · `4` buttons, inputs, rows, swatches tiles · `6` floating panels (selection toolbar, palette, dialog), appearance chips, phone bar buttons · `12` bottom sheet top corners · `height / 2` pills and circles (colour swatches, avatar, page pill). `10` is only the drawn macOS window; the drawn Windows and Linux frames use `8` **(proposed)**.
 
-**Borders:** 1 px everywhere. `hairline` separates regions (top bar bottom, rail right, inspector left, status bar top, secondary toolbar bottom, toolbar dividers 1×18 px). `control-border` on anything you type into or press that has no other boundary. Selected state: 2 px `accent` underline (modes, tabs) or 1 px `accent` border + `accent-tint` fill (toggles).
+**Borders:** 1 px everywhere. `hairline` separates regions (top bar bottom, rail right, inspector left, status bar top, secondary toolbar bottom, toolbar dividers 1×18 px). `control-border` on anything you type into or press that has no other boundary. **Exception (decided, U9o):** a secondary button's `button-tint` fill is its boundary, though only about 1.2:1 against `ground`: the owner chose borderless tinted buttons on 2026-12-11, its 600 label names it as a button (WCAG 1.4.11 asks 3:1 only of what is needed to identify a control), and the high-contrast theme and palette keep its `control-border` edge. Selected state: 2 px `accent` underline (modes, tabs) or 1 px `accent` border + `accent-tint` fill (toggles).
 
 **Shadows** only on the page sheet and on short-lived floating layers. Panels never have shadows.
 
@@ -1479,7 +1479,7 @@ Four separate settings in View settings: **Mode** (Light, Dark, Match this devic
 ### 8.9 Accessibility checklist (WCAG 2.2 AA)
 
 - [ ] Text ≥ 4.5:1 (including 12 px `muted` labels) on the ground it sits on; check `muted` on `gutter` (4.74) and on `pressed` (use `text-3`)
-- [ ] Control boundaries, focus rings, selected states ≥ 3:1; never `hairline`/`chip-border` as the only boundary
+- [ ] Control boundaries, focus rings, selected states ≥ 3:1; never `hairline`/`chip-border` as the only boundary (a secondary button's tint is the one exception, §4)
 - [ ] Visible `:focus-visible` ring on every focusable element; one ring drawn on every board; focus never hidden under sticky bars or sheets (2.4.11)
 - [ ] Targets ≥ 24×24 desktop, ≥ 44×44 touch (2.5.8)
 - [ ] Real `<button>`, `<input>`, `<label>`, `<nav>`, `<aside aria-label>`; `aria-label` on icon-only buttons; `aria-hidden` on SVGs
