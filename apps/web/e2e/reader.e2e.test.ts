@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { env } from "node:process";
 import { getLocal } from "@laminapdf/test-utils/wrangler-dev";
-import type { Browser, Page } from "playwright";
+import { type Browser, type Page, request } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
 import {
@@ -86,12 +86,89 @@ describe("what the server sends", () => {
     expectHeaders(response);
   });
 
-  it("the built page has no inline script or style, and the Worker no code", () => {
+  it("the built page has no inline script or style, and the Worker answers only the open-fonts mirror", () => {
     const html = readFileSync(new URL("dist/index.html", APP), "utf8");
     for (const [, attributes = ""] of html.matchAll(/<script([^>]*)>/g)) expect(attributes).toContain("src=");
     expect(html).not.toMatch(/<style|\sstyle=/);
-    // A `main` script would answer requests itself, and _headers doesn't apply to its responses.
-    expect(readFileSync(new URL("wrangler.jsonc", APP), "utf8")).not.toMatch(/"main"\s*:/);
+    // A script answers requests itself, and _headers doesn't apply to its responses: ADR 0011 §1 lets it
+    // answer the mirror's two paths and no others, in both Workers.
+    const lines = readFileSync(new URL("wrangler.jsonc", APP), "utf8").split("\n");
+    const config = JSON.parse(lines.filter((line) => !line.trim().startsWith("//")).join("\n"));
+    const mirror = ["/open-fonts.json", "/open-fonts/*"];
+    for (const worker of [config, config.env.staging]) {
+      expect(worker.main).toBe("worker/index.ts");
+      expect(worker.assets.run_worker_first).toEqual(mirror);
+    }
+  });
+});
+
+describe("the open fonts the Worker serves from its bucket", () => {
+  /** The first font file the index lists, as a path. */
+  async function aFontPath(): Promise<string> {
+    const index = (await (await get(origin, "/open-fonts.json")).json()) as {
+      families: { folder: string; id: string; faces: string[]; subsets: string[] }[];
+    };
+    const family = index.families[0];
+    if (family === undefined) throw new Error("the index lists no family");
+    return `/${family.folder}${family.id}-${family.subsets[0]}-${family.faces[0]}.woff`;
+  }
+
+  it("serves the index as JSON, revalidated on every load, with the reader's headers", async () => {
+    const response = await get(origin, "/open-fonts.json");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("cache-control")).toBe(HTML_CACHE);
+    expectHeaders(response);
+  });
+
+  it("serves a font file as a font, cached for good, with the reader's headers", async () => {
+    const response = await get(origin, await aFontPath());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("font/woff");
+    expect(response.headers.get("cache-control")).toBe(ASSET_CACHE);
+    expectHeaders(response);
+  });
+
+  it("lets no other site use a font: same-origin only, and no Access-Control-Allow-Origin whoever asks", async () => {
+    const api = await request.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const response = await api.get(new URL(await aFontPath(), origin).href, {
+        headers: { Origin: "https://example.com" },
+      });
+      expect(response.status()).toBe(200);
+      expect(response.headers()["cross-origin-resource-policy"]).toBe("same-origin");
+      expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  it("answers a file the bucket lacks with a 404 of its own, never the app's page", async () => {
+    for (const path of [
+      "/open-fonts/nothing-1.0.0/nothing-latin-400-normal.woff",
+      "/open-fonts/anything",
+      "/open-fonts/",
+    ]) {
+      const response = await get(origin, path);
+      expect(response.status, path).toBe(404);
+      expect(response.headers.get("content-type"), path).toContain("text/plain");
+      expect(await response.text(), path).not.toContain('<div id="app">');
+    }
+  });
+
+  it("answers only GET and HEAD", async () => {
+    const api = await request.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const response = await api.post(new URL("/open-fonts.json", origin).href, { data: "x" });
+      expect(response.status()).toBe(405);
+      expect(response.headers().allow).toBe("GET, HEAD");
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  it("ships no font file in the build: a deploy uploads none", () => {
+    expect(readdirSync(new URL("dist/", APP)).filter((name) => name.startsWith("open-fonts"))).toEqual([]);
   });
 });
 

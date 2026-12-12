@@ -31,7 +31,7 @@
 The owner decided on 2026-12-12:
 
 - **The cut:** the 250 most popular families by monthly npm downloads of their `@fontsource/*` package (about 92% of all downloads, 248 of them under OFL-1.1 or Apache-2.0), not the whole library of 2,181. The sync takes the ranking from npm's download counts, and the manifest lists the families it chose, so a change to the cut is a reviewed change to the manifest. The bucket is `lamina-pdf-open-fonts`, created by the owner on 2026-12-12; staging reads the same versioned paths.
-- **Lato and the other fonts that reserve a name:** allowed. The OFL lets anyone redistribute an unmodified font under its reserved name; the reserved name only binds modified versions, and the mirror serves each file as Fontsource built it. The sync still refuses a licence other than OFL-1.1 or Apache-2.0.
+- **Lato and the other fonts that reserve a name:** allowed. U9c refused them because the reader saves a subset of the font inside people's PDFs. The [OFL FAQ](https://openfontlicense.org/ofl-faq/) says a font may be embedded in a document in full or as a subset, and that the restrictions on modifying and redistributing a font don't apply then; the mirror itself serves each file as Fontsource built it. The sync still refuses a licence other than OFL-1.1 or Apache-2.0, and a package whose integrity hash doesn't match.
 
 ## Scope
 
@@ -65,7 +65,7 @@ The owner decided on 2026-12-12:
 - [ ] A file set in a subset of Space Mono offers the whole font in the edit-text inspector, and saving keeps the new letters in Space Mono
 - [ ] Every request the reader makes for fonts goes to its own origin (the e2e network check)
 - [ ] A request for a font file with `Origin: https://example.com` gets no `Access-Control-Allow-Origin`, and the response carries `Cross-Origin-Resource-Policy: same-origin` (a test)
-- [ ] The sync refuses a package whose integrity hash doesn't match, whose licence isn't OFL-1.1 or Apache-2.0, or whose licence reserves a font name
+- [ ] The sync refuses a package whose integrity hash doesn't match or whose licence isn't OFL-1.1 or Apache-2.0
 - [ ] A deploy uploads no font files
 
 ## Post-merge checks

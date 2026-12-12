@@ -117,21 +117,12 @@ catalogs:
     # API reference and typecheck use it. dependency-cruiser's `packageExtensions` pin below
     # names the same version: change both together.
     typescript: 6.0.3
-  # The open-fonts mirror (todo U9c, issue #1081): apps/web's build copies these packages' WOFF
-  # files onto the reader's own origin, for the edit-text inspector to get a file's open-source font
-  # whole. Each is OFL-1.1, with no Reserved Font Name; apps/web/plugins/open-fonts.ts refuses any
-  # other. Dev-only, since they're build inputs; the files themselves ship. Pinned to a release at
-  # least two weeks old when added; pnpm checks each tarball against the lockfile's integrity.
+  # A fixture for the reader's own tests (todo U9i): apps/web's e2e suite puts this family's WOFF files
+  # in a local R2 bucket, standing in for the mirror, which the sync job fills from the manifest in
+  # apps/web/open-fonts/. Dev-only. Pinned to a release at least two weeks old when added; pnpm checks
+  # the tarball against the lockfile's integrity.
   open-fonts:
-    "@fontsource/carlito": 5.3.0
-    "@fontsource/eb-garamond": 5.3.0
-    "@fontsource/inter": 5.3.0
-    "@fontsource/montserrat": 5.3.0
     "@fontsource/noto-sans": 5.3.0
-    "@fontsource/noto-serif": 5.3.0
-    "@fontsource/open-sans": 5.3.0
-    "@fontsource/poppins": 5.3.0
-    "@fontsource/roboto": 5.3.0
 
 # Fail installs on the wrong Node version instead of warning.
 engineStrict: true

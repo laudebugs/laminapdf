@@ -71,4 +71,30 @@ describe(`offline in ${BROWSER}`, () => {
     expect(watched.foreign).toEqual([]);
     await page.close();
   });
+
+  it("keeps the open fonts' index once it was fetched, and the last one if the network fails", async () => {
+    const { page } = await load(browser, origin, "/", WITHOUT_PICKER, {
+      ignoreHTTPSErrors: true,
+      viewport: { width: 1280, height: 800 },
+    });
+    await controlled(page);
+    const index = () =>
+      page.evaluate(async () => {
+        const response = await fetch("/open-fonts.json");
+        return response.ok ? ((await response.json()) as { families: { id: string }[] }).families.map((f) => f.id) : [];
+      });
+    // Online, the index comes from the Worker; the service worker keeps it as it passes.
+    const online = await index();
+    expect(online).toContain("noto-sans");
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async () => (await caches.keys()).length > 0 && (await caches.match("/open-fonts.json")) !== undefined,
+        ),
+      )
+      .toBe(true);
+    await page.context().setOffline(true);
+    expect(await index()).toEqual(online);
+    await page.close();
+  });
 });
