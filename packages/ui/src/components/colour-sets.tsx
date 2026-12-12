@@ -16,7 +16,7 @@ import { Popover, PopoverTrigger } from "../overlays/popover.js";
 import { CustomPicker, type CustomSwatch } from "./swatches.js";
 
 /** One colour of a set: its name and its value as `#rrggbb` in lower case. */
-export interface NamedColour {
+interface NamedColour {
   readonly name: string;
   readonly hex: string;
 }
