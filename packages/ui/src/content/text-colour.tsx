@@ -1,7 +1,7 @@
 // The text colour field of Edit's inspectors: a colour button opening the text colour's sets, and
 // Pick a colour… for any other.
 import type { ReactNode } from "react";
-import { type ColourSet, ColourSets } from "../components/colour-sets.js";
+import { type ColourSet, ColourSetsField } from "../components/colour-sets.js";
 import { laterMessage } from "../later-messages.js";
 import {
   CONTENT_COLOURS,
@@ -29,7 +29,7 @@ function colourSets(): readonly ColourSet[] {
 
 /** `paint` as `#rrggbb`: a content colour's value, or the colour the person chose. */
 function hexOf(paint: ContentPaint): string {
-  return isCustomColour(paint) ? paint.toLowerCase() : hexOfRgb(CONTENT_RGB[paint]);
+  return isCustomColour(paint) ? paint : hexOfRgb(CONTENT_RGB[paint]);
 }
 
 /** Props of `TextColourField`. */
@@ -44,11 +44,12 @@ export interface TextColourFieldProps {
 /** "Colour": the text's colour, opening the sets and the picker. */
 export function TextColourField({ value, onChange, isDisabled }: TextColourFieldProps): ReactNode {
   return (
-    <ColourSets
+    <ColourSetsField
       label={laterMessage("content.colour")}
       sets={colourSets()}
       value={value === undefined ? undefined : hexOf(value)}
       onChange={(hex) => {
+        // Set colours and picked ones alike come as `#rrggbb`; the check narrows it to a CustomColour.
         if (!isDisabled && isCustomColour(hex)) onChange(hex);
       }}
       unknownLabel={laterMessage("content.colour.file")}

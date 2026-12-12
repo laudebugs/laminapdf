@@ -29,13 +29,17 @@ function Field({ initial, chosen }: { initial: ContentPaint | undefined; chosen:
 const button = () => page.getByRole("button", { name: /^Colour/ });
 
 describe("the text colour field", () => {
-  it("names the colour in use, a colour of no set by its hex value, and an unknown one as the file's", async () => {
+  it("names the colour in use by its name", async () => {
     renderIn(<Field initial="teal" chosen={[]} />);
     await expect.element(button()).toHaveAccessibleName("Colour Teal");
-    cleanup();
+  });
+
+  it("names a colour of no set by its hex value", async () => {
     renderIn(<Field initial="#12ab9f" chosen={[]} />);
     await expect.element(button()).toHaveAccessibleName("Colour #12AB9F");
-    cleanup();
+  });
+
+  it("says a colour it can't read is as in the file", async () => {
     renderIn(<Field initial={undefined} chosen={[]} />);
     await expect.element(button()).toHaveAccessibleName("Colour As in the file");
   });
