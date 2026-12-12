@@ -86,10 +86,18 @@ describe("parseZoom", () => {
 });
 
 describe("parseUrl and parseChoice", () => {
-  it("takes web addresses only", () => {
+  it("takes secure web addresses only", () => {
     expect(value(parseUrl(" https://example.com/a.pdf "))).toBe("https://example.com/a.pdf");
     expect(error(parseUrl("file:///etc/passwd"))).toContain("https://");
     expect(error(parseUrl("example.com"))).toContain("https://");
+    expect(error(parseUrl("http://example.com/a.pdf"))).toBe(
+      "Lamina PDF opens only secure addresses: start with https://.",
+    );
+  });
+
+  it("says where the file will come from before anything is fetched", () => {
+    const parsed = parseUrl("https://example.com/reports/q3.pdf");
+    expect(parsed.ok && parsed.summary).toBe("Open q3.pdf from example.com");
   });
 
   it("takes a choice by its label or its value", () => {
@@ -260,6 +268,15 @@ describe("the reader's commands", () => {
     const able = readerCommandsFor({ platform: fakePlatform({ flags: { canOpenUrl: true } }), actions }).context;
     expect(registry.availability("file.open-url", without).state).toBe("hidden");
     expect(registry.availability("file.open-url", able).state).toBe("available");
+  });
+
+  it("give Open from URL the shortcut Mod+Shift+L, which no other command has", () => {
+    const openUrl = commands.find((c) => c.id === "file.open-url");
+    expect(openUrl?.shortcuts?.map((shortcut) => shortcut.other)).toEqual(["Mod+Shift+L"]);
+    const holders = commands.filter((c) =>
+      c.shortcuts?.some((shortcut) => shortcut.other === "Mod+Shift+L" || shortcut.mac === "Mod+Shift+L"),
+    );
+    expect(holders.map((c) => c.id)).toEqual(["file.open-url"]);
   });
 
   it("name the save command for the platform", () => {

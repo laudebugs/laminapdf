@@ -35,10 +35,10 @@ import type {
 import type {
   DebugBackend,
   ExternalStore,
+  LinkProblem,
   OpenedDocument,
   Platform,
   PlatformFile,
-  RemoteFailureReason,
   RepairKind,
   SaveResult,
 } from "@laminapdf/ui";
@@ -121,7 +121,7 @@ export interface EngineState {
   /** For #debug: the backend's name and version, and how long the open took to paint page 1. */
   readonly timing: { readonly backend: string; readonly firstPageMs: number } | undefined;
   /** Why the address's `#url=` link can't be opened, until another document opens or the reader closes. */
-  readonly linkProblem: Exclude<RemoteFailureReason, "cors"> | undefined;
+  readonly linkProblem: LinkProblem | undefined;
   /** A web or email link in the document waiting for the reader to confirm it (R07). */
   readonly externalLink: OpenableLink | undefined;
   /** The open document's fingerprint, the key of its reading position. */
@@ -323,7 +323,7 @@ export class Engine implements ExternalStore<EngineState> {
    * Shows why the address's link can't be opened, in place of the home screen, once the close
    * guard lets the open document go; resolves whether it did.
    */
-  async showLinkProblem(problem: Exclude<RemoteFailureReason, "cors">): Promise<boolean> {
+  async showLinkProblem(problem: LinkProblem): Promise<boolean> {
     if (!(await this.reader.requestClose())) return false;
     this.#set({ linkProblem: problem });
     return true;

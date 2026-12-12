@@ -5,7 +5,7 @@
 // the page for a link the reader can't open or a host that refuses it.
 
 import { Icon } from "@laminapdf/icons/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "../components/button.js";
 import { Notice } from "../components/notice.js";
 import { message } from "../messages.js";
@@ -139,7 +139,10 @@ export function OpenFailure({ error, detail, onTryAnother, onCopy }: OpenFailure
  * Why a link's document can't be opened: the host refused to let this page read it (`cors`,
  * which the browser can't tell apart from being offline), or the link's address is unusable.
  */
-export type RemoteFailureReason = "cors" | "not-encoded" | "not-absolute" | "insecure" | "scheme";
+export type RemoteFailureReason = "cors" | "web-page" | "not-pdf" | LinkProblem;
+
+/** Why a link's address is unusable, before any request is made. */
+export type LinkProblem = "not-encoded" | "not-absolute" | "insecure" | "scheme";
 
 /** Props of `RemoteFailure`. */
 export interface RemoteFailureProps {
@@ -176,6 +179,49 @@ function Address({ url }: { url: string }): ReactNode {
 }
 
 /**
+ * The page for an address that answered, but not with a PDF: a web page (which opens in a new tab
+ * from here, as the site shows it) or a file that doesn't start as a PDF does. Nothing was run or kept.
+ */
+function NotAPdfPage({
+  ref,
+  reason,
+  url,
+  onHome,
+}: {
+  ref: Ref<HTMLDivElement>;
+  reason: "web-page" | "not-pdf";
+  url: string | undefined;
+  onHome: () => void;
+}): ReactNode {
+  const webPage = reason === "web-page";
+  return (
+    <div ref={ref} role="alert" className="paper-failure">
+      <Icon name={webPage ? "warning" : "close"} size={32} />
+      <h2 className="paper-failure-title">{message(`remote.${reason}.title`)}</h2>
+      <p className="paper-failure-body">{message(`remote.${reason}`)}</p>
+      {url === undefined ? null : <Address url={url} />}
+      <div className="paper-failure-actions">
+        {webPage && url !== undefined ? (
+          <a
+            className="paper-button"
+            data-variant="primary"
+            data-size={32}
+            href={url}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            {message("remote.cors.open")}
+          </a>
+        ) : null}
+        <Button variant={webPage ? "ghost" : "primary"} onPress={onHome}>
+          {message("remote.home")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The page the canvas holds when a link's document can't be opened (R01's "site blocks
  * reading", and an unusable link); announced, its primary action focused.
  */
@@ -185,6 +231,9 @@ export function RemoteFailure({ reason, url, onRetry, onChooseFile, onHome }: Re
   useEffect(() => {
     page.current?.querySelector<HTMLElement>("[data-variant='primary']")?.focus();
   }, [reason]);
+  if (reason === "web-page" || reason === "not-pdf") {
+    return <NotAPdfPage ref={page} reason={reason} url={url} onHome={onHome ?? onChooseFile} />;
+  }
   if (reason !== "cors") {
     return (
       <div ref={page} role="alert" className="paper-failure">

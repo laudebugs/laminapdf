@@ -9,7 +9,11 @@
 //   the worker fills the ranges asked for and draws again;
 // - readahead, a byte budget (least recently used blocks go first) and progress;
 // - a cap on the whole download a server without range support makes, until large files can be
-//   streamed to OPFS.
+//   streamed to OPFS;
+// - a check that the file is a PDF, since an address can name anything: it must hold `%PDF-` in
+//   its first 1,024 bytes (a local file is more lenient, as damaged PDFs are common there), and a
+//   web page is stopped before it downloads. Nothing fetched is ever run: the bytes only go to the
+//   PDF reader as data.
 
 import type { ByteRange, RenderSource } from "@laminapdf/render";
 import { httpRangeSource, isLaminaPdfError, LaminaPdfError, type RangeSource } from "@laminapdf/sdk";
@@ -41,10 +45,54 @@ export interface HttpRangeByteSourceOptions {
 
 const DEFAULTS = { blockSize: 65_536, readahead: 1, cacheBytes: 64 * 1024 * 1024, maxWholeBytes: 256 * 1024 * 1024 };
 
-/** What the source's fetch reports: bytes received, and that the server sent the whole file. */
+/** What the source's fetch reports: bytes received, that the server sent the whole file, and the first answer's type. */
 interface FetchHooks {
   readonly received: (bytes: number) => void;
   readonly whole: () => void;
+  readonly typed: (contentType: string | null) => void;
+}
+
+/** How far into a file the PDF header may start (ISO 32000-2 §7.5.2 allows it within the first 1,024 bytes). */
+const HEADER_WINDOW = 1024;
+
+/** Whether `bytes` hold `%PDF-` within the first {@link HEADER_WINDOW} of them. */
+function hasPdfHeader(bytes: Uint8Array): boolean {
+  const end = Math.min(bytes.length, HEADER_WINDOW) - 4;
+  for (let at = 0; at < end; at++) {
+    if (
+      bytes[at] === 0x25 &&
+      bytes[at + 1] === 0x50 &&
+      bytes[at + 2] === 0x44 &&
+      bytes[at + 3] === 0x46 &&
+      bytes[at + 4] === 0x2d
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a `Content-Type` says the answer is a web page. */
+function isWebPage(contentType: string | null): boolean {
+  return contentType !== null && /^(text\/html|application\/xhtml\+xml)\b/i.test(contentType.trim());
+}
+
+/**
+ * The error for an address that isn't a PDF: `web-page` when the server said it sent HTML,
+ * `no-header` when the file doesn't start like a PDF. The type is a hint for the message only: a
+ * server can say anything, so the header decides.
+ */
+function notPdf(reason: "web-page" | "no-header", contentType: string | null): LaminaPdfError {
+  return new LaminaPdfError({
+    code: "not-pdf",
+    kind: "input",
+    message:
+      reason === "web-page"
+        ? "the address is a web page, not a PDF"
+        : "the file does not start like a PDF: no %PDF- in its first 1,024 bytes",
+    data: { reason, contentType },
+    docsUrl: docsUrl("not-pdf"),
+  });
 }
 
 /**
@@ -63,6 +111,12 @@ function privateFetch(base: typeof fetch, noStore: boolean, maxWholeBytes: numbe
       ...(noStore ? { cache: "no-store" } : {}),
     });
     const whole = response.status === 200;
+    hooks.typed(response.headers.get("Content-Type"));
+    if (whole && isWebPage(response.headers.get("Content-Type"))) {
+      // A page isn't downloaded to be told it isn't a PDF.
+      await response.body?.cancel();
+      throw notPdf("web-page", response.headers.get("Content-Type"));
+    }
     if (whole) {
       const length = Number(response.headers.get("Content-Length") ?? Number.NaN);
       if (Number.isFinite(length) && length > maxWholeBytes) {
@@ -73,6 +127,9 @@ function privateFetch(base: typeof fetch, noStore: boolean, maxWholeBytes: numbe
     }
     if (response.body === null) return response;
     let total = 0;
+    // A whole answer starts at the file's first byte: its first 1,024 are held until they say
+    // whether it is a PDF, so a large non-PDF stops there, not at the size cap.
+    const head = new SniffedHead(whole);
     const counted = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
@@ -81,14 +138,49 @@ function privateFetch(base: typeof fetch, noStore: boolean, maxWholeBytes: numbe
             controller.error(tooLarge(total, maxWholeBytes));
             return;
           }
+          if (head.refuses(chunk)) {
+            controller.error(notPdf("no-header", response.headers.get("Content-Type")));
+            return;
+          }
           hooks.received(chunk.length);
           controller.enqueue(chunk);
+        },
+        flush(controller) {
+          if (head.refusesAtEnd()) controller.error(notPdf("no-header", response.headers.get("Content-Type")));
         },
       }),
     );
     const { status, statusText, headers } = response;
     return new Response(counted, { status, statusText, headers });
   };
+}
+
+/** The first {@link HEADER_WINDOW} bytes of a whole answer, kept until they can be judged. */
+class SniffedHead {
+  readonly #active: boolean;
+  #bytes = new Uint8Array(0);
+  #judged = false;
+
+  constructor(active: boolean) {
+    this.#active = active;
+  }
+
+  /** Takes the next chunk; true once the head is complete and holds no PDF header. */
+  refuses(chunk: Uint8Array): boolean {
+    if (!this.#active || this.#judged) return false;
+    const joined = new Uint8Array(this.#bytes.length + chunk.length);
+    joined.set(this.#bytes);
+    joined.set(chunk, this.#bytes.length);
+    this.#bytes = joined;
+    if (joined.length < HEADER_WINDOW) return false;
+    this.#judged = true;
+    return !hasPdfHeader(joined);
+  }
+
+  /** At the end of a short answer: true when what arrived holds no PDF header. */
+  refusesAtEnd(): boolean {
+    return this.#active && !this.#judged && !hasPdfHeader(this.#bytes);
+  }
 }
 
 function tooLarge(size: number, budget: number): LaminaPdfError {
@@ -101,9 +193,10 @@ function tooLarge(size: number, budget: number): LaminaPdfError {
   });
 }
 
-/** httpRangeSource reports a throwing fetch as `fetch-failed`; the cap's own error is its cause. */
-function unwrapCap(e: unknown): unknown {
-  return isLaminaPdfError(e, "fetch-failed") && isLaminaPdfError(e.cause, "source-budget-exceeded") ? e.cause : e;
+/** httpRangeSource reports a throwing fetch as `fetch-failed`; the cap's and the PDF check's own errors are its cause. */
+function unwrapCause(e: unknown): unknown {
+  if (!isLaminaPdfError(e, "fetch-failed")) return e;
+  return isLaminaPdfError(e.cause, "source-budget-exceeded") || isLaminaPdfError(e.cause, "not-pdf") ? e.cause : e;
 }
 
 /** A remote file as a `RangeSource` (for Lamina PDF) and a `RenderSource` (for the render backend). */
@@ -137,12 +230,13 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
    * source. A server that ignores `Range` sends the whole file, which is kept.
    *
    * @throws LaminaPdfError `fetch-failed` (`data.reason` `network` covers a refused CORS check,
-   *   which the browser doesn't tell apart from being offline), `source-changed`,
-   *   `source-budget-exceeded`, or the signal's reason.
+   *   which the browser doesn't tell apart from being offline), `not-pdf` (`data.reason`
+   *   `web-page` or `no-header`), `source-changed`, `source-budget-exceeded`, or the signal's reason.
    */
   static async open(url: string, options: HttpRangeByteSourceOptions = {}): Promise<HttpRangeByteSource> {
     let whole = false;
     let received = 0;
+    let contentType: string | null = null;
     let source: HttpRangeByteSource | undefined;
     const fetcher = privateFetch(
       options.fetch ?? fetch,
@@ -156,6 +250,9 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
         whole: () => {
           whole = true;
         },
+        typed: (type) => {
+          contentType ??= type;
+        },
       },
     );
     const inner = await httpRangeSource(url, {
@@ -163,12 +260,17 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
       blockSize: options.blockSize ?? DEFAULTS.blockSize,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }).catch((e: unknown) => {
-      throw unwrapCap(e);
+      throw unwrapCause(e);
     });
     source = new HttpRangeByteSource(inner, options);
     source.#loaded = received;
     // The probe's answer was the file: httpRangeSource holds it, and this reads it back once.
     if (whole) source.#whole = await inner.read(0, inner.size);
+    // The probe was the file's tail: its start comes from the first block, which the cache keeps
+    // for the first read a reader makes.
+    if (source.#whole === undefined) await source.fill([[0, Math.min(HEADER_WINDOW, source.size)]], options.signal);
+    const start = source.readSync(0, Math.min(HEADER_WINDOW, source.size)) ?? new Uint8Array();
+    if (!hasPdfHeader(start)) throw notPdf(isWebPage(contentType) ? "web-page" : "no-header", contentType);
     source.#progress();
     return source;
   }
@@ -276,7 +378,7 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
         this.#progress();
       },
       (e: unknown) => {
-        throw unwrapCap(e);
+        throw unwrapCause(e);
       },
     );
     const done = fetching.finally(() => {

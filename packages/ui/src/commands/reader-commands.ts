@@ -63,6 +63,21 @@ const viewerRun = (act: (viewer: ViewerControls, state: ViewerSlice) => void) =>
 
 export const title = (id: CommandId) => message(`command.${id}` as Parameters<typeof message>[0]);
 
+/** Open from URL: the web reader's, which registers the action; the palette takes the address in its own field. */
+function openUrlCommand(): AnyCommand {
+  return delegated({
+    id: "file.open-url",
+    title: title("file.open-url"),
+    keywords: ["link", "web", "address"],
+    group: "file",
+    icon: "link",
+    shortcuts: [keys("global", "Mod+Shift+L")],
+    requires: "canOpenUrl",
+    home: ["home"],
+    args: urlArgs(),
+  });
+}
+
 /** The reader's commands, built in the catalogue's words. */
 /** Opening files and unlocking them. */
 function fileOpenCommands(): AnyCommand[] {
@@ -92,16 +107,7 @@ function fileOpenCommands(): AnyCommand[] {
           ? message("command.reason.noDocument")
           : true,
     }),
-    delegated({
-      id: "file.open-url",
-      title: title("file.open-url"),
-      keywords: ["link", "web"],
-      group: "file",
-      icon: "link",
-      requires: "canOpenUrl",
-      home: ["home"],
-      args: urlArgs(),
-    }),
+    openUrlCommand(),
     delegated({
       id: "file.open-recent",
       title: title("file.open-recent"),

@@ -82,6 +82,7 @@ import { clearDocumentCache } from "./offline/document-cache.ts";
 import { useInstall } from "./offline/install.tsx";
 import { useOffline } from "./offline/offline.tsx";
 import type { AppUpdates } from "./offline/updates.ts";
+import { openAddress } from "./open/address.ts";
 import { remoteUrlOf } from "./open/remote-file.ts";
 import type { PageInfo } from "./outline.ts";
 import { type Output, type OutputCommand, useOutput } from "./output.tsx";
@@ -300,6 +301,9 @@ function useReaderCommands(
       actions: {
         ...shellActions(shell.layout, shell.modes, { rail }),
         "palette.open": shell.openPalette,
+        "file.open-url": (url) => {
+          if (typeof url === "string") openAddress(window, url);
+        },
         ...app.actions,
         ...(viewer === undefined ? {} : documentActions),
         "privacy.network-activity": () => shell.layout.openInspector({ id: NETWORK_PANEL, selection: false }),
@@ -394,6 +398,16 @@ function Failure({
         reason="cors"
         url={url}
         onRetry={() => void reader.open(file)}
+        onChooseFile={() => void reader.openFromPicker()}
+      />
+    );
+  }
+  if (url !== undefined && error.code === "not-pdf") {
+    return (
+      <RemoteFailure
+        reason={error.data?.reason === "web-page" ? "web-page" : "not-pdf"}
+        url={url}
+        onHome={() => void reader.requestClose()}
         onChooseFile={() => void reader.openFromPicker()}
       />
     );
@@ -662,7 +676,13 @@ function Canvas({
   return (
     <>
       {phase === "empty" && linkProblem === undefined ? (
-        <OpenDropZone reader={reader} keys={KEYS} focusHeading={closed} busy={opening}>
+        <OpenDropZone
+          reader={reader}
+          keys={KEYS}
+          focusHeading={closed}
+          busy={opening}
+          onOpenLink={(url) => openAddress(window, url)}
+        >
           {recent.home}
           <p className="web-privacy">{message("reader.open.privacy")}</p>
         </OpenDropZone>

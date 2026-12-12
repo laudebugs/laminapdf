@@ -1,16 +1,28 @@
 // The home screen's way in (R01): a heading, the drop zone that explains the window takes a
 // dropped or pasted PDF, and Choose a file. While files are dragged over the window, an overlay
 // says a drop will open them. A file that isn't a PDF, by its name or its header, is refused with a
-// message, and the reader stays on the home screen. The recent list and the privacy line come from the shell, under it.
+// message, and the reader stays on the home screen. A link pasted on its own makes the zone ask
+// once before it asks the site for the file, which a pasted file never needs. The recent list and
+// the privacy line come from the shell, under it.
 
 import { Icon } from "@laminapdf/icons/react";
-import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../components/button.js";
 import { type KeyPlatform, ShortcutChip } from "../components/shortcut-chip.js";
 import { message } from "../messages.js";
 import { usePlatform } from "../platform/context.js";
 import type { PlatformFile } from "../platform/types.js";
 import type { ReaderController } from "../state/reader-controller.js";
+import { linkIn, remoteName, secured, type WebLink } from "./web-link.js";
 
 /** Props of `OpenDropZone`. */
 export interface OpenDropZoneProps {
@@ -30,9 +42,16 @@ export interface OpenDropZoneProps {
    * views, but takes no more clicks or keys.
    */
   busy?: boolean;
+  /**
+   * Opens the web address a person confirmed. Given where the shell opens addresses
+   * (`canOpenUrl`), a link pasted on this screen asks before it is handed here.
+   */
+  onOpenLink?: (url: string) => void;
 }
 
 const PASTE = { mac: "Mod+V", other: "Mod+V" };
+const ENTER = { mac: "Enter", other: "Enter" };
+const ESCAPE = { mac: "Esc", other: "Esc" };
 
 /** The home screen's drop zone and Choose a file; the whole window takes drops and pastes while it shows. */
 export function OpenDropZone({
@@ -41,6 +60,7 @@ export function OpenDropZone({
   children,
   focusHeading = false,
   busy = false,
+  onOpenLink,
 }: OpenDropZoneProps): ReactNode {
   const platform = usePlatform();
   const heading = useId();
@@ -50,6 +70,7 @@ export function OpenDropZone({
   }, [focusHeading]);
   const [dragging, setDragging] = useState(false);
   const [problem, setProblem] = useState("");
+  const link = usePendingLink(headingRef, onOpenLink);
   // Each choice, drop or paste supersedes the last; a slow check of an earlier one opens nothing.
   const latest = useRef(0);
   const accept = async (files: PlatformFile[]) => {
@@ -57,6 +78,7 @@ export function OpenDropZone({
     if (file === undefined) return;
     latest.current += 1;
     const turn = latest.current;
+    link.dismiss();
     const refused = await refusal(file);
     if (turn !== latest.current || reader.getState().phase !== "empty") return;
     setProblem(refused ?? "");
@@ -72,7 +94,16 @@ export function OpenDropZone({
   // went to the browser, which opened the file in place of the app.
   // A shell that takes drops itself (the desktop's main process) leaves the zone only pastes.
   const drops = !platform.capabilities.shellTakesDrops;
-  useLayoutEffect(() => listenForFiles(window, { drops, onDragging: setDragging, onFiles }), [drops]);
+  const links = onOpenLink !== undefined && platform.capabilities.canOpenUrl;
+  const onLink = useEffectEvent((pasted: WebLink) => {
+    latest.current += 1;
+    setProblem("");
+    link.ask(pasted);
+  });
+  useLayoutEffect(
+    () => listenForFiles(window, { drops, onDragging: setDragging, onFiles, onLink: links ? onLink : undefined }),
+    [drops, links],
+  );
   return (
     // The scroll area fills the reader's canvas, which clips its overflow for the page viewer, so
     // a long Recent list scrolls with the window's scrollbar at the canvas's edge.
@@ -82,26 +113,143 @@ export function OpenDropZone({
           {message("reader.open.heading")}
         </h1>
         <div className="paper-open-zone">
-          <Icon name="file" size={22} />
-          <p className="paper-open-drop">{message("reader.open.drop")}</p>
-          <p className="paper-open-hint">
-            {message("reader.open.paste")} <ShortcutChip keys={PASTE} platform={keys} />
-          </p>
-          {/* The picker's files take the same check as a drop's, so a file is never treated two ways. */}
-          <Button variant="primary" onPress={() => take(platform.openFiles({ multiple: false }))}>
-            {message("reader.open.choose")}
-          </Button>
-          {problem === "" ? null : (
-            <p role="alert" className="paper-open-problem">
-              <Icon name="warning" size={16} />
-              {problem}
-            </p>
+          {link.pending === undefined ? (
+            // The picker's files take the same check as a drop's, so a file is never treated two ways.
+            <IdleZone
+              links={links}
+              keys={keys}
+              problem={problem}
+              onChoose={() => take(platform.openFiles({ multiple: false }))}
+            />
+          ) : (
+            <PastedLink
+              link={link.pending}
+              keys={keys}
+              onOpen={link.open}
+              onSecure={link.secure}
+              onCancel={link.cancel}
+            />
           )}
         </div>
         {children}
         {dragging ? <DropOverlay>{message("reader.open.dropping")}</DropOverlay> : null}
       </section>
     </div>
+  );
+}
+
+/**
+ * The link a paste left waiting for a yes or no, and the way to say no: Cancel, or Escape wherever
+ * the focus is. Saying no puts the focus on the heading, as the control that held it is gone.
+ */
+function usePendingLink(heading: RefObject<HTMLElement | null>, onOpenLink: ((url: string) => void) | undefined) {
+  const [pending, setPending] = useState<WebLink | undefined>();
+  const cancel = useEffectEvent(() => {
+    setPending(undefined);
+    heading.current?.focus();
+  });
+  useEffect(() => {
+    if (pending === undefined) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pending]);
+  return {
+    pending,
+    /** A link was pasted: ask about it. */
+    ask: setPending,
+    /** Cancel or Escape: drops the waiting link and moves the focus to the heading. */
+    cancel: () => cancel(),
+    /** Drops the waiting link, as a file chosen instead does; the focus is wherever that went. */
+    dismiss: () => setPending(undefined),
+    /** Yes: hand the address on. */
+    open: (url: string) => {
+      setPending(undefined);
+      onOpenLink?.(url);
+    },
+    /** An `http:` link, tried as `https:`: ask again about that. */
+    secure: (insecure: WebLink) => setPending({ url: secured(insecure.url), secure: true }),
+  };
+}
+
+/** What the zone shows while nothing is pasted: where to drop or paste, Choose a file, and why the last file was refused. */
+function IdleZone({
+  links,
+  keys,
+  problem,
+  onChoose,
+}: {
+  links: boolean;
+  keys: KeyPlatform;
+  problem: string;
+  onChoose: () => void;
+}): ReactNode {
+  return (
+    <>
+      <Icon name="file" size={22} />
+      <p className="paper-open-drop">{message("reader.open.drop")}</p>
+      <p className="paper-open-hint">
+        {message(links ? "reader.open.pasteOrLink" : "reader.open.paste")} <ShortcutChip keys={PASTE} platform={keys} />
+      </p>
+      <Button variant="primary" onPress={onChoose}>
+        {message("reader.open.choose")}
+      </Button>
+      {problem === "" ? null : (
+        <p role="alert" className="paper-open-problem">
+          <Icon name="warning" size={16} />
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * What the zone says after a link is pasted: where the file would come from, and Open or Cancel.
+ * An `http:` link is refused, with the same address over `https:` offered instead. Nothing has been
+ * requested yet.
+ */
+function PastedLink({
+  link,
+  keys,
+  onOpen,
+  onSecure,
+  onCancel,
+}: {
+  link: WebLink;
+  keys: KeyPlatform;
+  onOpen: (url: string) => void;
+  onSecure: (link: WebLink) => void;
+  onCancel: () => void;
+}): ReactNode {
+  const { host } = new URL(link.url);
+  const question = link.secure
+    ? message("reader.open.link.ask", { name: remoteName(link.url), host })
+    : message("reader.open.link.insecure");
+  return (
+    <>
+      <Icon name={link.secure ? "link" : "warning"} size={22} />
+      <p className="paper-open-drop paper-open-question" role="status">
+        <strong>{question}</strong>
+      </p>
+      <p className="paper-open-hint paper-open-address">{link.url}</p>
+      <div className="paper-open-actions">
+        {link.secure ? (
+          <Button variant="primary" autoFocus onPress={() => onOpen(link.url)}>
+            {message("reader.open.link.open")} <ShortcutChip keys={ENTER} platform={keys} />
+          </Button>
+        ) : (
+          <Button variant="primary" autoFocus onPress={() => onSecure(link)}>
+            {message("reader.open.link.secure")}
+          </Button>
+        )}
+        <Button variant="outline" onPress={onCancel}>
+          {message("reader.open.link.cancel")} <ShortcutChip keys={ESCAPE} platform={keys} />
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -117,16 +265,43 @@ export function DropOverlay({ children }: { children: ReactNode }): ReactNode {
   );
 }
 
+/** What the window's drags, drops and pastes are passed to. */
+interface IntakeHandlers {
+  drops: boolean;
+  onDragging: (dragging: boolean) => void;
+  onFiles: (data: DataTransfer) => void;
+  /** A link pasted on its own, when links are taken. */
+  onLink: ((link: WebLink) => void) | undefined;
+}
+
+/**
+ * The paste listener: a copied file opens, a link pasted on its own is passed on to be asked about,
+ * and anything else (text, or a link pasted into a field) is left to the page.
+ */
+function pasteListener(handlers: IntakeHandlers): (event: ClipboardEvent) => void {
+  return (event) => {
+    const data = event.clipboardData;
+    if (data === null) return;
+    if (data.types.includes("Files")) {
+      event.preventDefault();
+      handlers.onFiles(data);
+      return;
+    }
+    if (handlers.onLink === undefined || inTextField(event.target)) return;
+    const link = linkIn(data.getData("text/plain"));
+    if (link === undefined) return;
+    event.preventDefault();
+    handlers.onLink(link);
+  };
+}
+
 /**
  * Listens on `target` for files dragged over it, dropped on it (unless `drops` is false) or pasted
  * into it. `onDragging` follows whether files are over the window (enter and leave events come for
  * every child, so they are counted); `onFiles` gets each drop's or paste's transfer. Returns the
  * unsubscribe.
  */
-function listenForFiles(
-  target: Window,
-  handlers: { drops: boolean; onDragging: (dragging: boolean) => void; onFiles: (data: DataTransfer) => void },
-): () => void {
+function listenForFiles(target: Window, handlers: IntakeHandlers): () => void {
   let depth = 0;
   const files = (data: DataTransfer | null): data is DataTransfer => data?.types.includes("Files") === true;
   const enter = (event: DragEvent) => {
@@ -149,11 +324,7 @@ function listenForFiles(
     handlers.onDragging(false);
     handlers.onFiles(event.dataTransfer);
   };
-  const paste = (event: ClipboardEvent) => {
-    if (!files(event.clipboardData)) return;
-    event.preventDefault();
-    handlers.onFiles(event.clipboardData);
-  };
+  const paste = pasteListener(handlers);
   const dragging = [
     ["dragenter", enter],
     ["dragover", over],
@@ -165,6 +336,13 @@ function listenForFiles(
   return () => {
     for (const [type, listener] of listeners) target.removeEventListener(type, listener as EventListener);
   };
+}
+
+/** Whether `target` is somewhere text is typed, which keeps what is pasted into it. */
+function inTextField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))
+  );
 }
 
 /** Why `file` can't be opened from the home screen, or undefined when it can. */
