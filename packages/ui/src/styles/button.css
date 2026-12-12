@@ -47,10 +47,22 @@
     font: var(--paper-type-control);
   }
 
-  /* Secondary: field fill and a control border; hover and press lay their layer over it (states.css). */
+  /* Secondary: the palette's button tint, with no border and a semibold label, so a button
+     reads as one in every palette; hover and press lay their layer over it (states.css). */
   .paper-button[data-variant="secondary"] {
-    background-color: var(--paper-field);
-    border-color: var(--paper-control-border);
+    background-color: var(--paper-button-tint);
+    font-weight: 600;
+  }
+
+  /* Outline: no fill, an edge in the label's colour, for a second choice that should read
+     apart from the tinted secondary buttons around it. */
+  .paper-button[data-variant="outline"] {
+    border-color: var(--paper-text-3);
+    font-weight: 600;
+  }
+
+  .paper-button[data-variant="outline"]:is([data-disabled], [data-pending]) {
+    border-color: var(--paper-hairline);
   }
 
   /* The filled buttons swap one solid fill for another instead of a layer, which would change
@@ -80,8 +92,16 @@
     color: var(--paper-text-3);
   }
 
+  /* Danger: a red label in a red outline, so a destructive button never reads as an
+     ordinary one. */
   .paper-button[data-variant="danger"] {
+    border-color: var(--paper-danger);
     color: var(--paper-danger);
+    font-weight: 600;
+  }
+
+  .paper-button[data-variant="danger"]:is([data-disabled], [data-pending]) {
+    border-color: var(--paper-hairline);
   }
 
   /* A button whose panel is open (the top bar's Find, R05): the pressed look of a tool toggle. */
@@ -117,7 +137,18 @@
   }
 
   .paper-button[data-variant="secondary"]:is([data-disabled], [data-pending]) {
-    background-color: var(--paper-field);
+    background-color: var(--paper-button-tint);
+  }
+
+  /* The high-contrast theme and palette keep the secondary button's control border, hairline
+     while disabled: there, an edge says "button" more plainly than a tint. The disabled rule
+     below is the more specific one, so a disabled button's edge is the hairline. */
+  :where([data-theme="high-contrast"], [data-palette="high-contrast"]) .paper-button[data-variant="secondary"] {
+    border-color: var(--paper-control-border);
+  }
+
+  :where([data-theme="high-contrast"], [data-palette="high-contrast"])
+    .paper-button[data-variant="secondary"]:is([data-disabled], [data-pending]) {
     border-color: var(--paper-hairline);
   }
 

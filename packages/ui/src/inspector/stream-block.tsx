@@ -3,6 +3,7 @@
 // the inspector reads at most `STREAM_CAP` bytes of a stream, and the engine decodes no further; a
 // stream that can't be decoded shows its raw bytes instead, and the block offers Save raw stream….
 
+import type { IconName } from "@laminapdf/icons";
 import type { ReactNode } from "react";
 import { Button } from "../components/button.js";
 import { chooseOnPress, PressedGroup } from "../components/pressed-group.js";
@@ -14,6 +15,13 @@ export const STREAM_CAP = 1 << 20;
 
 /** How the block shows a stream. */
 export type StreamMode = "decoded" | "raw" | "hex";
+
+/** Each view's icon in the stream's view toggles. */
+const MODE_ICON: Readonly<Record<StreamMode, IconName>> = {
+  decoded: "text-box",
+  raw: "format-code",
+  hex: "hex",
+};
 
 /** What was read of a stream, or why it couldn't be. */
 export type StreamState =
@@ -124,7 +132,7 @@ export function StreamBlock(props: StreamBlockProps): ReactNode {
         </div>
         <PressedGroup label={laterMessage("inspect.stream.view")} className="paper-inspect-modes">
           {(["decoded", "raw", "hex"] as const).map((m) => (
-            <ToggleButton key={m} isSelected={m === mode} onChange={chooseOnPress(m, props.onMode)}>
+            <ToggleButton key={m} icon={MODE_ICON[m]} isSelected={m === mode} onChange={chooseOnPress(m, props.onMode)}>
               {laterMessage(`inspect.stream.mode.${m}`)}
             </ToggleButton>
           ))}

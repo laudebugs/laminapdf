@@ -14,6 +14,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 16.81 | 16.81 | 16.81 | 16.81 |  |
 | `text` | `gutter` | text ≥ 4.5 | 13.65 | 13.65 | 13.65 | 13.65 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 13.32 | 13.17 | 13.16 | 13.31 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 12.81 | 12.69 | 12.65 | 12.81 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 13.56 | 13.56 | 13.56 | 13.56 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 13.92 | 13.92 | 13.92 | 13.92 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 13.84 | 13.84 | 13.84 | 13.84 |  |
@@ -101,6 +102,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 13.69 | 13.69 | 13.69 | 13.69 |  |
 | `text` | `gutter` | text ≥ 4.5 | 15.08 | 15.08 | 15.08 | 15.08 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 9.19 | 9.17 | 9.23 | 9.07 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 10.96 | 10.94 | 10.96 | 10.94 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 9.37 | 9.37 | 9.37 | 9.37 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 9.02 | 9.02 | 9.02 | 9.02 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 9.05 | 9.05 | 9.05 | 9.05 |  |
@@ -184,6 +186,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `pressed` | text ≥ 4.5 | browser |  |
 | `text` | `pill` | text ≥ 4.5 | browser |  |
 | `text` | `accent-tint` | text ≥ 4.5 | browser |  |
+| `text` | `button-tint` | text ≥ 4.5 | browser |  |
 | `text` | `field-tint` | text ≥ 4.5 | browser |  |
 | `text-2` | `ground` | text ≥ 4.5 | browser |  |
 | `text-3` | `ground` | text ≥ 4.5 | browser |  |
@@ -219,6 +222,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 15.18 |  |
 | `text` | `gutter` | text ≥ 4.5 | 11.81 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 10.41 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 11.04 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 10.67 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 10.95 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 10.89 |  |
@@ -306,6 +310,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 14.25 |  |
 | `text` | `gutter` | text ≥ 4.5 | 12.79 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 9.80 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 11.38 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 10.18 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 9.96 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 9.92 |  |
@@ -383,6 +388,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 16.68 |  |
 | `text` | `gutter` | text ≥ 4.5 | 12.64 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 11.14 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 11.88 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 11.56 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 11.84 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 11.77 |  |
@@ -470,6 +476,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 14.74 |  |
 | `text` | `gutter` | text ≥ 4.5 | 13.30 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 10.36 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 11.96 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 10.66 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 10.47 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 10.39 |  |
@@ -547,6 +554,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 16.13 |  |
 | `text` | `gutter` | text ≥ 4.5 | 12.83 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 11.61 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 12.21 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 11.60 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 11.95 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 11.94 |  |
@@ -634,6 +642,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 13.85 |  |
 | `text` | `gutter` | text ≥ 4.5 | 11.83 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 9.19 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 10.83 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 9.81 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 9.30 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 9.33 |  |
@@ -711,6 +720,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 21.00 |  |
 | `text` | `gutter` | text ≥ 4.5 | 18.43 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 15.98 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 17.06 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 16.63 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 17.05 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 17.05 |  |
@@ -798,6 +808,7 @@ WCAG 2.x contrast ratios, translucent colours composited over what they sit on. 
 | `text` | `field` | text ≥ 4.5 | 21.00 |  |
 | `text` | `gutter` | text ≥ 4.5 | 15.52 |  |
 | `text` | `accent-tint` | text ≥ 4.5 | 13.65 |  |
+| `text` | `button-tint` | text ≥ 4.5 | 17.95 |  |
 | `text` | `danger-tint` | text ≥ 4.5 | 14.40 |  |
 | `text` | `positive-tint` | text ≥ 4.5 | 14.00 |  |
 | `text` | `warning-tint` | text ≥ 4.5 | 13.95 |  |

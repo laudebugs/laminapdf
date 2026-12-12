@@ -223,7 +223,7 @@ const documentTabs: Example[] = [
 ];
 
 const buttons: Example[] = [
-  ...(["primary", "secondary", "ghost", "danger", "danger-filled"] as const).flatMap((variant) => [
+  ...(["primary", "secondary", "outline", "ghost", "danger", "danger-filled"] as const).flatMap((variant) => [
     { component: "Button", state: variant, element: () => <Button variant={variant}>Save</Button> },
     {
       component: "Button",

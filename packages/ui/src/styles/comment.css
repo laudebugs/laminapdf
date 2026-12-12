@@ -227,16 +227,6 @@
     flex-basis: 100%;
   }
 
-  /* Delete keeps its colour and takes the secondary's fill and border, so it reads as a button. */
-  .paper-comment-inspector-actions > .paper-button[data-variant="danger"] {
-    background-color: var(--paper-field);
-    border-color: var(--paper-control-border);
-  }
-
-  .paper-comment-inspector-actions > .paper-button[data-variant="danger"]:is([data-disabled], [data-pending]) {
-    border-color: var(--paper-hairline);
-  }
-
   .paper-comment-inspector .paper-swatch-group {
     flex-wrap: wrap;
   }

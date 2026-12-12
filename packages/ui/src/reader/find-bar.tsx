@@ -198,17 +198,25 @@ export function FindBar({ find, onClose, focusRequest = 0, replace }: FindBarPro
         onPress={() => next.run()}
       />
       <span className="paper-find-divider" aria-hidden="true" />
-      <ToggleButton isSelected={state.options.matchCase === true} onChange={() => toggle("matchCase")}>
+      <ToggleButton
+        icon="match-case"
+        isSelected={state.options.matchCase === true}
+        onChange={() => toggle("matchCase")}
+      >
         {message("find.matchCase")}
       </ToggleButton>
-      <ToggleButton isSelected={state.options.wholeWords === true} onChange={() => toggle("wholeWords")}>
+      <ToggleButton
+        icon="whole-words"
+        isSelected={state.options.wholeWords === true}
+        onChange={() => toggle("wholeWords")}
+      >
         {message("find.wholeWords")}
       </ToggleButton>
       <span className="paper-find-note" data-none={none || undefined}>
         {findNote(state)}
       </span>
       {replace === undefined ? null : (
-        <ToggleButton isSelected={showReplace} onChange={setShowReplace} aria-controls={replaceRow}>
+        <ToggleButton icon="replace" isSelected={showReplace} onChange={setShowReplace} aria-controls={replaceRow}>
           {message("find.replace.toggle")}
         </ToggleButton>
       )}

@@ -7,8 +7,8 @@
 
 import { Icon } from "@laminapdf/icons/react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { ToggleButton as AriaToggleButton } from "react-aria-components";
 import { Button } from "../components/button.js";
+import { ToggleButton } from "../components/toggle.js";
 import { message } from "../messages.js";
 import { Dialog } from "../overlays/dialog.js";
 import type { PlatformFile } from "../platform/types.js";
@@ -89,14 +89,14 @@ export function PasswordDialog({ reader }: PasswordDialogProps): ReactNode {
             aria-describedby={wrong ? errorId : undefined}
             readOnly={checking}
           />
-          <AriaToggleButton
-            className="paper-password-show"
+          <ToggleButton
+            icon="eye"
             aria-label={message("reader.password.showName")}
             isSelected={shown}
             onChange={setShown}
           >
             {message("reader.password.show")}
-          </AriaToggleButton>
+          </ToggleButton>
         </div>
         {wrong ? (
           <p id={errorId} role="alert" className="paper-password-error">

@@ -38,7 +38,6 @@
     .paper-recent-row,
     .paper-zoom-percent,
     .paper-commands-button,
-    .paper-password-show,
     .paper-document-tabs-menu,
     .paper-bottom-bar-button,
     .paper-document-tab,
@@ -119,14 +118,13 @@
     .paper-recent-row,
     .paper-zoom-percent,
     .paper-commands-button,
-    .paper-password-show,
     .paper-document-tabs-menu,
     .paper-bottom-bar-button
   )[data-hovered]:not([data-pressed], [data-disabled], [data-pending]) {
     --ui-state-layer: var(--paper-hover);
   }
 
-  /* A label that turns bold when selected keeps the bold width from the start (motion plan §3, 7):
+  /* A tab or mode label that turns bold when selected keeps the bold width from the start (motion plan §3, 7):
      a hidden bold copy shares its grid cell (StableLabel). The copy sets the width alone: it takes
      no height, so a label that wraps isn't made taller by its bolder twin. */
   .paper-stable-label {

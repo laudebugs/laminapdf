@@ -23,7 +23,6 @@ import {
 import { type CommandView, useCommand } from "../commands/react.js";
 import { useDisabledReason } from "../components/disabled-reason.js";
 import { Select } from "../components/field.js";
-import { StableLabel } from "../components/stable-label.js";
 import { Stepper, type StepperPlace } from "../components/stepper.js";
 import { type Swatch, SwatchGroup } from "../components/swatches.js";
 import { ToggleButton, ToolToggle } from "../components/toggle.js";
@@ -178,9 +177,7 @@ function Draw({ tool, shape }: { tool: CommentTool; shape: ShapeKind }): ReactNo
         {...why.describedBy}
       >
         <Icon name={drawIcon(shown ?? "ink")} size={16} />
-        <span className="paper-toggle-label">
-          <StableLabel>{label}</StableLabel>
-        </span>
+        <span className="paper-toggle-label">{label}</span>
         <Icon name="chevron-down" size={16} />
       </AriaButton>
       {why.note}
@@ -409,9 +406,7 @@ function Stamps({ on, picker }: { on: boolean; picker: NonNullable<CommentToolba
         aria-label={label}
       >
         <Icon name={TOOL_ICONS.stamp} size={16} />
-        <span className="paper-toggle-label">
-          <StableLabel>{label}</StableLabel>
-        </span>
+        <span className="paper-toggle-label">{label}</span>
         <Icon name="chevron-down" size={16} />
       </AriaButton>
       <Popover aria-label={laterMessage("stamps.picker")}>

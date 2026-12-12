@@ -61,7 +61,12 @@ describe("cursors", () => {
   const controls = [
     ["Button", <Button key="b">Save</Button>],
     ["IconButton", <IconButton key="i" label="Undo" icon="undo" />],
-    ["ToggleButton", <ToggleButton key="t">Sidebar</ToggleButton>],
+    [
+      "ToggleButton",
+      <ToggleButton key="t" icon="sidebar">
+        Sidebar
+      </ToggleButton>,
+    ],
     [
       "ToolToggle",
       <ToolToggle key="tt" icon="highlight">
@@ -138,7 +143,14 @@ describe("hover and press", () => {
 
   it("lays hover over a selected toggle's fill instead of replacing it", async () => {
     instant();
-    const toggle = get(renderIn(<ToggleButton isSelected>Sidebar</ToggleButton>), "button");
+    const toggle = get(
+      renderIn(
+        <ToggleButton icon="sidebar" isSelected>
+          Sidebar
+        </ToggleButton>,
+      ),
+      "button",
+    );
     const fill = style(toggle).backgroundColor;
     await userEvent.hover(toggle);
     expect(style(toggle).backgroundColor).toBe(fill);
@@ -174,7 +186,9 @@ describe("contrast of the state fills", () => {
           <>
             <Button variant="primary">Save</Button>
             <Button variant="danger-filled">Delete</Button>
-            <ToggleButton isSelected>Sidebar</ToggleButton>
+            <ToggleButton icon="sidebar" isSelected>
+              Sidebar
+            </ToggleButton>
             <Button variant="secondary">Open</Button>
           </>,
           { theme },
@@ -261,9 +275,9 @@ describe("selection", () => {
       </>,
     );
     const [off, on] = widths(host, "button");
+    // A toggle's label is semibold on and off, so it needs no hidden bold copy to hold its width.
     expect(on).toBe(off);
-    // The bold copy is hidden from assistive technology, so the name is the label alone.
-    expect(get(host, ".paper-stable-label-bold").getAttribute("aria-hidden")).toBe("true");
+    for (const toggle of host.querySelectorAll("button")) expect(toggle.textContent).toBe("Highlight");
   });
 });
 

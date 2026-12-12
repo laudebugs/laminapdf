@@ -87,6 +87,7 @@ export function RedactInspector(props: RedactInspectorProps): ReactNode {
           {REDACT_FILLS.map((fill) => (
             <ToggleButton
               key={fill}
+              swatch={fill}
               isSelected={props.fill === fill}
               isDisabled={disabled}
               onChange={chooseOnPress(fill, props.onFill)}
@@ -99,6 +100,7 @@ export function RedactInspector(props: RedactInspectorProps): ReactNode {
       <p className="paper-redact-note">{laterMessage("redact.note")}</p>
       <div className="paper-redact-inspector-actions">
         <ToggleButton
+          icon="check"
           isSelected={row.review === "accepted"}
           isDisabled={disabled}
           aria-label={laterMessage("redact.accept.named", { name })}
@@ -107,6 +109,7 @@ export function RedactInspector(props: RedactInspectorProps): ReactNode {
           {laterMessage("redact.accept")}
         </ToggleButton>
         <ToggleButton
+          icon="close"
           isSelected={row.review === "rejected"}
           isDisabled={disabled}
           aria-label={laterMessage("redact.reject.named", { name })}

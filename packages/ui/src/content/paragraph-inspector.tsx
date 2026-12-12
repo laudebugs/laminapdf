@@ -140,10 +140,15 @@ function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disa
           {laterMessage("content.style")}
         </span>
         <PressedGroup label={laterMessage("content.style")} className="paper-comment-text-toggles">
-          <ToggleButton isSelected={props.bold.value} isDisabled={disabled} onChange={props.bold.onChange}>
+          <ToggleButton icon="bold" isSelected={props.bold.value} isDisabled={disabled} onChange={props.bold.onChange}>
             {laterMessage("content.bold")}
           </ToggleButton>
-          <ToggleButton isSelected={props.italic.value} isDisabled={disabled} onChange={props.italic.onChange}>
+          <ToggleButton
+            icon="italic"
+            isSelected={props.italic.value}
+            isDisabled={disabled}
+            onChange={props.italic.onChange}
+          >
             {laterMessage("content.italic")}
           </ToggleButton>
           <ToggleButton isSelected={false} isDisabled={disabled} icon="underline" onChange={props.onUnderline}>

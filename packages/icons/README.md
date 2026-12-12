@@ -22,7 +22,7 @@ import { Icon } from "@laminapdf/icons/react";
 
 An icon is decorative by default: it gets `aria-hidden="true"` and `focusable="false"`, because the button around it carries the name. Name an icon-only button with a verb phrase, such as "Find in document"; `iconButtonProps(label)` returns the `aria-label` and throws on an empty one. Only an icon that stands alone, outside any labelled control, takes a `label` (`title` in `iconSvg`), which makes it `role="img"` with that accessible name.
 
-Sizes are the ones the design language renders: 14 and 15 px in the status bar, 16 in buttons with a text label, 18 in the top bar, 20 in sheets, 22 on the phone, and 32 for empty states. The icon takes its colour from the text around it, so set `color` on the button: `text-3` in desktop chrome, `accent` when selected. Every icon draws at a 1.5-unit stroke except Check inside a checkbox, which takes `strokeWidth: 2`.
+Sizes are the ones the design language renders: 14 and 15 px in the status bar, 16 in buttons with a text label, 18 in the top bar, 20 in sheets, 22 on the phone, and 32 for empty states. The icon takes its colour from the text around it, so set `color` on the button: `text-3` in desktop chrome, `text` on a toggle, `accent` when selected. Every icon draws at a 1.5-unit stroke except Check inside a checkbox, which takes `strokeWidth: 2`.
 
 The React component is a separate entry so the root one never loads React. React 19 is an optional peer dependency.
 
@@ -53,6 +53,7 @@ The set holds the design language's icons: the reader's, those the area boards d
 | Comment and review (E4–E5) | highlight, underline, strike, caret, comment, comments-list, text-box, callout, stamp, ink, pen, eraser, lasso, shapes, rectangle, ellipse, line, arrow, polygon, polyline | reply |
 | Add and edit content (E6–E7) | add-text, edit-text, text-not-editable, image, link, page-marks, header-footer, bates-numbers, tools, align-left, align-centre, align-right, move, resize, select | none known |
 | Forms (E8–E9) | text-field, check-box, radio-group, dropdown, list-box, push-button, date, calculated, tab-order, detect-fields, snap-to-grid, reset | required field |
+| Buttons and toggles (U9o) | bold, italic, match-case, whole-words, border-solid, border-dashed, globe, hex | none |
 | Sign, protect and redact (E10–E12) | signed-file, signature-image, certificate, shield-cross, lock, key, smart-card, keyboard, redact, mark-text, mark-area | sanitise |
 | Convert, compare and produce (E13–E17) | ruler, distance, perimeter, area, layers, flatten, structure, accessibility, tag, action, play, cube, replace | OCR, compare, batch |
 | Account, cloud and product (H, E18, U5) | cloud, cloud-off, upload, offline, sync, server, bell, laptop, phone, add-to-home-screen, link | person (account) |

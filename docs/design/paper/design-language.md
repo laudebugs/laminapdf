@@ -24,7 +24,7 @@ Contrast ratios are WCAG 2.x relative-luminance ratios. `@laminapdf/tokens` reco
 | --- | --- | --- | --- |
 | `ground` | `#F7F4EE` | Chrome: top bar, rail, status bar, mobile bars, app background | — |
 | `surface` | `#FBF9F5` | Raised panels: secondary toolbar, inspector, palette, sheet, selection toolbar, inactive appearance chips | — |
-| `field` | `#FFFFFF` | Inputs, textarea, secondary buttons, shortcut chips | — |
+| `field` | `#FFFFFF` | Inputs, textarea, shortcut chips | — |
 | `gutter` | `#ECE7DE` | Canvas behind pages (its own token, per plan §5.5) | white page on gutter 1.23 (the page shadow separates them) |
 | `text` | `#1F1D1A` | Primary text, active labels | ground 15.32 · surface 15.99 · white 16.81 · gutter 13.65 · accent-tint 13.32 |
 | `text-2` | `#3A3631` | Strong secondary: window title, quotes, mobile bar labels | ground 10.92 · surface 11.40 |
@@ -32,11 +32,12 @@ Contrast ratios are WCAG 2.x relative-luminance ratios. `@laminapdf/tokens` reco
 | `muted` | `#6B645A` | Muted text: metadata, inactive modes and tabs, status bar | ground 5.32 · surface 5.55 · white 5.84 · gutter 4.74 · accent-tint 4.62 |
 | `hairline` | `#E4DED3` | Dividers and panel edges. **Decorative only** | ⚠ ground 1.22 (never the only boundary of a control) |
 | `chip-border` | `#D8D1C5` | Shortcut chips, floating-panel edges, inactive appearance chips | ⚠ white 1.52 (decorative; those elements are identified by their text or shadow) |
-| `control-border` | `#8A8174` | Borders of inputs, secondary buttons, swatches; sheet grabber | ground 3.50 · surface 3.65 · white 3.84 · gutter 3.12 · accent-tint 3.04 |
+| `control-border` | `#8A8174` | Borders of inputs, swatches; sheet grabber | ground 3.50 · surface 3.65 · white 3.84 · gutter 3.12 · accent-tint 3.04 |
 | `accent` | `#1F5C63` | Primary button, selected state, active-mode underline, links, network shield | ground 6.91 · surface 7.21 · white 7.58 · gutter 6.16 · accent-tint 6.00 |
 | `accent-strong` | `#16454B` | Link hover; primary hover | ground 9.63 · white on it 10.57 |
 | `on-accent` | `#FFFFFF` | Text on `accent` | 7.58 |
 | `accent-tint` | `#E1E6E3` | Selected rows and pressed toggles (= `accent` 12% over `surface`) | text 13.32 · accent 6.00 |
+| `button-tint` | `#DDE2DD` | Secondary buttons (= `accent` 12% over `ground`; U9o) | text 12.81 · ⚠ ground 1.2 · surface 1.25 (see Borders, §4) |
 | `selection-tint` | `#CEDBDD` | Text selection on an Original page (= `accent` 22% over white) | page ink 10.91 · ⚠ vs white page 1.42 (see note 1) |
 | `focus` | `#1F5C63` | Focus ring: same as `accent` | ground 6.91 · surface 7.21 · gutter 6.16 · accent-tint 6.00 |
 | `danger` | `#9B2335` | Destructive actions ("Delete highlight"), errors | ground 7.12 · surface 7.44 · white 7.82 |
@@ -95,6 +96,7 @@ The same warm family, inverted: chrome is warm charcoal, never pure black, and t
 | `accent-strong` (hover) | `#9BCFD3` | — |
 | `on-accent` | `#1E1D1A` | on accent 7.97 |
 | `accent-tint` | `#343C3B` (16% over surface) | text 9.19 · accent 5.35 |
+| `button-tint` | `#29302E` (12% over ground) | text 10.96 |
 | `danger` | `#EE8C98` | ground 7.10 · surface 6.52 · raised 5.87 |
 | `danger-strong` | `#EE9AA2` | on-accent 7.85 |
 | `danger-pressed` | `#EDA5AC` | on-accent 8.49 |
@@ -348,7 +350,7 @@ Rules:
 
 **Radius:** `3` shortcut chips, appearance-chip previews · `4` buttons, inputs, rows, swatches tiles · `6` floating panels (selection toolbar, palette, dialog), appearance chips, phone bar buttons · `12` bottom sheet top corners · `height / 2` pills and circles (colour swatches, avatar, page pill). `10` is only the drawn macOS window; the drawn Windows and Linux frames use `8` **(proposed)**.
 
-**Borders:** 1 px everywhere. `hairline` separates regions (top bar bottom, rail right, inspector left, status bar top, secondary toolbar bottom, toolbar dividers 1×18 px). `control-border` on anything you type into or press that has no other boundary. Selected state: 2 px `accent` underline (modes, tabs) or 1 px `accent` border + `accent-tint` fill (toggles).
+**Borders:** 1 px everywhere. `hairline` separates regions (top bar bottom, rail right, inspector left, status bar top, secondary toolbar bottom, toolbar dividers 1×18 px). `control-border` on anything you type into or press that has no other boundary. **Exception (decided, U9o):** a secondary button's `button-tint` fill is its boundary, though it reaches only about 1.2:1 against `ground`. The owner chose borderless tinted buttons on 2026-12-11. The button's semibold (600) label identifies it as a button, and WCAG 1.4.11 asks 3:1 only of what is needed to identify a control. The high-contrast theme and palette keep its `control-border` edge. Selected state: 2 px `accent` underline (modes, tabs) or 1 px `accent` border + `accent-tint` fill (toggles).
 
 **Shadows** only on the page sheet and on short-lived floating layers. Panels never have shadows.
 
@@ -499,6 +501,14 @@ Wrap each in:
 | Align left | `align-left` | `<path d="M5 6h14M5 10h9M5 14h14M5 18h9"></path>` | Text alignment (Edit and Comment) |
 | Align centre | `align-centre` | `<path d="M5 6h14M7.5 10h9M5 14h14M7.5 18h9"></path>` | Text alignment (Edit and Comment) |
 | Align right | `align-right` | `<path d="M5 6h14M10 10h9M5 14h14M10 18h9"></path>` | Text alignment (Edit and Comment) |
+| Bold | `bold` | `<path d="M7 4.5h6a3.75 3.75 0 0 1 0 7.5H7z"></path><path d="M7 12h7a3.75 3.75 0 0 1 0 7.5H7z"></path>` | The Bold toggle (Edit and Comment, bookmarks) (U9o) |
+| Italic | `italic` | `<path d="M10 4.5h8M6 19.5h8M15 4.5l-6 15"></path>` | The Italic toggle (Edit and Comment, bookmarks) (U9o) |
+| Match case | `match-case` | `<path d="M3.5 18L8 6l4.5 12M5.2 14h5.6"></path><circle cx="17" cy="15" r="3"></circle><path d="M20 12v6"></path>` | The find bar's Match case toggle (U9o) |
+| Whole words | `whole-words` | `<circle cx="8.5" cy="10" r="2.5"></circle><path d="M11 7.5v5"></path><path d="M13.5 4.5v8"></path><circle cx="16" cy="10" r="2.5"></circle><path d="M4 15.5v3h16v-3"></path>` | The find bar's Whole words toggle (U9o) |
+| Solid border | `border-solid` | `<rect x="4.5" y="6.5" width="15" height="11" rx="1"></rect>` | A shape's Solid border toggle (Comment) (U9o) |
+| Dashed border | `border-dashed` | `<path d="M4.5 9.5v-3h3M10.5 6.5h3M16.5 6.5h3v3M19.5 14.5v3h-3M13.5 17.5h-3M7.5 17.5h-3v-3"></path>` | A shape's Dashed border toggle (Comment) (U9o) |
+| Web | `globe` | `<circle cx="12" cy="12" r="8.5"></circle><ellipse cx="12" cy="12" rx="3.5" ry="8.5"></ellipse><path d="M3.5 12h17"></path>` | The capabilities page's Web filter (U9o) |
+| Hex | `hex` | `<polygon points="12,3.5 19.5,7.75 19.5,16.25 12,20.5 4.5,16.25 4.5,7.75"></polygon><path d="M9.5 10v4M14.5 10v4M9.5 12h5"></path>` | The object inspector's Hex view of a stream (U9o) |
 | Strike | `strike` | `<path d="M5 12h14"></path><path d="M16 7.5c-.6-1.8-2.2-3-4.2-3-2.4 0-4.1 1.3-4.1 3.2 0 1.4.9 2.4 2.6 3"></path><path d="M8 16.5c.6 1.8 2.2 3 4.3 3 2.5 0 4.2-1.3 4.2-3.3 0-.9-.4-1.7-1.1-2.3"></path>` | Strike |
 | Caret | `caret` | `<path d="M6 17l6-10 6 10"></path><path d="M4 20.5h16"></path>` | Caret |
 | Text box | `text-box` | `<rect x="3.5" y="5.5" width="17" height="13" rx="1"></rect><path d="M8 9.5h8M12 9.5v6"></path>` | Text box |
@@ -716,11 +726,19 @@ In `@laminapdf/ui`: `Button`.
 
 Heights: 32 (default, padding 0 16), 30 (inspector, padding 0 14), 26 (top bar, padding 0 12, 13 px); phone ≥ 44 **(proposed)**. Radius 4. One primary per view.
 
+**Kinds (decided, U9o):** the owner chose, on 2026-12-11, buttons that read as buttons in every palette:
+
+- **Secondary:** the everyday button, on `button-tint` with no border and a 600 label. In the high-contrast theme and palette it keeps a `control-border` edge, which says "button" more plainly than a tint there.
+- **Outline:** no fill, a 1 px `text-3` edge and a 600 label, for a second choice that should read apart from the tinted ones ("Choose image…" beside "Use this signature").
+- **Danger:** a 600 `danger` label in a 1 px `danger` outline, so a destructive button never reads as an ordinary one. **Danger, filled** stays the confirm button of a destructive dialog.
+- **Primary** and **ghost** are unchanged.
+
 ```html
 <button style="height: 32px; padding: 0 16px; border: 1px solid #1F5C63; background: #1F5C63; color: #FFFFFF; border-radius: 4px; font-weight: 600">Save</button>
-<button style="height: 32px; padding: 0 16px; border: 1px solid #8A8174; background: #FFFFFF; border-radius: 4px">Reply</button>
+<button style="height: 32px; padding: 0 16px; border: 1px solid transparent; background: #DDE2DD; border-radius: 4px; font-weight: 600">Reply</button>
+<button style="height: 32px; padding: 0 16px; border: 1px solid #4A453E; background: transparent; border-radius: 4px; font-weight: 600">Choose image…</button>
 <button style="height: 32px; padding: 0 12px; border: 0; background: transparent; border-radius: 4px; color: #1F5C63; font-weight: 600">Export highlights</button>
-<button style="height: 32px; padding: 0 12px; border: 0; background: transparent; border-radius: 4px; color: #9B2335">Delete highlight</button>
+<button style="height: 32px; padding: 0 12px; border: 1px solid #9B2335; background: transparent; border-radius: 4px; color: #9B2335; font-weight: 600">Delete highlight</button>
 <!-- danger, filled (proposed; only as the confirm button of a destructive dialog; white on it 7.82). Hover takes `danger-strong` (`danger` 15% toward `text`; white on it 9.05, dark 7.85) and pressed `danger-pressed` (28%; 10.22, dark 8.49), as the primary takes `accent-strong` and `primary-pressed` -->
 <button style="height: 32px; padding: 0 16px; border: 1px solid #9B2335; background: #9B2335; color: #FFFFFF; border-radius: 4px; font-weight: 600">Delete 3 pages</button>
 ```
@@ -1156,7 +1174,7 @@ Badge sets **(proposed)**, all at this size:
 
 In `@laminapdf/ui`: `ToolToggle`, and `ToggleButton` for other pressed buttons.
 
-From the Comment toolbar: 28 high, padding `0 10px`, gap 6, radius 4, 16 px icon + 13 px label, 1 px transparent border; selected = `accent` border, `accent-tint`, `accent` 600. An unselected toggle keeps the 600 label's width. Hover and pressed lay the `hover` and `pressed` layers over the selected or unselected fill. Right end: a 12 `muted` context note ("1 comment on this page").
+From the Comment toolbar: 28 high, padding `0 10px`, gap 6, radius 4, 16 px icon + 13 px label in `text` 600, 1 px transparent border; selected = `accent` border, `accent-tint` fill, `accent` label. **Every toggle has an icon (decided, U9o):** a 16 px icon before the label, or for a colour choice (a redaction's fill) a 14 px dot of that colour with a `control-border` edge, so a row of toggles reads by shape as well as by word. The label is 600 on and off, so turning a toggle on changes its fill and edge, never its width. Hover and pressed lay the `hover` and `pressed` layers over the selected or unselected fill. Right end: a 12 `muted` context note ("1 comment on this page").
 
 ```html
 <button aria-pressed="true" style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #1F5C63; background: #E1E6E3; color: #1F5C63; border-radius: 4px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14.5 4.5l5 5L11 18H6v-5z"></path><path d="M4 20.5h9"></path></svg>Highlight</button>
@@ -1225,7 +1243,7 @@ A notice (§7.20) is the same message inside a panel. Strips never stack: the mo
 
 ### 7.30 Find bar and results (proposed)
 
-- **Find bar (desktop and web):** takes the secondary-toolbar slot, `role="search"`: a 28 px field (300 px, search icon, the count inside in `muted` tabular: “3 of 9”, “40+” while counting, “No matches”), Previous and Next 28 px icon buttons, a divider, Match case and Whole words toggles (§7.24 without icons), a context note and Close. In editable files a **Replace** disclosure adds a second row: a 300 px field, Replace, Skip, a primary “Replace n checked” and a note.
+- **Find bar (desktop and web):** takes the secondary-toolbar slot, `role="search"`: a 28 px field (300 px, search icon, the count inside in `muted` tabular: “3 of 9”, “40+” while counting, “No matches”), Previous and Next 28 px icon buttons, a divider, Match case and Whole words toggles (§7.24, with the Match case and Whole words icons), a context note and Close. In editable files a **Replace** disclosure adds a second row: a 300 px field, Replace, Skip, a primary “Replace n checked” and a note.
 - **Results list (rail tab “Results”):** page group labels 12/600 `text-3` (“Page 3 · Repairs backlog”), result links 13/1.45 with the match in 600, padding `6px 8px`, radius 4; current result `accent-tint` + inset `accent` ring. **With change preview** (replace): a checkbox row whose label shows the context with the old words struck through in `muted` and the new words 600 in `accent`.
 - **Phone find (one design for every area):** the top bar becomes a 44 px search field (16 px text, count inside) with **Done**; the bottom bar becomes a three-column toolbar (Previous · Results · Next) with the action-bar sizes (§7.15).
 - Marks on the page use §2.6.
@@ -1461,7 +1479,7 @@ Four separate settings in View settings: **Mode** (Light, Dark, Match this devic
 ### 8.9 Accessibility checklist (WCAG 2.2 AA)
 
 - [ ] Text ≥ 4.5:1 (including 12 px `muted` labels) on the ground it sits on; check `muted` on `gutter` (4.74) and on `pressed` (use `text-3`)
-- [ ] Control boundaries, focus rings, selected states ≥ 3:1; never `hairline`/`chip-border` as the only boundary
+- [ ] Control boundaries, focus rings, selected states ≥ 3:1; never `hairline`/`chip-border` as the only boundary (a secondary button's tint is the one exception, §4)
 - [ ] Visible `:focus-visible` ring on every focusable element; one ring drawn on every board; focus never hidden under sticky bars or sheets (2.4.11)
 - [ ] Targets ≥ 24×24 desktop, ≥ 44×44 touch (2.5.8)
 - [ ] Real `<button>`, `<input>`, `<label>`, `<nav>`, `<aside aria-label>`; `aria-label` on icon-only buttons; `aria-hidden` on SVGs

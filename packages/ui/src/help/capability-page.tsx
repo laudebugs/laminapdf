@@ -3,6 +3,7 @@
 // group and the shown columns filter it; they are kept per viewer in platform storage. One real
 // table, a row group per group of operations, badges that say their status in words.
 
+import type { IconName } from "@laminapdf/icons";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Badge } from "../components/badge.js";
 import { Button } from "../components/button.js";
@@ -25,6 +26,14 @@ import {
 
 /** Where the filters are kept. */
 const STORAGE_KEY = "capabilities.filter";
+
+/** Each surface's icon in the Show filters. */
+const SURFACE_ICON: Readonly<Record<CapabilitySurface, IconName>> = {
+  core: "cube",
+  pdf: "file",
+  web: "globe",
+  desktop: "laptop",
+};
 
 const SURFACE_LABEL: Readonly<Record<CapabilitySurface, LaterMessageId>> = {
   core: "capabilities.surface.core",
@@ -155,6 +164,7 @@ function Filters({
         {SURFACES.map((s) => (
           <ToggleButton
             key={s}
+            icon={SURFACE_ICON[s]}
             isSelected={filter.surfaces.includes(s)}
             onChange={(on) =>
               onChange({ ...filter, surfaces: SURFACES.filter((x) => (x === s ? on : filter.surfaces.includes(x))) })
