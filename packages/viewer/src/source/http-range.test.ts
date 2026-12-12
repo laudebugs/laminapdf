@@ -19,6 +19,10 @@ interface Behaviour {
   file?: Uint8Array;
   /** The `Content-Type` it sends, when it sends one. */
   type?: string | undefined;
+  /** Refuses (as a browser does a blocked CORS request) every request that has a `Range` header. */
+  blocksRanges?: boolean;
+  /** Answers every request with this status instead. */
+  status?: number;
 }
 
 let behaviour: Behaviour;
@@ -49,6 +53,8 @@ function answer(range: string | undefined): Response {
 const server: typeof fetch = (_input, init = {}) => {
   inits.push(init);
   const range = new Headers(init.headers).get("Range") ?? undefined;
+  if (behaviour.blocksRanges === true && range !== undefined) return Promise.reject(new TypeError("Failed to fetch"));
+  if (behaviour.status !== undefined) return Promise.resolve(new Response("no", { status: behaviour.status }));
   const { signal } = init;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(answer(range)), behaviour.delayMs);
@@ -268,5 +274,35 @@ describe("the PDF check", () => {
     const failing: typeof fetch = () => Promise.reject(new TypeError("Failed to fetch"));
     const error = await open({ fetch: failing }).catch((e: unknown) => e);
     expect(isLaminaPdfError(error, "fetch-failed")).toBe(true);
+  });
+});
+
+describe("a site that blocks ranged requests", () => {
+  it("is read with a plain download, which sends no Range header", async () => {
+    behaviour.blocksRanges = true;
+    const source = await open();
+    expect(source.whole?.length).toBe(FILE.length);
+    expect(requests).toEqual([{ range: undefined, bytes: FILE.length }]);
+    expect(inits.at(-1) && new Headers(inits.at(-1)?.headers).has("Range")).toBe(false);
+  });
+
+  it("still refuses what the plain download holds when it is not a PDF", async () => {
+    behaviour.blocksRanges = true;
+    behaviour.file = new TextEncoder().encode("alert(1);\n".repeat(200));
+    await expect(open()).rejects.toMatchObject({ code: "not-pdf", data: { reason: "no-header" } });
+  });
+
+  it("fails as a network failure when the plain download fails too", async () => {
+    behaviour.blocksRanges = true;
+    const refusing: typeof fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    await expect(open({ fetch: refusing })).rejects.toMatchObject({
+      code: "fetch-failed",
+      data: { reason: "network" },
+    });
+  });
+
+  it("does not try again after an HTTP error, which is an answer", async () => {
+    behaviour.status = 403;
+    await expect(open()).rejects.toMatchObject({ code: "fetch-failed", data: { reason: "status", status: 403 } });
   });
 });

@@ -205,6 +205,27 @@ function unwrapCause(e: unknown): unknown {
   return isLaminaPdfError(e.cause, "source-budget-exceeded") || isLaminaPdfError(e.cause, "not-pdf") ? e.cause : e;
 }
 
+/** `fetch` that sends no `Range` or `If-Range`, so a cross-origin request needs no permission check. */
+function withoutRange(base: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete("Range");
+    headers.delete("If-Range");
+    return base(input, { ...init, headers });
+  };
+}
+
+/** Whether `e` is a fetch that failed before any answer (a block, an offline network), not the caller's abort. */
+function isNetworkFailure(e: unknown, signal: AbortSignal | undefined): boolean {
+  // The reader's own refusals (not a PDF, too large) reach here wrapped as network failures: they stay refusals.
+  return (
+    signal?.aborted !== true &&
+    isLaminaPdfError(e, "fetch-failed") &&
+    e.data?.reason === "network" &&
+    unwrapCause(e) === e
+  );
+}
+
 /** A remote file as a `RangeSource` (for Lamina PDF) and a `RenderSource` (for the render backend). */
 export class HttpRangeByteSource implements RangeSource, RenderSource {
   readonly size: number;
@@ -245,11 +266,8 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
     let contentType: string | null = null;
     let source: HttpRangeByteSource | undefined;
     let refusal: LaminaPdfError | undefined;
-    const fetcher = privateFetch(
-      options.fetch ?? fetch,
-      options.noStore ?? true,
-      options.maxWholeBytes ?? DEFAULTS.maxWholeBytes,
-      {
+    const fetcherOver = (base: typeof fetch) =>
+      privateFetch(base, options.noStore ?? true, options.maxWholeBytes ?? DEFAULTS.maxWholeBytes, {
         received: (bytes) => {
           received += bytes;
           if (source !== undefined) source.#loaded = received;
@@ -263,17 +281,26 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
         refused: (error) => {
           refusal ??= error;
         },
-      },
-    );
-    const inner = await httpRangeSource(url, {
-      fetch: fetcher,
-      blockSize: options.blockSize ?? DEFAULTS.blockSize,
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-    }).catch((e: unknown) => {
-      // A stream cut off mid-body is reported to the reader of the response as the browser likes,
-      // so its own reason, kept by `refused`, comes first.
-      throw refusal ?? unwrapCause(e);
-    });
+      });
+    const probe = (base: typeof fetch) =>
+      httpRangeSource(url, {
+        fetch: fetcherOver(base),
+        blockSize: options.blockSize ?? DEFAULTS.blockSize,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      });
+    const base = options.fetch ?? fetch;
+    const inner = await probe(base)
+      // A ranged request the browser can't send or read (a site that refuses the permission check
+      // a Range header needs, or doesn't expose Content-Range) fails at the network level, where
+      // a plain GET may still work: the whole file, as for a server that ignores Range.
+      .catch((e: unknown) =>
+        isNetworkFailure(e, options.signal) && refusal === undefined ? probe(withoutRange(base)) : Promise.reject(e),
+      )
+      .catch((e: unknown) => {
+        // A stream cut off mid-body is reported to the reader of the response as the browser
+        // likes, so its own reason, kept by `refused`, comes first.
+        throw refusal ?? unwrapCause(e);
+      });
     source = new HttpRangeByteSource(inner, options);
     source.#loaded = received;
     // The probe's answer was the file: httpRangeSource holds it, and this reads it back once.

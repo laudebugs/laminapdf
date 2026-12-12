@@ -84,6 +84,7 @@ The design language (the home screen's drop zone, the palette's address field), 
 
 ## Risks and open questions
 
+- **A site that blocks ranged requests:** the owner found a site (a page builder's file host) that refuses the permission check a `Range` header needs and exposes only `Content-Length`. When the ranged probe fails at the network level, the source tries once more with a plain download, so the file opens after the whole of it arrives (capped at 256 MiB, with the same PDF check). An HTTP error or one of the reader's own refusals is not retried.
 - **The shortcut:** ⌘⇧L works in Chromium (the e2e test presses it). Safari on macOS is believed to keep it for Show Sidebar, and Firefox and Windows are unchecked. If a browser reserves it, remove the shortcut from `openUrlCommand` and say so here; the command stays in the palette.
 - **Redirects:** a link that redirects asks the site it names, and the bytes may come from the host it redirects to. The question names the first host only; no redirect test exists yet.
 - **A server that ignores Range:** the whole body arrives with the first answer. The HTML stop and the first-chunk `%PDF-` check end the download early; the existing 256 MiB cap stays for the rest.

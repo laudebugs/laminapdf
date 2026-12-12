@@ -165,6 +165,22 @@ describe(`remote files in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("reads a file whole from a site that refuses the permission check a Range request needs", async () => {
+    const from = host.requests.length;
+    const watched = await load(link(`${host.origin}/norange/hello.pdf`));
+    await watched.page.locator(".web-viewer canvas").first().waitFor();
+    const asked = host.requests.slice(from).filter((r) => r.path === "/norange/hello.pdf");
+    expect(asked.some((r) => r.method === "GET" && r.sent > 0)).toBe(true);
+    expect(asked.every((r) => r.headers.range === undefined)).toBe(true);
+    await clean(watched);
+  });
+
+  it("still says a site that allows nothing blocks the reader, after trying a plain download", async () => {
+    const watched = await load(link(`${host.origin}/plain/hello.pdf`));
+    await watched.page.getByRole("heading", { name: "This site doesn't let other sites read the file" }).waitFor();
+    await watched.page.close();
+  });
+
   it("opens a real PDF the host calls application/octet-stream", async () => {
     const watched = await load(link(`${host.origin}/cors/ranges/octet.pdf`));
     await watched.page.locator(".web-viewer canvas").first().waitFor();
