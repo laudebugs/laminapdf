@@ -1260,6 +1260,30 @@ const repairs: Example[] = [
   },
   {
     component: "RemoteFailure",
+    state: "the address is a web page",
+    element: () => (
+      <RemoteFailure
+        reason="web-page"
+        url="https://files.example.org/reports/Q3-board-report"
+        onChooseFile={noop}
+        onHome={noop}
+      />
+    ),
+  },
+  {
+    component: "RemoteFailure",
+    state: "the file isn't a PDF",
+    element: () => (
+      <RemoteFailure
+        reason="not-pdf"
+        url="https://files.example.org/reports/Q3-board-report.pdf"
+        onChooseFile={noop}
+        onHome={noop}
+      />
+    ),
+  },
+  {
+    component: "RemoteFailure",
     state: "unencoded link",
     element: () => <RemoteFailure reason="not-encoded" onChooseFile={noop} onHome={noop} />,
   },
