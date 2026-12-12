@@ -119,19 +119,19 @@ A new version installs in the background and waits: a toast offers Reload, and o
 
 **Installing.** `manifest.webmanifest` makes the reader installable as an app, with its own window and icon. Where the browser offers an install (Chromium), More › Install Lamina PDF… shows it; other browsers install sites from their own menus. An installed copy in Chromium opens PDFs from the operating system's Open with menu (the manifest's `file_handlers`).
 
-**What the browser keeps.** The reader keeps three things, all in this browser and never sent anywhere:
+**What the browser keeps.** The reader keeps three things, all in this browser and never sent to us:
 
-- The Recent list on the home screen, in IndexedDB: each file's name, size, page count and when it was opened. Chromium also keeps a local file's handle, so pressing its row reopens it; other browsers ask for the file again. A file opened from a link is listed with its whole web address and its site's host, and pressing its row asks that site for it again (ADR 0011 as amended 2026-12-12). Nothing on the list is fetched until its row is pressed.
+- The Recent list on the home screen, in IndexedDB: each file's name, size, page count and when it was opened. Chromium also keeps a local file's handle, so pressing its row reopens it; other browsers ask for the file again. A file opened from a link is listed by its site's host and keeps its whole web address, so pressing its row asks that site for it again. Nothing on the list is fetched until its row is pressed (ADR 0011 as amended 2026-12-12).
 - Where you stopped reading in each document: its page, place on the page, zoom and rotation, in IndexedDB. Each position is kept under a fingerprint of the file, a hash of its first bytes, never under its name or address. So a renamed copy reopens where you left off, and so does the file after an app adds a note or a signature to its end. The 500 documents read most recently are kept. A link that names a page (`#page=3`) opens there instead.
 - A copy of each local file larger than 200 MiB, in the origin-private file system (OPFS). The document worker reads these large files from the copy rather than holding them in memory. The copies together stay within half the space the browser leaves free, at most 2 GiB; the copies opened longest ago are deleted first.
 
-Settings › Storage and privacy › Remember recent files is on by default. Turning it off empties the list, web addresses included, and deletes the copies, and a large file's copy is then deleted when its document closes.
+Settings › Storage and privacy › Remember recent files is on by default. Turning it off empties the list, web addresses included, and deletes the copies. After that, a large file's copy is deleted when its document closes.
 
 Settings › Storage and privacy › Clear recent files and cached documents removes the list, every copy and every reading position.
 
 Settings › Storage and privacy › Remember where I stopped reading is on by default. Turning it off forgets every position and keeps no new ones. Forget reading positions, beside it and in the command palette, forgets them and leaves the setting on.
 
-**Coming back to a document.** The local file open when the reader last closed comes back at the next start, at its page, where the browser kept the permission to read it (Chromium, after "Allow on every visit"). Elsewhere the home screen lists it first, under Continue reading, with the page you stopped at; pressing it asks for the file and opens it there. A file from a link isn't reopened at start, which would ask its site with no click: it waits under Continue reading, and the browser's own tab restore keeps the link in the address. Safari deletes a site's storage after seven days without a visit unless the reader is installed, so positions can be lost there.
+**Coming back to a document.** The local file open when the reader last closed comes back at the next start, at its page, where the browser kept the permission to read it (Chromium, after "Allow on every visit"). Elsewhere the home screen lists it first, under Continue reading, with the page you stopped at; pressing it asks for the file and opens it there. A file from a link waits under Continue reading instead of reopening at start, because reopening would ask its site for it before you press anything. The browser's own tab restore keeps the link in the address. Safari deletes a site's storage after seven days without a visit unless the reader is installed, so positions can be lost there.
 
 ## Headers and hosting
 

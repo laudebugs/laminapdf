@@ -11,11 +11,11 @@
 | Branch | `feat/u9s-recent-links` |
 | PR title | `feat(web): list opened web addresses under Recent` |
 | Size | M |
-| PR | — |
+| PR | [#1131](https://github.com/laudebugs/laminapdf/pull/1131) |
 
 ## Goal
 
-A PDF opened from a web address appears in the home screen's Recent list, so the reader can open it again with one click. Today ADR 0011 keeps every address out of storage, so a linked document leaves nothing behind and has to be found and pasted again.
+A PDF opened from a web address appears in the home screen's Recent list, so the person can open it again with one press. Today ADR 0011 keeps every address out of storage, so a linked document leaves nothing behind and has to be found and pasted again.
 
 A pasted link whose address names no file asks "Open www.example.com from www.example.com?", which repeats the host. It should ask "Open the page at www.example.com?".
 
@@ -23,7 +23,7 @@ A pasted link whose address names no file asks "Open www.example.com from www.ex
 
 The owner decided on 2026-12-12:
 
-- **Keep opened addresses, clearable.** ADR 0011 is amended: an address the reader opened is kept on this device in the Recent list, under the same Settings switch as local files. Clear list and Clear local data remove it. Nothing leaves the device.
+- **Keep opened addresses, clearable.** ADR 0011 is amended: an address the person opened is kept on this device in the Recent list, under the same Settings switch as local files. Clear list and Clear recent files and cached documents remove it. Nothing leaves the device.
 - **One Recent list, marked.** A link's row shows its host, with a link icon, where a local file's says "This device". Choosing it opens the address again.
 - **The whole address is kept,** query included, so signed or parameterised links reopen.
 
@@ -34,7 +34,7 @@ The owner decided on 2026-12-12:
 - `RecentFile.url` and `RecentDetails.url`: the web platform keeps a link entry by its address, with no file handle
 - The web reader records a linked document when the Remember switch is on, and reopens a link entry through its address (`#url=`), with the unsaved-changes guard and error pages the address watcher already has
 - A link row's meta line: the host and a link icon, its page count and the page the reader stopped at; never "Choose the file again"
-- Start-up resume never fetches an address: a link entry has no handle, so it waits for a click under Continue reading
+- Start-up resume never fetches an address: a link entry has no handle, so it waits under Continue reading to be pressed
 - The question and the palette's preview for an address with no file name
 - ADR 0011's amendment, the Remember switch's words, and the comments that say links are never listed
 

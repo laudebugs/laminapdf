@@ -723,7 +723,7 @@ const EN = {
   "storage.summary.none": "Keeps no recent files or where you stopped",
   "storage.rememberLocal": "Remember recent files",
   "storage.rememberLocal.help":
-    "The home screen lists the files you open, and the web address of each one opened from a link, and the reader keeps copies of large files for next time. All of it stays in this browser.",
+    "The home screen lists the files you open, with the web address of any opened from a link. The reader also keeps copies of large files for next time. All of it stays in this browser.",
   "storage.rememberPositions": "Remember where I stopped reading",
   "storage.rememberPositions.help":
     "Kept in this browser only: each document reopens at its page, place and zoom. Turning it off forgets every position.",
