@@ -128,7 +128,8 @@ describe(`privacy in ${BROWSER}`, () => {
 
   /** Requests to our origin are GETs, with no query, for a file of the build or the open-fonts mirror, that never name `remote` in any form. */
   function expectOwnRequests(sent: readonly Sent[], remote: string | undefined): void {
-    const ours = sent.filter((r) => new URL(r.url).origin === origin);
+    // A blob: URL names a file the page made in memory, and WebKit lists it as a request: it never reaches the server.
+    const ours = sent.filter((r) => !r.url.startsWith("blob:") && new URL(r.url).origin === origin);
     expect(ours.length).toBeGreaterThan(0);
     const forms =
       remote === undefined ? [] : [remote, encodeURIComponent(remote), encodeURI(remote), new URL(remote).host];
