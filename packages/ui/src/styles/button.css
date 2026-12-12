@@ -54,8 +54,8 @@
     font-weight: 600;
   }
 
-  /* Outline: no fill, an edge in the label's colour (U9o). For a second choice that should read
-     apart from the tinted ones, such as "Choose file…" beside "Use this one". */
+  /* Outline: no fill, an edge in the label's colour (U9o), for a second choice that should read
+     apart from the tinted secondary buttons around it. */
   .paper-button[data-variant="outline"] {
     border-color: var(--paper-text-3);
     font-weight: 600;
@@ -63,12 +63,6 @@
 
   .paper-button[data-variant="outline"]:is([data-disabled], [data-pending]) {
     border-color: var(--paper-hairline);
-  }
-
-  /* The high-contrast theme and palette keep a control border: there, an edge says "button" more
-     plainly than a tint. */
-  :where([data-theme="high-contrast"], [data-palette="high-contrast"]) .paper-button[data-variant="secondary"] {
-    border-color: var(--paper-control-border);
   }
 
   /* The filled buttons swap one solid fill for another instead of a layer, which would change
@@ -144,6 +138,13 @@
 
   .paper-button[data-variant="secondary"]:is([data-disabled], [data-pending]) {
     background-color: var(--paper-button-tint);
+  }
+
+  /* The high-contrast theme and palette keep the secondary button's control border, hairline
+     while disabled: there, an edge says "button" more plainly than a tint. These follow the
+     disabled rules above, so the hairline wins over them. */
+  :where([data-theme="high-contrast"], [data-palette="high-contrast"]) .paper-button[data-variant="secondary"] {
+    border-color: var(--paper-control-border);
   }
 
   :where([data-theme="high-contrast"], [data-palette="high-contrast"])

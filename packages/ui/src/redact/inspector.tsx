@@ -87,7 +87,7 @@ export function RedactInspector(props: RedactInspectorProps): ReactNode {
           {REDACT_FILLS.map((fill) => (
             <ToggleButton
               key={fill}
-              icon={{ swatch: fill }}
+              swatch={fill}
               isSelected={props.fill === fill}
               isDisabled={disabled}
               onChange={chooseOnPress(fill, props.onFill)}

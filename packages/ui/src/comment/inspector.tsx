@@ -37,6 +37,7 @@ const BORDER_ICON: Readonly<Record<BorderStyleName, IconName>> = {
   dashed: "border-dashed",
   cloudy: "cloud",
 };
+
 /** A choice the inspector offers: its value now (undefined: as in the file) and what sets it. */
 export interface InspectorChoice<Value> {
   readonly value: Value | undefined;

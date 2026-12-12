@@ -2,6 +2,7 @@
 // then the fields its kind has. Position and size, Rotate and the crop are also what the handles
 // do, so every drag has a typed way (WCAG 2.5.7). Each change is one edit, made by the app.
 
+import type { IconName } from "@laminapdf/icons";
 import { type ReactNode, useState } from "react";
 import { Button } from "../components/button.js";
 import { Switch } from "../components/choice.js";
@@ -198,6 +199,12 @@ const SWATCHES: readonly Swatch<ContentPaint>[] = CONTENT_COLOURS.map((c) => ({
   label: laterMessage(`content.colour.${c.id}`),
   color: c.token,
 }));
+
+/** Each point type's icon in Edit points' Type toggles. */
+const POINT_KIND_ICON: Readonly<Record<"corner" | "smooth", IconName>> = {
+  corner: "polyline",
+  smooth: "ink",
+};
 
 /** A number committed when the field loses focus or Enter is pressed; the shown value follows the selection. */
 export function NumberField({
@@ -594,7 +601,7 @@ function PointsBlock({ points, disabled }: { points: ContentPointFields; disable
           {(["corner", "smooth"] as const).map((kind) => (
             <ToggleButton
               key={kind}
-              icon={kind === "corner" ? "polyline" : "ink"}
+              icon={POINT_KIND_ICON[kind]}
               isSelected={points.kind.value === kind}
               isDisabled={disabled}
               onChange={chooseOnPress(kind, points.kind.onChange)}

@@ -6,7 +6,11 @@ import { Icon } from "@laminapdf/icons/react";
 import type { ReactNode } from "react";
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components";
 
-/** A text button's role: one `primary` per view; `danger-filled` only as a destructive dialog's confirm. */
+/**
+ * A text button's role: one `primary` per view; `secondary`, tinted, for everything else; `outline`
+ * for a second choice that should read apart from the tinted ones; `danger` for a destructive
+ * action; `danger-filled` only as a destructive dialog's confirm.
+ */
 export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "danger-filled";
 
 /** A text button's height in px: 32 by default, 30 in the inspector, 26 in the top bar. */
