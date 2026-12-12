@@ -53,6 +53,53 @@ export const CONTENT_COLOURS = [
   { id: "red", token: "content-page-red", rgb: [155 / 255, 35 / 255, 53 / 255] },
 ] as const;
 
+/**
+ * The text colour's sets, the default first (chosen by the owner on 2026-12-11): each colour as its
+ * name's id in the catalogue and its value, and each readable on white paper (4.5:1 or more). Ink,
+ * Teal and Red are the content colours above, so text in them shows as chosen.
+ */
+export const TEXT_COLOUR_SETS = [
+  {
+    id: "standard",
+    colours: [
+      { id: "ink", hex: "#262421" },
+      { id: "graphite", hex: "#57534e" },
+      { id: "navy", hex: "#1e3a8a" },
+      { id: "blue", hex: "#1d4ed8" },
+      { id: "teal", hex: "#1f5c63" },
+      { id: "green", hex: "#15803d" },
+      { id: "red", hex: "#9b2335" },
+      { id: "purple", hex: "#7e22ce" },
+    ],
+  },
+  {
+    id: "muted",
+    colours: [
+      { id: "charcoal", hex: "#3f3f46" },
+      { id: "slate", hex: "#475569" },
+      { id: "denim", hex: "#3b5b8c" },
+      { id: "sage", hex: "#4d6b4f" },
+      { id: "ochre", hex: "#8a5a14" },
+      { id: "brick", hex: "#9a3b2e" },
+      { id: "plum", hex: "#7a3b69" },
+      { id: "moss", hex: "#5b6b2f" },
+    ],
+  },
+  {
+    id: "vivid",
+    colours: [
+      { id: "black", hex: "#000000" },
+      { id: "royal", hex: "#1e40af" },
+      { id: "cyan", hex: "#0e7490" },
+      { id: "emerald", hex: "#047857" },
+      { id: "orange", hex: "#c2410c" },
+      { id: "crimson", hex: "#be123c" },
+      { id: "magenta", hex: "#a21caf" },
+      { id: "violet", hex: "#6d28d9" },
+    ],
+  },
+] as const;
+
 /** A content colour's name. */
 export type ContentColour = (typeof CONTENT_COLOURS)[number]["id"];
 

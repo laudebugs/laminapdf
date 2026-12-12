@@ -123,7 +123,7 @@ function CustomSwatchButton({ custom, isDisabled }: { custom: CustomSwatch; isDi
 
 /** The picker's controls. It keeps the colour while it is open and tells the caller only once a
  *  drag ends or a value is entered, so choosing a colour is one change and one undo step. */
-function CustomPicker({ custom }: { custom: CustomSwatch }): ReactNode {
+export function CustomPicker({ custom }: { custom: CustomSwatch }): ReactNode {
   const [colour, setColour] = useState<Color>(() => parseColor(custom.value ?? "#262421").toFormat("hsb"));
   const last = useRef(custom.value);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

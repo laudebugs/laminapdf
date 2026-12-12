@@ -9,18 +9,12 @@ import { Button } from "../components/button.js";
 import { Select } from "../components/field.js";
 import { Notice, type NoticeTone } from "../components/notice.js";
 import { PressedGroup } from "../components/pressed-group.js";
-import { type Swatch, SwatchGroup } from "../components/swatches.js";
 import { ToggleButton } from "../components/toggle.js";
 import { laterMessage } from "../later-messages.js";
-import {
-  CONTENT_COLOURS,
-  CONTENT_TEXT_SIZES,
-  type ContentColour,
-  type ContentPaint,
-  isCustomColour,
-} from "./commands.js";
+import { CONTENT_TEXT_SIZES, type ContentPaint } from "./commands.js";
 import { AlignmentField, type ContentFontOption } from "./inspector.js";
 import { type OpenFontOffer, OpenFontPanel } from "./open-font-offer.js";
+import { TextColourField } from "./text-colour.js";
 
 /** What a notice at the top of the inspector says. */
 export interface ParagraphNotice {
@@ -96,13 +90,6 @@ export interface ParagraphInspectorProps {
   readonly notes: readonly string[];
 }
 
-/** The content colours as swatches, none of them chosen: the file's colour isn't one the inspector reads. */
-const SWATCHES: readonly Swatch<ContentColour | "file">[] = CONTENT_COLOURS.map((c) => ({
-  id: c.id,
-  label: laterMessage(`content.colour.${c.id}`),
-  color: c.token,
-}));
-
 /** Font, size, Bold, Italic, Underline, alignment and colour. */
 function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disabled: boolean }): ReactNode {
   const sizes = [...new Set<number>([...CONTENT_TEXT_SIZES, Math.round(props.size.value)])].sort((a, b) => a - b);
@@ -158,27 +145,8 @@ function StyleFields({ props, disabled }: { props: ParagraphInspectorProps; disa
         <p className="paper-comment-text-note">{laterMessage("content.text.underline.help")}</p>
       </div>
       <AlignmentField selected={null} isDisabled={disabled} onChange={props.onAlign} />
-      <SwatchGroup<ContentColour | "file">
-        label={laterMessage("content.colour")}
-        size={28}
-        isDisabled={disabled}
-        swatches={SWATCHES}
-        custom={{
-          label: laterMessage("content.colour.custom"),
-          dialogLabel: laterMessage("content.colour.custom.dialog"),
-          hexLabel: laterMessage("content.colour.custom.hex"),
-          areaLabel: laterMessage("content.colour.custom.area"),
-          hueLabel: laterMessage("content.colour.custom.hue"),
-          value: undefined,
-          onChange: (hex) => {
-            if (!disabled && isCustomColour(hex)) props.onColour(hex);
-          },
-        }}
-        value="file"
-        onChange={(c) => {
-          if (c !== "file") props.onColour(c);
-        }}
-      />
+      {/* The file's colour isn't one the inspector reads, so the field shows none. */}
+      <TextColourField value={undefined} onChange={props.onColour} isDisabled={disabled} />
     </div>
   );
 }

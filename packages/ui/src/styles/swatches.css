@@ -112,3 +112,99 @@
     }
   }
 }
+
+/* The colour field (§7.12): a select-like button with the colour in use as a dot and its name,
+   opening the colour sets in a popover; each set is a row of 24 px swatches under its name, and
+   "Pick a colour…" opens the picker under them. The sets' colours are document colours, not tokens,
+   so they keep their values under forced colours. */
+@layer paper.components {
+  .paper-colour-sets {
+    display: grid;
+    gap: var(--paper-space-4);
+  }
+
+  .paper-colour-sets-button {
+    gap: var(--paper-space-8);
+  }
+
+  .paper-colour-sets-button > svg {
+    position: absolute;
+    inset-inline-end: var(--paper-select-chevron-inset);
+  }
+
+  .paper-colour-sets-dot,
+  .paper-colour-set-swatch {
+    flex: none;
+    inline-size: var(--paper-swatch-size-toolbar);
+    block-size: var(--paper-swatch-size-toolbar);
+    border: var(--paper-border-width) solid var(--paper-control-border);
+    border-radius: var(--paper-radius-pill);
+    background-color: var(--swatch);
+    forced-color-adjust: none;
+  }
+
+  .paper-colour-sets-dot {
+    inline-size: var(--paper-space-16);
+    block-size: var(--paper-space-16);
+  }
+
+  .paper-colour-sets-panel {
+    display: grid;
+    gap: var(--paper-space-12);
+    inline-size: max-content;
+  }
+
+  .paper-colour-set {
+    display: grid;
+    gap: var(--paper-space-4);
+  }
+
+  .paper-colour-set-name {
+    font: var(--paper-type-caption);
+    color: var(--paper-muted);
+  }
+
+  .paper-colour-set-grid {
+    display: flex;
+    gap: var(--paper-space-4);
+  }
+
+  .paper-colour-set-item {
+    display: grid;
+    place-items: center;
+    inline-size: var(--paper-swatch-size-inspector);
+    block-size: var(--paper-swatch-size-inspector);
+    border-radius: var(--paper-radius-pill);
+    cursor: var(--paper-cursor-action);
+  }
+
+  .paper-colour-set-item[data-focus-visible] {
+    outline: var(--paper-focus-ring-width) solid var(--paper-focus);
+    outline-offset: var(--paper-focus-ring-offset-tight);
+  }
+
+  /* The chosen colour: the swatches' 2 px ring in the text colour. */
+  .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
+    outline: 2px solid var(--paper-text);
+    outline-offset: 2px;
+  }
+
+  .paper-colour-sets-pick {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-space-4);
+    justify-self: start;
+    padding: var(--paper-space-4);
+    border: 0;
+    border-radius: var(--paper-radius-4);
+    background: none;
+    color: var(--paper-text);
+    font: var(--paper-type-body);
+    font-weight: 600;
+    cursor: var(--paper-cursor-action);
+  }
+
+  .paper-colour-sets-pick[data-focus-visible] {
+    outline: var(--paper-focus-ring-width) solid var(--paper-focus);
+  }
+}
