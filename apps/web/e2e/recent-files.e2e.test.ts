@@ -6,7 +6,7 @@
 // empties both the list (IndexedDB) and the cached copies (OPFS).
 
 import { readFileSync } from "node:fs";
-import type { Browser, Page } from "playwright";
+import type { Browser, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
 import { type InitScript, load, opened, started, WITHOUT_PICKER } from "./reader.ts";
@@ -38,6 +38,21 @@ function storedText(page: Page): Promise<string> {
     }
     return JSON.stringify(out, (_, value) => (value instanceof Blob ? "[blob]" : value));
   });
+}
+
+/** Closes the open document from the More menu. */
+async function closeDocument(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name: "Close document" }).click();
+}
+
+/** Opens Settings at Storage and privacy from the More menu, and returns the dialog. */
+async function storageSettings(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Storage and privacy" }).click();
+  return dialog;
 }
 
 /** The names in the OPFS root. */
@@ -130,10 +145,41 @@ describe(`recent files in ${BROWSER}`, () => {
       home: false,
     });
     await opened(watched, "hello.pdf");
+    // Closing writes the reading position, which comes after the open would have been recorded:
+    // once it is stored, so would the entry be.
+    await closeDocument(watched.page);
+    await expect.poll(() => storedText(watched.page)).toContain("pageCount");
     const stored = await storedText(watched.page);
     expect(stored).not.toContain("hello.pdf");
     expect(stored).not.toContain(host.origin);
     await watched.page.close();
+  });
+
+  it("forgets a listed address from Settings, by Clear and by turning Remember recent files off", async () => {
+    const url = `${host.origin}/cors/ranges/hello.pdf`;
+    const visit = async () => {
+      const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, undefined, {
+        ignoreHTTPSErrors: true,
+        home: false,
+      });
+      await opened(watched, "hello.pdf");
+      await expect.poll(() => storedText(watched.page)).toContain(url);
+      return watched.page;
+    };
+    let page = await visit();
+    await (await storageSettings(page))
+      .getByRole("button", { name: "Clear recent files and cached documents" })
+      .click();
+    await page.getByText("Recent files and cached documents cleared").waitFor();
+    expect(await storedText(page)).not.toContain(host.origin);
+    await page.close();
+    page = await visit();
+    const dialog = await storageSettings(page);
+    // The switch's input is hidden behind its drawn track: press its label, as a person does.
+    await dialog.getByText("Remember recent files", { exact: true }).click();
+    expect(await dialog.getByRole("switch", { name: "Remember recent files" }).isChecked()).toBe(false);
+    await expect.poll(() => storedText(page)).not.toContain(host.origin);
+    await page.close();
   });
 
   it("empties the list and the cached documents from Settings", async () => {

@@ -330,10 +330,23 @@ function webStorage(scope: WebScope, store: KeyValueStore, positions: ReadingPos
 const RECENT = "recent";
 const handleKey = (id: string) => `recent-handle:${id}`;
 
-/** Whether `entry` lists `file`: a link's entry by its address `url`, a local file's by its name and size. */
+/**
+ * Whether `entry` lists `file`: a link's entry by its address `url`, compared as the browser reads
+ * it (so `https://Example.com:443/a.pdf` is `https://example.com/a.pdf`), a local file's by its
+ * name and size.
+ */
 function isEntryOf(entry: RecentFile, file: PlatformFile, url: string | undefined): boolean {
-  if (url !== undefined) return entry.url === url;
+  if (url !== undefined) return entry.url !== undefined && sameAddress(entry.url, url);
   return entry.url === undefined && entry.name === file.name && entry.size === file.size;
+}
+
+/** Whether two addresses are the same once parsed; an address that won't parse matches only itself. */
+function sameAddress(a: string, b: string): boolean {
+  try {
+    return new URL(a).href === new URL(b).href;
+  } catch {
+    return a === b;
+  }
 }
 
 /** The entry `id` for `file` opened now, with what `details` add. */

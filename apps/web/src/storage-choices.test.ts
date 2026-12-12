@@ -11,7 +11,7 @@ describe("the storage choices", () => {
     expect(parseChoices('{"rememberPositions":false}')).toEqual({ ...both, rememberPositions: false });
   });
 
-  it("keep no choice about linked files: their addresses are never stored", () => {
+  it("keep no separate choice for linked files: Remember recent files covers them", () => {
     expect(parseChoices('{"rememberLocal":true,"rememberRemote":true}')).toEqual({
       rememberLocal: true,
       rememberPositions: true,

@@ -188,7 +188,7 @@ Playwright's WebKit reports each native `<select>` as an inline style under the 
 
 `e2e/recent-files.e2e.test.ts` lists and reopens a file, checks that a linked file leaves nothing in IndexedDB, and checks that Clear empties both stores.
 
-`e2e/reading-position.e2e.test.ts` builds a 40-page file, reads it to page 12 at 150 % and opens it again: it must come back there, announced, with Back to page 1. A renamed copy and the file after an incremental save must come back there too, while a different file with the same name and size must not. A link must come back by its fingerprint, with its address never stored, and `&page=3` must win. The store may hold nothing but views, page counts and times under fingerprints, and Forget reading positions and the setting must empty it.
+`e2e/reading-position.e2e.test.ts` builds a 40-page file, reads it to page 12 at 150 % and opens it again: it must come back there, announced, with Back to page 1. A renamed copy and the file after an incremental save must come back there too, while a different file with the same name and size must not. A link must come back by its fingerprint, with its address never in the positions store, and `&page=3` must win. The store may hold nothing but views, page counts and times under fingerprints, and Forget reading positions and the setting must empty it.
 
 Every suite's browser accepts the e2e server's self-signed certificate for service workers (`e2e/browser.ts`), so the other suites run with the worker active too.
 

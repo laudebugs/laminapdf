@@ -32,7 +32,7 @@ Two patterns recur. Viewers inside a product, such as SharePoint's PDF viewer an
 3. **More's items say what they do.** "Choose a file" becomes "Open another file…" (`file.open`, `Ctrl O`), which opens the picker and gains the `Ctrl O` chip that `file.open` already has; a new "Close document" item follows it directly.
 4. **Phone and tablet build Back to files.** Their designed Back to files runs `file.close`, so touch readers leave a document from a back control at the top left, where their platforms put it; their More holds no Close item.
 5. **Every close asks first.** The button, the command, the fragment watcher, `showLinkProblem` and "Try another" all go through `requestClose()`. When the address loses its `#url=` and the reader answers Cancel, the reader puts the fragment back with `replaceState`, so the address keeps naming the open file.
-6. **After closing, focus and words.** Focus moves to the home screen's heading, and a polite live region says "Closed Q3-board-report.pdf". The window title goes back to "lamina". While "Remember recent local files" is on (the default), Recent lists a local file, and with "Remember where I stopped reading" on too it reopens at its page; a linked file reopens from its link (ADR 0011). There is no undo.
+6. **After closing, focus and words.** Focus moves to the home screen's heading, and a polite live region says "Closed Q3-board-report.pdf". The window title goes back to "lamina". While "Remember recent files" is on (the default), Recent lists the closed file, and with "Remember where I stopped reading" on too it reopens at its page; a linked file is listed by its site and reopens from its address (ADR 0011 as amended 2026-12-12). There is no undo.
 
 ## 5. Design
 

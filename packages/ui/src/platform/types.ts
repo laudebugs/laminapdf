@@ -174,7 +174,7 @@ export interface SignatureLibrary {
   clear(): Promise<void>;
 }
 
-/** A recently opened document: metadata only, never its bytes or a URL (ADR 0011 §3). */
+/** A recently opened document: metadata only, never its bytes; a linked document's address in `url` (ADR 0011 §3). */
 export interface RecentFile {
   readonly id: string;
   readonly name: string;

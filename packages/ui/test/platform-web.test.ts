@@ -514,10 +514,12 @@ describe("storage and recent files on the web", () => {
     const url = "https://example.com/reports/q3.pdf?token=abc";
     await platform.recent.add({ ...fakeFile("q3.pdf"), handle: fakeHandle("q3.pdf").handle });
     await platform.recent.add(fakeFile("q3.pdf"), { url, pages: 3 });
-    await platform.recent.add(fakeFile("q3.pdf"), { url, pages: 4 });
+    // The same address as written another way: one entry, holding the address as last opened.
+    const written = "https://Example.com:443/reports/q3.pdf?token=abc";
+    await platform.recent.add(fakeFile("q3.pdf"), { url: written, pages: 4 });
     const entries = await platform.recent.list();
     expect(entries.map((e) => [e.name, e.url, e.pages, e.hasHandle])).toEqual([
-      ["q3.pdf", url, 4, false],
+      ["q3.pdf", written, 4, false],
       ["q3.pdf", undefined, undefined, true],
     ]);
     const link = entries[0];
