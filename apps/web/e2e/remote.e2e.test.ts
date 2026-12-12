@@ -159,7 +159,7 @@ describe(`remote files in ${BROWSER}`, () => {
     const watched = await load(link(`${host.origin}/cors/whole/script.pdf`));
     const { page } = watched;
     await page.getByRole("heading", { name: "That file isn't a PDF" }).waitFor();
-    await page.getByText("It wasn't run or saved.", { exact: false }).waitFor();
+    await page.getByText("Nothing in it was run or saved.", { exact: false }).waitFor();
     await page.getByRole("button", { name: "Open a file instead" }).click();
     await page.getByRole("heading", { name: "Open a PDF" }).waitFor();
     await clean(watched);
@@ -205,10 +205,22 @@ describe(`remote files in ${BROWSER}`, () => {
     await page.getByRole("dialog").getByText("A web address starting with https://").waitFor();
     await field.fill("http://example.com/a.pdf");
     await field.press("Enter");
-    await page.getByRole("dialog").getByText("Lamina PDF opens only secure addresses").waitFor();
+    await page.getByRole("dialog").getByText("Lamina PDF opens only secure addresses.").waitFor();
     await field.fill(`${host.origin}/cors/ranges/hello.pdf`);
     await field.press("Enter");
     await page.locator(".web-viewer canvas").first().waitFor();
+    await clean(watched);
+  });
+
+  it("asks for the address when the command is chosen from the palette without one", async () => {
+    const watched = await load("/", true);
+    const { page } = watched;
+    await page.getByRole("button", { name: /^Commands/ }).click();
+    await page.getByRole("dialog").getByRole("combobox").fill("open from url");
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").getByText("A web address starting with https://").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     await clean(watched);
   });
 

@@ -91,7 +91,7 @@ describe("parseUrl and parseChoice", () => {
     expect(error(parseUrl("file:///etc/passwd"))).toContain("https://");
     expect(error(parseUrl("example.com"))).toContain("https://");
     expect(error(parseUrl("http://example.com/a.pdf"))).toBe(
-      "Lamina PDF opens only secure addresses: start with https://.",
+      "Lamina PDF opens only secure addresses. Start with https://.",
     );
   });
 

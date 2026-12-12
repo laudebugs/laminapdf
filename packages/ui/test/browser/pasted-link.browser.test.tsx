@@ -83,7 +83,7 @@ describe("pasting a link on the home screen", () => {
   it("refuses an http: link, and offers the same address over https:", async () => {
     const { opened } = home();
     paste("http://example.com/reports/q3.pdf");
-    await expect.element(page.getByText("Lamina PDF opens only secure addresses")).toBeVisible();
+    await expect.element(page.getByText("Lamina PDF opens only secure addresses.")).toBeVisible();
     await page.getByRole("button", { name: "Try https:// instead" }).click();
     await expect.element(page.getByText("Open q3.pdf from example.com?")).toBeVisible();
     await page.getByRole("button", { name: /^Open/ }).click();

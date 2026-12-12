@@ -2,8 +2,8 @@
 // dropped or pasted PDF, and Choose a file. While files are dragged over the window, an overlay
 // says a drop will open them. A file that isn't a PDF, by its name or its header, is refused with a
 // message, and the reader stays on the home screen. A link pasted on its own makes the zone ask
-// once before it asks the site for the file, which a pasted file never needs. The recent list and
-// the privacy line come from the shell, under it.
+// once before the site is contacted; a pasted file needs no ask, as opening it sends no request.
+// The recent list and the privacy line come from the shell, under it.
 
 import { Icon } from "@laminapdf/icons/react";
 import {
@@ -43,8 +43,8 @@ export interface OpenDropZoneProps {
    */
   busy?: boolean;
   /**
-   * Opens the web address a person confirmed. Given where the shell opens addresses
-   * (`canOpenUrl`), a link pasted on this screen asks before it is handed here.
+   * Opens the web address a person confirmed. Pass it only when the shell can open addresses
+   * (`canOpenUrl`): a link pasted on this screen is then asked about first, and handed here on Open.
    */
   onOpenLink?: (url: string) => void;
 }
@@ -78,7 +78,7 @@ export function OpenDropZone({
     if (file === undefined) return;
     latest.current += 1;
     const turn = latest.current;
-    link.dismiss();
+    link.clear();
     const refused = await refusal(file);
     if (turn !== latest.current || reader.getState().phase !== "empty") return;
     setProblem(refused ?? "");
@@ -89,21 +89,16 @@ export function OpenDropZone({
     void files.then(accept, () => setProblem(message("reader.open.unreadable")));
   // The platform reads the transfer before anything awaits, while its items are still there.
   const onFiles = useEffectEvent((data: DataTransfer) => take(platform.filesFromDataTransfer(data)));
-  // Before the home screen paints: once it says the window takes a drop or a paste, it does. A
-  // listener added after the paint (useEffect) left a moment, long on a slow start, when a drop
-  // went to the browser, which opened the file in place of the app.
-  // A shell that takes drops itself (the desktop's main process) leaves the zone only pastes.
-  const drops = !platform.capabilities.shellTakesDrops;
-  const links = onOpenLink !== undefined && platform.capabilities.canOpenUrl;
-  const onLink = useEffectEvent((pasted: WebLink) => {
+  const canTakeLinks = onOpenLink !== undefined && platform.capabilities.canOpenUrl;
+  // A link pasted while a document opens (the zone is inert) has nothing to answer it.
+  const onPasteLink = useEffectEvent((pasted: WebLink) => {
+    if (busy) return;
     latest.current += 1;
     setProblem("");
     link.ask(pasted);
   });
-  useLayoutEffect(
-    () => listenForFiles(window, { drops, onDragging: setDragging, onFiles, onLink: links ? onLink : undefined }),
-    [drops, links],
-  );
+  // A shell that takes drops itself (the desktop's main process) leaves the zone only pastes.
+  useIntake(window, !platform.capabilities.shellTakesDrops, canTakeLinks, { setDragging, onFiles, onPasteLink });
   return (
     // The scroll area fills the reader's canvas, which clips its overflow for the page viewer, so
     // a long Recent list scrolls with the window's scrollbar at the canvas's edge.
@@ -116,7 +111,7 @@ export function OpenDropZone({
           {link.pending === undefined ? (
             // The picker's files take the same check as a drop's, so a file is never treated two ways.
             <IdleZone
-              links={links}
+              links={canTakeLinks}
               keys={keys}
               problem={problem}
               onChoose={() => take(platform.openFiles({ multiple: false }))}
@@ -125,7 +120,10 @@ export function OpenDropZone({
             <PastedLink
               link={link.pending}
               keys={keys}
-              onOpen={link.open}
+              onOpen={(url) => {
+                latest.current += 1;
+                link.open(url);
+              }}
               onSecure={link.secure}
               onCancel={link.cancel}
             />
@@ -139,19 +137,51 @@ export function OpenDropZone({
 }
 
 /**
+ * Listens on `target` for what the zone takes: drops (unless `drops` is false), pasted files and,
+ * when `canTakeLinks`, pasted links. It runs before the home screen paints: once the screen says the
+ * window takes a drop or a paste, it does. A listener added after the paint (useEffect) left a
+ * moment, long on a slow start, when a drop went to the browser, which opened the file in place of the app.
+ */
+function useIntake(
+  target: Window,
+  drops: boolean,
+  canTakeLinks: boolean,
+  on: {
+    setDragging: (dragging: boolean) => void;
+    onFiles: (data: DataTransfer) => void;
+    onPasteLink: (link: WebLink) => void;
+  },
+): void {
+  // The latest handlers, so the listeners stay on while the handlers change.
+  const dragging = useEffectEvent(on.setDragging);
+  const files = useEffectEvent(on.onFiles);
+  const pasted = useEffectEvent(on.onPasteLink);
+  useLayoutEffect(
+    () =>
+      listenForFiles(target, {
+        drops,
+        onDragging: dragging,
+        onFiles: files,
+        onLink: canTakeLinks ? pasted : undefined,
+      }),
+    [target, drops, canTakeLinks],
+  );
+}
+
+/**
  * The link a paste left waiting for a yes or no, and the way to say no: Cancel, or Escape wherever
  * the focus is. Saying no puts the focus on the heading, as the control that held it is gone.
  */
 function usePendingLink(heading: RefObject<HTMLElement | null>, onOpenLink: ((url: string) => void) | undefined) {
   const [pending, setPending] = useState<WebLink | undefined>();
-  const cancel = useEffectEvent(() => {
+  const cancelAndFocus = useEffectEvent(() => {
     setPending(undefined);
     heading.current?.focus();
   });
   useEffect(() => {
     if (pending === undefined) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancel();
+      if (event.key === "Escape" && !event.defaultPrevented) cancelAndFocus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -161,15 +191,15 @@ function usePendingLink(heading: RefObject<HTMLElement | null>, onOpenLink: ((ur
     /** A link was pasted: ask about it. */
     ask: setPending,
     /** Cancel or Escape: drops the waiting link and moves the focus to the heading. */
-    cancel: () => cancel(),
-    /** Drops the waiting link, as a file chosen instead does; the focus is wherever that went. */
-    dismiss: () => setPending(undefined),
+    cancel: () => cancelAndFocus(),
+    /** Drops the waiting link, as a file chosen instead does; the file's own handling decides where the focus goes. */
+    clear: () => setPending(undefined),
     /** Yes: hand the address on. */
     open: (url: string) => {
       setPending(undefined);
       onOpenLink?.(url);
     },
-    /** An `http:` link, tried as `https:`: ask again about that. */
+    /** An `http:` link, tried as `https:`: ask about the `https:` address instead. */
     secure: (insecure: WebLink) => setPending({ url: secured(insecure.url), secure: true }),
   };
 }

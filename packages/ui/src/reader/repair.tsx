@@ -232,7 +232,7 @@ export function RemoteFailure({ reason, url, onRetry, onChooseFile, onHome }: Re
     page.current?.querySelector<HTMLElement>("[data-variant='primary']")?.focus();
   }, [reason]);
   if (reason === "web-page" || reason === "not-pdf") {
-    return <NotAPdfPage ref={page} reason={reason} url={url} onHome={onHome ?? onChooseFile} />;
+    return <NotAPdfPage ref={page} reason={reason} url={url} onHome={onHome ?? onChooseFile} />; // As for an unusable link: Home where the shell has one, else the picker.
   }
   if (reason !== "cors") {
     return (

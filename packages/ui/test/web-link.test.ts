@@ -47,3 +47,16 @@ describe("a remote file's name", () => {
     expect(remoteName("https://example.com/%E0%A4%A.pdf")).toBe("%E0%A4%A.pdf");
   });
 });
+
+describe("what is not worth asking about", () => {
+  it("is an address with a name or password, which fetch refuses, and one too long to be a link", () => {
+    expect(linkIn("https://user:secret@example.com/a.pdf")).toBeUndefined();
+    expect(linkIn(`https://example.com/${"a".repeat(2100)}`)).toBeUndefined();
+    expect(linkIn(`https://example.com/${"a".repeat(2000)}`)?.secure).toBe(true);
+  });
+
+  it("names a file without control or direction characters in it", () => {
+    expect(remoteName("https://example.com/q3%E2%80%AEfdp.exe")).toBe("q3fdp.exe");
+    expect(remoteName("https://example.com/a%0Ab.pdf")).toBe("ab.pdf");
+  });
+});

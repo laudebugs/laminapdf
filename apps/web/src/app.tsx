@@ -422,6 +422,7 @@ function Failure({
   if (url !== undefined && error.code === "not-pdf") {
     return (
       <RemoteFailure
+        // The viewer's `no-header` (no %PDF- at the start) is the page's `not-pdf`.
         reason={error.data?.reason === "web-page" ? "web-page" : "not-pdf"}
         url={url}
         onHome={() => void reader.requestClose()}

@@ -63,7 +63,8 @@ const viewerRun = (act: (viewer: ViewerControls, state: ViewerSlice) => void) =>
 
 export const title = (id: CommandId) => message(`command.${id}` as Parameters<typeof message>[0]);
 
-/** Open from URL: the web reader's, which registers the action; the palette takes the address in its own field. */
+/** The reader's commands, built in the catalogue's words. */
+/** Open from URL: the web reader's, which registers the action; without an address it asks on the palette's arguments page. */
 function openUrlCommand(): AnyCommand {
   return delegated({
     id: "file.open-url",
@@ -78,7 +79,6 @@ function openUrlCommand(): AnyCommand {
   });
 }
 
-/** The reader's commands, built in the catalogue's words. */
 /** Opening files and unlocking them. */
 function fileOpenCommands(): AnyCommand[] {
   return [

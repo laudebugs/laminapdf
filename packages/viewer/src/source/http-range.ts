@@ -61,19 +61,14 @@ interface FetchHooks {
 /** How far into a file the PDF header may start (ISO 32000-2 §7.5.2 allows it within the first 1,024 bytes). */
 const HEADER_WINDOW = 1024;
 
+/** `%PDF-`, as bytes. */
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d];
+
 /** Whether `bytes` hold `%PDF-` within the first {@link HEADER_WINDOW} of them. */
 function hasPdfHeader(bytes: Uint8Array): boolean {
-  const end = Math.min(bytes.length, HEADER_WINDOW) - 4;
-  for (let at = 0; at < end; at++) {
-    if (
-      bytes[at] === 0x25 &&
-      bytes[at + 1] === 0x50 &&
-      bytes[at + 2] === 0x44 &&
-      bytes[at + 3] === 0x46 &&
-      bytes[at + 4] === 0x2d
-    ) {
-      return true;
-    }
+  const last = Math.min(bytes.length, HEADER_WINDOW) - PDF_MAGIC.length;
+  for (let at = 0; at <= last; at++) {
+    if (PDF_MAGIC.every((byte, i) => bytes[at + i] === byte)) return true;
   }
   return false;
 }
@@ -117,11 +112,12 @@ function privateFetch(base: typeof fetch, noStore: boolean, maxWholeBytes: numbe
       ...(noStore ? { cache: "no-store" } : {}),
     });
     const whole = response.status === 200;
-    hooks.typed(response.headers.get("Content-Type"));
-    if (whole && isWebPage(response.headers.get("Content-Type"))) {
+    const contentType = response.headers.get("Content-Type");
+    hooks.typed(contentType);
+    if (whole && isWebPage(contentType)) {
       // A page isn't downloaded to be told it isn't a PDF.
       await response.body?.cancel();
-      throw notPdf("web-page", response.headers.get("Content-Type"));
+      throw notPdf("web-page", contentType);
     }
     if (whole) {
       const length = Number(response.headers.get("Content-Length") ?? Number.NaN);
@@ -148,15 +144,15 @@ function privateFetch(base: typeof fetch, noStore: boolean, maxWholeBytes: numbe
             cutOff(controller, tooLarge(total, maxWholeBytes));
             return;
           }
-          if (head.refuses(chunk)) {
-            cutOff(controller, notPdf("no-header", response.headers.get("Content-Type")));
+          if (head.takeAndJudge(chunk)) {
+            cutOff(controller, notPdf("no-header", contentType));
             return;
           }
           hooks.received(chunk.length);
           controller.enqueue(chunk);
         },
         flush(controller) {
-          if (head.refusesAtEnd()) cutOff(controller, notPdf("no-header", response.headers.get("Content-Type")));
+          if (head.endsWithoutHeader()) cutOff(controller, notPdf("no-header", contentType));
         },
       }),
     );
@@ -175,8 +171,8 @@ class SniffedHead {
     this.#active = active;
   }
 
-  /** Takes the next chunk; true once the head is complete and holds no PDF header. */
-  refuses(chunk: Uint8Array): boolean {
+  /** Call once per chunk, in order: keeps it, and is true once the head is complete and holds no PDF header. */
+  takeAndJudge(chunk: Uint8Array): boolean {
     if (!this.#active || this.#judged) return false;
     const joined = new Uint8Array(this.#bytes.length + chunk.length);
     joined.set(this.#bytes);
@@ -188,7 +184,7 @@ class SniffedHead {
   }
 
   /** At the end of a short answer: true when what arrived holds no PDF header. */
-  refusesAtEnd(): boolean {
+  endsWithoutHeader(): boolean {
     return this.#active && !this.#judged && !hasPdfHeader(this.#bytes);
   }
 }
@@ -274,6 +270,8 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
       blockSize: options.blockSize ?? DEFAULTS.blockSize,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }).catch((e: unknown) => {
+      // A stream cut off mid-body is reported to the reader of the response as the browser likes,
+      // so its own reason, kept by `refused`, comes first.
       throw refusal ?? unwrapCause(e);
     });
     source = new HttpRangeByteSource(inner, options);
@@ -283,7 +281,8 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
     // The probe was the file's tail: its start comes from the first block, which the cache keeps
     // for the first read a reader makes.
     if (source.#whole === undefined) await source.fill([[0, Math.min(HEADER_WINDOW, source.size)]], options.signal);
-    const start = source.readSync(0, Math.min(HEADER_WINDOW, source.size)) ?? new Uint8Array();
+    const start = source.readSync(0, Math.min(HEADER_WINDOW, source.size));
+    if (start === undefined) throw new Error("the file's first block was not kept after it was fetched");
     if (!hasPdfHeader(start)) throw notPdf(isWebPage(contentType) ? "web-page" : "no-header", contentType);
     source.#progress();
     return source;

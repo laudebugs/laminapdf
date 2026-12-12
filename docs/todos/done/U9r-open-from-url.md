@@ -23,7 +23,7 @@ The owner decided on 2026-12-12:
 
 - **No field or button on the home page.** The home screen changes in one line ("or paste a PDF or a link with ⌘V") and in what it shows after a link is pasted.
 - **Pasting a link asks once.** A pasted `https://` link makes the drop zone say "Open q3.pdf from example.com?" with **Open** (Enter) and **Cancel** (Esc), because opening it sends a request to that site, which a pasted file never does. Nothing is requested until Open.
-- **The command has a shortcut:** ⌘⇧L (Ctrl+Shift+L), proposed; it ships only if the browsers don't reserve it (see Risks).
+- **The command has a shortcut:** ⌘⇧L (Ctrl+Shift+L). It was tried in Chrome only; Safari on macOS is believed to use ⌘⇧L for its sidebar, and Firefox is unchecked (see Risks).
 - **Web files are checked strictly:** a file from a web address with no `%PDF-` in its first 1,024 bytes is refused. A local file keeps today's tolerance.
 
 ## Context
@@ -84,7 +84,8 @@ The design language (the home screen's drop zone, the palette's address field), 
 
 ## Risks and open questions
 
-- **The shortcut:** ⌘⇧L may be reserved by a browser. Try Chrome, Safari and Firefox on macOS and Windows; if one reserves it, ship without a shortcut and say so here.
+- **The shortcut:** ⌘⇧L works in Chromium (the e2e test presses it). Safari on macOS is believed to keep it for Show Sidebar, and Firefox and Windows are unchecked. If a browser reserves it, remove the shortcut from `openUrlCommand` and say so here; the command stays in the palette.
+- **Redirects:** a link that redirects asks the site it names, and the bytes may come from the host it redirects to. The question names the first host only; no redirect test exists yet.
 - **A server that ignores Range:** the whole body arrives with the first answer. The HTML stop and the first-chunk `%PDF-` check end the download early; the existing 256 MiB cap stays for the rest.
 - **Content types:** a real PDF is often `application/octet-stream` or no type at all, so only HTML is refused on type; everything else is decided by the header.
 
