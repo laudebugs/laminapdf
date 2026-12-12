@@ -309,7 +309,7 @@
     outline: none;
   }
 
-  /* Show: a toggle (§7.24) inside the field's frame, at its end (U9o). */
+  /* Show: a toggle (§7.24) inside the field's frame, at its end. */
   .paper-password-field > .paper-toggle {
     flex: none;
     margin-inline-end: var(--paper-space-4);

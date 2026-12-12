@@ -275,7 +275,7 @@ describe("selection", () => {
       </>,
     );
     const [off, on] = widths(host, "button");
-    // A toggle's label is semibold on and off (U9o), so it needs no hidden bold copy to hold its width.
+    // A toggle's label is semibold on and off, so it needs no hidden bold copy to hold its width.
     expect(on).toBe(off);
     for (const toggle of host.querySelectorAll("button")) expect(toggle.textContent).toBe("Highlight");
   });

@@ -15,7 +15,7 @@
     background-color: transparent;
     color: var(--paper-text);
     font: var(--paper-type-control);
-    /* Semibold whether on or off (U9o): the label reads at a glance, and turning a toggle on
+    /* Semibold whether on or off: the label reads at a glance, and turning a toggle on
        changes its fill and edge, not its width. */
     font-weight: 600;
     white-space: nowrap;

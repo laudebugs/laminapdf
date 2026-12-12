@@ -11,7 +11,7 @@ import {
 type BaseProps = Omit<AriaToggleButtonProps, "children" | "className" | "style">;
 
 /**
- * The mark before a toggle's label: every toggle has one (U9o), so a row of toggles reads by shape
+ * The mark before a toggle's label: every toggle has one, so a row of toggles reads by shape
  * as well as by word. An icon, or for a toggle that chooses a colour, a dot of that colour.
  */
 type ToggleMark =

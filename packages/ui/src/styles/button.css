@@ -47,14 +47,14 @@
     font: var(--paper-type-control);
   }
 
-  /* Secondary: the palette's button tint, with no border and a semibold label (U9o), so a button
+  /* Secondary: the palette's button tint, with no border and a semibold label, so a button
      reads as one in every palette; hover and press lay their layer over it (states.css). */
   .paper-button[data-variant="secondary"] {
     background-color: var(--paper-button-tint);
     font-weight: 600;
   }
 
-  /* Outline: no fill, an edge in the label's colour (U9o), for a second choice that should read
+  /* Outline: no fill, an edge in the label's colour, for a second choice that should read
      apart from the tinted secondary buttons around it. */
   .paper-button[data-variant="outline"] {
     border-color: var(--paper-text-3);
@@ -92,7 +92,7 @@
     color: var(--paper-text-3);
   }
 
-  /* Danger: a red label in a red outline (U9o), so a destructive button never reads as an
+  /* Danger: a red label in a red outline, so a destructive button never reads as an
      ordinary one. */
   .paper-button[data-variant="danger"] {
     border-color: var(--paper-danger);
