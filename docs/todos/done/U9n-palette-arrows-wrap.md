@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9n` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
 | Depends on | None |
@@ -35,12 +35,12 @@ The owner asked on 2026-12-11 that ↓ on the command palette's last row go back
 
 ## Tasks
 
-- [ ] `shouldFocusWrap` on the palette's `ListBox`
-- [ ] The palette test's key sequence: the arrows wrap
+- [x] `shouldFocusWrap` on the palette's `ListBox`
+- [x] The palette test's key sequence: the arrows wrap
 
 ## Acceptance criteria
 
-- [ ] In Chromium, Firefox and WebKit, ↓ from the last row makes the first active and ↑ from the first makes the last active, with focus kept in the input
+- [x] In Chromium, Firefox and WebKit, ↓ from the last row makes the first active and ↑ from the first makes the last active, with focus kept in the input
 
 ## Post-merge checks
 
