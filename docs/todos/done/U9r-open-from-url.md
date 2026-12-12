@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9r` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [C4c](../done/C4c-remote-files-encryption-privacy.md) |
+| Depends on | [C4c](./C4c-remote-files-encryption-privacy.md) |
 | ADRs | Follows [0011](../../decisions/0011-cloudflare-topology-and-privacy.md) (the address stays in the fragment; the browser asks the site directly) and [0021](../../decisions/0021-pdf-javascript-policy.md) (nothing in a document runs) |
 | Branch | `feat/u9r-open-from-url` |
 | PR title | `feat(web): open a PDF from a web address, from the command palette or a pasted link` |
 | Size | M |
-| PR | — |
+| PR | [#1129](https://github.com/laudebugs/laminapdf/pull/1129) |
 
 ## Goal
 
@@ -54,19 +54,19 @@ The owner decided on 2026-12-12:
 
 ## Tasks
 
-- [ ] `file.open-url`: the web app's action, the palette's preview line and https-only message, the shortcut
-- [ ] The drop zone: the link paste, the ask-once state, the `http://` case, the new line of copy
-- [ ] The check in `HttpRangeByteSource`: header, content type, early stop for a web page
-- [ ] The two new messages on `RemoteFailure`, and `app.tsx`'s mapping from `not-pdf`
-- [ ] Tests, docs and the design language
+- [x] `file.open-url`: the web app's action, the palette's preview line and https-only message, the shortcut
+- [x] The drop zone: the link paste, the ask-once state, the `http://` case, the new line of copy
+- [x] The check in `HttpRangeByteSource`: header, content type, early stop for a web page
+- [x] The two new messages on `RemoteFailure`, and `app.tsx`'s mapping from `not-pdf`
+- [x] Tests, docs and the design language
 
 ## Acceptance criteria
 
-- [ ] In the palette, "url" finds **Open from URL**; Enter turns the palette into the address field; Enter on a valid address opens the document and the address bar holds `#url=…`
-- [ ] Pasting `https://example.com/a.pdf` on the home screen shows the question and requests nothing; Open opens it, Cancel restores the drop zone (an e2e test counts the requests to the host)
-- [ ] A link to an HTML page says "web page" and a link to a text or script file says "isn't a PDF"; neither is shown, saved or run; a response typed `text/html` is not downloaded whole
-- [ ] A real PDF served as `application/octet-stream` opens
-- [ ] `http://` links are refused in the palette and on paste with the secure-address message
+- [x] In the palette, "url" finds **Open from URL**; Enter turns the palette into the address field; Enter on a valid address opens the document and the address bar holds `#url=…`
+- [x] Pasting `https://example.com/a.pdf` on the home screen shows the question and requests nothing; Open opens it, Cancel restores the drop zone (an e2e test counts the requests to the host)
+- [x] A link to an HTML page says "web page" and a link to a text or script file says "isn't a PDF"; neither is shown, saved or run; a response typed `text/html` is not downloaded whole
+- [x] A real PDF served as `application/octet-stream` opens
+- [x] `http://` links are refused in the palette and on paste with the secure-address message
 
 ## Post-merge checks
 
@@ -90,8 +90,8 @@ The design language (the home screen's drop zone, the palette's address field), 
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
-- [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] CI green
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
