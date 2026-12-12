@@ -214,6 +214,22 @@ describe("RegistryPalette", () => {
     expect(viewer.calls).toEqual([{ method: "jumpToPage", value: 11 }]);
   });
 
+  it("opens on a command's arguments page when asked to, as a shortcut for the command does", async () => {
+    const { registry, context } = readerCommandsFor({
+      platform: fakePlatform({ flags: { canOpenUrl: true } }),
+      actions: { "file.open-url": () => undefined },
+    });
+    renderIn(
+      <CommandsProvider registry={registry} context={context} keys="other" listen={false}>
+        <RegistryPalette isOpen onOpenChange={() => {}} recent={memory()} ask="file.open-url" />
+      </CommandsProvider>,
+    );
+    await frame();
+    expect(palette()?.textContent).toContain("Open from URL");
+    expect(palette()?.textContent).toContain("A web address starting with https://");
+    expect(focused().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("lists a command's choices, chosen with the arrow keys and Enter, with no typing", async () => {
     const { app, calls } = setup();
     renderIn(app);

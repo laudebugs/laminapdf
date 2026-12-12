@@ -119,6 +119,8 @@ export function parseUrl(text: string): ParseResult<string> {
 /** A web address, for `file.open-url`. */
 export const urlArgs = (): ArgsSchema<string> => ({
   prompt: message("command.args.url.prompt"),
+  // Without an address (the shortcut, or the row chosen) the web reader asks for one on the palette's own page.
+  optional: true,
   parse: (text) => parseUrl(text),
 });
 

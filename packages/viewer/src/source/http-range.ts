@@ -50,6 +50,12 @@ interface FetchHooks {
   readonly received: (bytes: number) => void;
   readonly whole: () => void;
   readonly typed: (contentType: string | null) => void;
+  /**
+   * An answer's body was cut off mid-stream for a reason of its own (too large, or not a PDF). The
+   * browser reports a stream's error to the reader of the response as it likes, so the reason is
+   * kept here, where `open` takes it from.
+   */
+  readonly refused: (error: LaminaPdfError) => void;
 }
 
 /** How far into a file the PDF header may start (ISO 32000-2 §7.5.2 allows it within the first 1,024 bytes). */
@@ -130,23 +136,27 @@ function privateFetch(base: typeof fetch, noStore: boolean, maxWholeBytes: numbe
     // A whole answer starts at the file's first byte: its first 1,024 are held until they say
     // whether it is a PDF, so a large non-PDF stops there, not at the size cap.
     const head = new SniffedHead(whole);
+    const cutOff = (controller: TransformStreamDefaultController<Uint8Array>, reason: LaminaPdfError) => {
+      hooks.refused(reason);
+      controller.error(reason);
+    };
     const counted = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
           total += chunk.length;
           if (whole && total > maxWholeBytes) {
-            controller.error(tooLarge(total, maxWholeBytes));
+            cutOff(controller, tooLarge(total, maxWholeBytes));
             return;
           }
           if (head.refuses(chunk)) {
-            controller.error(notPdf("no-header", response.headers.get("Content-Type")));
+            cutOff(controller, notPdf("no-header", response.headers.get("Content-Type")));
             return;
           }
           hooks.received(chunk.length);
           controller.enqueue(chunk);
         },
         flush(controller) {
-          if (head.refusesAtEnd()) controller.error(notPdf("no-header", response.headers.get("Content-Type")));
+          if (head.refusesAtEnd()) cutOff(controller, notPdf("no-header", response.headers.get("Content-Type")));
         },
       }),
     );
@@ -238,6 +248,7 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
     let received = 0;
     let contentType: string | null = null;
     let source: HttpRangeByteSource | undefined;
+    let refusal: LaminaPdfError | undefined;
     const fetcher = privateFetch(
       options.fetch ?? fetch,
       options.noStore ?? true,
@@ -253,6 +264,9 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
         typed: (type) => {
           contentType ??= type;
         },
+        refused: (error) => {
+          refusal ??= error;
+        },
       },
     );
     const inner = await httpRangeSource(url, {
@@ -260,7 +274,7 @@ export class HttpRangeByteSource implements RangeSource, RenderSource {
       blockSize: options.blockSize ?? DEFAULTS.blockSize,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }).catch((e: unknown) => {
-      throw unwrapCause(e);
+      throw refusal ?? unwrapCause(e);
     });
     source = new HttpRangeByteSource(inner, options);
     source.#loaded = received;

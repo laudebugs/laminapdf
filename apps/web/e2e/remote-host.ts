@@ -33,8 +33,8 @@ export interface RemoteHost {
   readonly origin: string;
   /** Requests so far. */
   readonly requests: HostRequest[];
-  /** Serves `bytes` as `name` under every route. */
-  add(name: string, bytes: Uint8Array): void;
+  /** Serves `bytes` as `name` under every route, typed `contentType` (a PDF's, by default). */
+  add(name: string, bytes: Uint8Array, contentType?: string): void;
   close(): Promise<void>;
 }
 
@@ -101,11 +101,18 @@ function routeOf(path: string): Route | undefined {
   return undefined;
 }
 
+/** A file the host serves, and the type it says it has. */
+interface Served {
+  readonly body: Uint8Array;
+  readonly contentType: string;
+}
+
 /** Answers with `body`, or the part `range` asks for; returns the bytes sent. */
-function serve(res: ServerResponse, body: Uint8Array, route: Route, range: string | undefined): number {
+function serve(res: ServerResponse, file: Served, route: Route, range: string | undefined): number {
+  const { body } = file;
   const headers: Record<string, string> = {
     ...(route.cors ? CORS : {}),
-    "Content-Type": "application/pdf",
+    "Content-Type": file.contentType,
     "Cache-Control": "no-store",
     ETag: `"${body.length}"`,
   };
@@ -128,18 +135,18 @@ function serve(res: ServerResponse, body: Uint8Array, route: Route, range: strin
 
 /** Starts the host on a free port of 127.0.0.1. */
 export async function startRemoteHost(): Promise<RemoteHost> {
-  const files = new Map<string, Uint8Array>();
+  const files = new Map<string, Served>();
   const requests: HostRequest[] = [];
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     const path = new URL(req.url ?? "/", "https://host").pathname;
     const route = routeOf(path);
-    const body = route === undefined ? undefined : files.get(route.name);
+    const file = route === undefined ? undefined : files.get(route.name);
     let sent = 0;
-    if (req.method === "OPTIONS" || route === undefined || body === undefined) {
+    if (req.method === "OPTIONS" || route === undefined || file === undefined) {
       res.writeHead(req.method === "OPTIONS" ? 204 : 404, route?.cors ? CORS : {});
       res.end();
     } else {
-      sent = serve(res, body, route, req.headers.range);
+      sent = serve(res, file, route, req.headers.range);
     }
     requests.push({ method: req.method ?? "", path, headers: req.headers, sent });
   };
@@ -149,7 +156,7 @@ export async function startRemoteHost(): Promise<RemoteHost> {
   return {
     origin: `https://127.0.0.1:${port}`,
     requests,
-    add: (name, bytes) => files.set(name, bytes),
+    add: (name, body, contentType = "application/pdf") => files.set(name, { body, contentType }),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

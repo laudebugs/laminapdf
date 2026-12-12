@@ -9,6 +9,7 @@
 import { KEYS } from "@laminapdf/comment/keys";
 import {
   type CommandContext,
+  type CommandId,
   CommandRegistry,
   CommandsProvider,
   DebugMenu,
@@ -40,6 +41,7 @@ import {
   ReaderTopBar,
   type ReaderTopBarProps,
   RegistryPalette,
+  type RegistryPaletteProps,
   RemoteFailure,
   RepairDetails,
   RepairedNotice,
@@ -301,9 +303,7 @@ function useReaderCommands(
       actions: {
         ...shellActions(shell.layout, shell.modes, { rail }),
         "palette.open": shell.openPalette,
-        "file.open-url": (url) => {
-          if (typeof url === "string") openAddress(window, url);
-        },
+        "file.open-url": (url) => (typeof url === "string" ? openAddress(window, url) : shell.askFor("file.open-url")),
         ...app.actions,
         ...(viewer === undefined ? {} : documentActions),
         "privacy.network-activity": () => shell.layout.openInspector({ id: NETWORK_PANEL, selection: false }),
@@ -320,6 +320,8 @@ interface Shell {
   readonly layout: ShellLayout;
   readonly modes: ModeRegistry;
   readonly openPalette: () => void;
+  /** Opens the palette on the page that asks `id`'s arguments. */
+  readonly askFor: (id: CommandId) => void;
   /** The commands, with the reader's registered; the edit commands join once a document is open. */
   readonly registry: CommandRegistry;
 }
@@ -327,14 +329,29 @@ interface Shell {
 /** The shell's parts, made once, and whether the palette is open. */
 function useAppShell(platform: Platform) {
   const [palette, setPalette] = useState(false);
+  const [asking, setAsking] = useState<CommandId | undefined>();
   const { layout, modes } = useShell(platform.storage);
   const [shell] = useState<Shell>(() => ({
     layout,
     modes,
     openPalette: () => setPalette(true),
+    askFor: (id) => {
+      setAsking(id);
+      setPalette(true);
+    },
     registry: readerRegistry(),
   }));
-  return { shell, palette, setPalette };
+  const setOpen = (open: boolean) => {
+    setPalette(open);
+    if (!open) setAsking(undefined);
+  };
+  // The palette's props: open or not, and the command it opens on the arguments page of, if any.
+  const paletteProps: RegistryPaletteProps = {
+    isOpen: palette,
+    onOpenChange: setOpen,
+    ...(asking === undefined ? {} : { ask: asking }),
+  };
+  return { shell, paletteProps };
 }
 
 /** The commands' registry with the reader's commands. */
@@ -918,7 +935,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
   const { state, shownReader, canvas } = useDocumentView(useReaderState(engine.reader));
   // The fields the root shows, each on its own: the engine's state changes with every edit.
   const viewer = useStoreState(engine, (s) => s.viewer);
-  const { shell, palette, setPalette } = useAppShell(platform);
+  const { shell, paletteProps } = useAppShell(platform);
   const { layout, modes } = shell;
   const sidebar = useStoreState(layout, (s) => s.rail.open);
   const open = state.phase === "open";
@@ -993,7 +1010,7 @@ export function App({ engine, platform, network, updates, debug }: AppProps): Re
           {editing.runtime(commands.registry)}
         </ReaderShell>
         <ToastRegion queue={toasts} aria-label={message("shell.toasts")} />
-        <RegistryPalette isOpen={palette} onOpenChange={setPalette} />
+        <RegistryPalette {...paletteProps} />
         {settings.dialogs}
         {menu.capabilities.render(fileName)}
         {liveRegions}
