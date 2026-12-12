@@ -39,7 +39,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ContentController, hintFor } from "./controller.ts";
 import { findSymbols, SYMBOL_GROUPS } from "./fonts/symbols.ts";
 import type { ContentEngine, ContentFlow } from "./host.ts";
-import { inspectorProps, textLook } from "./inspector-props.ts";
+import { inspectorProps, paintOf, textLook } from "./inspector-props.ts";
 import { nameOf } from "./objects.ts";
 import type { Picked } from "./original.ts";
 import { deleteLabelOf, originalInspectorProps } from "./original-inspector.ts";
@@ -268,7 +268,7 @@ function InspectorBody({ controller, viewer }: { controller: ContentController; 
           bold: typing.look.bold,
           italic: typing.look.italic,
           align: typing.look.align,
-          colour: undefined,
+          colour: paintOf(typing.look.color),
           text: typing.text,
           apply: (change) => controller.setLook(change),
           addFont: () => void controller.addFont(),

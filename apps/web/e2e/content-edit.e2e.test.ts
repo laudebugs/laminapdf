@@ -461,6 +461,22 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("colours text from a colour set while it is typed, and names the colour chosen", async () => {
+    const watched = await edit(TEXT);
+    const { page } = watched;
+    await toolbar(page).getByRole("button", { name: "Add text", exact: true }).click();
+    await drag(page, [72, 60], [330, 60]);
+    const box = page.getByRole("textbox", { name: "New text box on page 1, edit text" });
+    await box.waitFor();
+    await box.pressSequentially("Royal");
+    const colour = inspectorOf(page).getByRole("button", { name: /^Colour/ });
+    await colour.click();
+    await page.getByRole("option", { name: "Royal blue" }).click();
+    // The box being typed keeps the colour, so the field names it, not the default Ink.
+    await expect.poll(() => colour.textContent()).toBe("Royal blue");
+    await clean(watched);
+  });
+
   it("keeps typed text in its box while a font it needs can't be downloaded, and saves it once it can", async () => {
     // Issue #974. Blocked service workers: the page's own fetch of the font is the one made to fail.
     const watched = await edit(TEXT, { serviceWorkers: "block" });
