@@ -72,7 +72,7 @@ export const PROMISES: readonly Promise[] = [
     heading: "No tracking",
     body: [
       "The reader sends us nothing about you or your files. Each request it makes to our server fetches a file of the reader itself: there are no analytics, error reports or counters.",
-      "The one exception is a font you ask for. A PDF often holds only the letters of a font that its pages show. When that font is open source, the reader offers to get all of it, so you can type new letters. If you choose to, the reader fetches the font from our server, so our server learns the font's name and style, and the network panel lists it. The font comes from our own storage, at the same address as the reader: no font service or content network sees the request. Nothing else about the file is sent.",
+      "The one exception is a font you ask for. A PDF often holds only the letters of a font that its pages show. When that font is open source, the reader offers to get all of it, so you can type new letters. If you choose to, the reader fetches the font from our server, so our server learns the font's name and style. Your browser's network panel lists the request. The font comes from our own storage, at the same address as the reader: no font service or content network sees the request. Nothing else about the file is sent.",
       "It reads nothing about your device that could tell it apart from another, and your browser's settings stop it from using your camera, microphone or location.",
     ],
     rules: ["6", "7"],

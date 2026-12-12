@@ -10,8 +10,9 @@
 #   family the bucket lacks at the manifest's exact version, checks the tarball's hash and the
 #   licence, and puts the files and the index in the bucket (apps/web/scripts/open-fonts). A
 #   family's folder names its version, so a file never changes once put.
-# Both run main's code. `upload` holds the bucket's keys, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY,
-# made for that one bucket (apps/web/DEPLOY.md); without them it skips with a notice and passes.
+# Both run main's code. `upload` holds three secrets: R2_ACCOUNT_ID, and the keys R2_ACCESS_KEY_ID
+# and R2_SECRET_ACCESS_KEY, made for that one bucket (apps/web/DEPLOY.md). Without them it skips
+# with a notice and passes.
 # Actions are locked by .github/workflows/actions.lock (ADR 0019, todo X11): `uses:` names a release
 # tag, and `gh actions-lock` rewrites the lockfile after a `uses:` line changes.
 name: Open fonts

@@ -65,9 +65,9 @@ The workflow creates all three Workers itself, so the Cloudflare dashboard needs
 The reader's Worker serves the open-fonts mirror from the R2 bucket `lamina-pdf-open-fonts` (the `OPEN_FONTS` binding in `wrangler.jsonc`, the same bucket for staging and production). A deploy uploads no font file: the Open fonts workflow (`.github/workflows/open-fonts-sync.yml`) fills the bucket from `apps/web/open-fonts/manifest.json`.
 
 1. **The bucket:** `npx wrangler r2 bucket create lamina-pdf-open-fonts`, once. Until it holds files, the reader's offer of a whole font finds no index and says nothing.
-2. **The bucket's keys:** in the Cloudflare dashboard, R2 → Manage API tokens → Create API token, with **Object Read & Write** on `lamina-pdf-open-fonts` alone. Add its Access Key ID and Secret Access Key, and the account id, as the repository secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_ACCOUNT_ID`. A key made for this bucket can write to no other. Without the secrets the upload job skips with a notice and passes.
+2. **The bucket's keys:** in the Cloudflare dashboard, R2 → Manage API tokens → Create API token, with **Object Read & Write** on `lamina-pdf-open-fonts` alone. Add the account id, the Access Key ID and the Secret Access Key as the repository secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. The token can write to this bucket only. Without the secrets the upload job skips with a notice and passes.
 3. **The first upload:** run the Open fonts workflow by hand (Actions → Open fonts → Run workflow, job `upload`), or merge any change to the manifest. It puts about 8,700 files in the bucket, once; after that it puts only the families a change adds.
-4. **Previews:** the preview Worker reads the same bucket through the same binding, using the default branch's Worker script.
+4. **Previews:** the preview Worker reads the same bucket through the same binding.
 
 A family's folder names its package's version, so a file in the bucket never changes: rolling back a deploy needs nothing done to the bucket.
 

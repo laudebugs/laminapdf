@@ -30,7 +30,7 @@
 
 The owner decided on 2026-12-12:
 
-- **The cut:** the 250 most popular families by monthly npm downloads of their `@fontsource/*` package (about 92% of all downloads, 248 of them under OFL-1.1 or Apache-2.0), not the whole library of 2,181. The sync takes the ranking from npm's download counts, and the manifest lists the families it chose, so a change to the cut is a reviewed change to the manifest. The bucket is `lamina-pdf-open-fonts`, created by the owner on 2026-12-12; staging reads the same versioned paths.
+- **The cut:** the 250 most popular families by monthly npm downloads of their `@fontsource/*` package (about 92% of all downloads, 248 of them under OFL-1.1 or Apache-2.0), not the whole library of 2,181. The bucket is `lamina-pdf-open-fonts`, created by the owner on 2026-12-12; staging reads the same versioned paths.
 - **Lato and the other fonts that reserve a name:** allowed. U9c refused them because the reader saves a subset of the font inside people's PDFs. The [OFL FAQ](https://openfontlicense.org/ofl-faq/) says a font may be embedded in a document in full or as a subset, and that the restrictions on modifying and redistributing a font don't apply then; the mirror itself serves each file as Fontsource built it. The sync still refuses a licence other than OFL-1.1 or Apache-2.0, and a package whose integrity hash doesn't match.
 
 ## Scope
@@ -42,7 +42,7 @@ The owner decided on 2026-12-12:
 - **The Worker route:** `run_worker_first` for `/open-fonts/*` and `/open-fonts.json` on `lamina-pdf-web` and `lamina-pdf-web-staging`, answered from the bucket. The response carries today's headers: the year-long immutable cache for files, `Cross-Origin-Resource-Policy: same-origin`, no `Access-Control-Allow-Origin`, and the §4 security headers. Only `GET` and `HEAD` are answered.
 - **Staging and production:** a bucket for each, or one bucket with the staging Worker reading the same versioned paths; say which and why.
 - **The reader's build:** stops copying the nine families (U9c's `apps/web/plugins/open-fonts.ts` and its `@fontsource/*` devDependencies), once the bucket serves them.
-- **The index:** about 2,200 families, fetched only when a subset font is picked, as today. If it grows past about 100 KB gzipped, split it, for example by first letter. *Measured (2026-12-12): the index of the 250 families is 67,881 bytes, 6,062 gzipped, so it isn't split and a first pick on a slow connection waits for about 6 KB.*
+- **The index:** the 250 families, fetched only when a subset font is picked, as today. If it grows past about 100 KB gzipped, split it, for example by first letter. *Measured (2026-12-12): the index of the 250 families is 67,881 bytes, 6,062 gzipped, so it isn't split. The slow-3G timing is not measured here: 6 KB is a fraction of a second even at 400 kbit/s, and the post-merge check on staging times it.*
 - **ADR 0011:** amend §1: the reader's Worker has a `main` script that answers `/open-fonts/*` and `/open-fonts.json`, reads only the bucket, and sets its own headers. Amend §3 guarantee 6: the mirror's files, as the manifest lists them, are files the app may request.
 - **C4c's request check:** it accepts a request for a file the mirror's index lists, and still fails on any other request.
 - **Docs:** the privacy page, `packages/fonts/README.md`, `docs/agents/ci-and-release.md` (the sync job and its secret) and `docs/agents/layout.md`.
@@ -70,7 +70,7 @@ The owner decided on 2026-12-12:
 
 ## Post-merge checks
 
-On staging: the index loads, Space Mono's files download from the bucket, and the headers match the acceptance criteria.
+On staging: the index loads (timed on a slow-3G profile, under 2 s), Space Mono's files download from the bucket, and the headers match the acceptance criteria.
 
 ## Tests
 

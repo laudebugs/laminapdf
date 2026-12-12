@@ -48,6 +48,7 @@ export function indexOf(manifest: { readonly families: readonly Omit<ManifestFam
 /** What is wrong with one family `item` of the manifest, one line each. */
 function familyProblems(item: unknown, at: number): string[] {
   if (typeof item !== "object" || item === null) return [`family ${at}: it isn't an object`];
+  // Every field is checked below, so an object of any shape is read as a family that may lack all of them.
   const f: Partial<ManifestFamily> = item;
   const name = typeof f.id === "string" ? f.id : `family ${at}`;
   const problems: string[] = [];

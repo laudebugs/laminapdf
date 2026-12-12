@@ -47,6 +47,18 @@ function jsonOf<T>(id: string, files: PackageFiles, path: string): T {
   return JSON.parse(new TextDecoder().decode(bytes)) as T;
 }
 
+/** The files of one face, as [name, bytes] for each subset, or `undefined` when the package lacks one. */
+function filesOfFace(id: string, metadata: FontsourceMetadata, face: OpenFace, files: PackageFiles) {
+  const found: [string, Uint8Array][] = [];
+  for (const subset of metadata.subsets) {
+    const name = openFontFile(id, subset, face);
+    const bytes = files.get(`files/${name}`);
+    if (bytes === undefined) return undefined;
+    found.push([name, bytes]);
+  }
+  return found;
+}
+
 /** The faces of `metadata` that have a file in every subset, those files by key, and the faces that lack one. */
 function completeFaces(id: string, metadata: FontsourceMetadata, files: PackageFiles, folder: string) {
   const out = new Map<string, Uint8Array>();
@@ -55,16 +67,13 @@ function completeFaces(id: string, metadata: FontsourceMetadata, files: PackageF
   for (const weight of metadata.weights) {
     for (const style of metadata.styles) {
       const face = { weight, style };
-      const named = metadata.subsets.map((subset) => {
-        const name = openFontFile(id, subset, face);
-        return { name, bytes: files.get(`files/${name}`) };
-      });
-      if (named.every(({ bytes }) => bytes !== undefined)) {
-        faces.push(face);
-        for (const { name, bytes } of named) out.set(`${folder}${name}`, bytes as Uint8Array);
-      } else {
+      const found = filesOfFace(id, metadata, face, files);
+      if (found === undefined) {
         incomplete.push(faceKey(face));
+        continue;
       }
+      faces.push(face);
+      for (const [name, bytes] of found) out.set(`${folder}${name}`, bytes);
     }
   }
   return { faces, incomplete, out };
