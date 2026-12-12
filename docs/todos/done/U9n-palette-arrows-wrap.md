@@ -11,7 +11,7 @@
 | Branch | `fix/palette-arrow-wrap` |
 | PR title | `feat(ui): the command palette's arrows wrap round at either end` |
 | Size | S |
-| PR | — |
+| PR | [#1122](https://github.com/laudebugs/laminapdf/pull/1122) |
 
 ## Goal
 
