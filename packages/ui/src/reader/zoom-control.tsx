@@ -43,7 +43,7 @@ export function ZoomControl({ viewer, keys }: ZoomControlProps): ReactNode {
       entry("zoom-out", zoomOut, { icon: "zoom-out" }),
       entry("fit-width", fitWidth, { icon: "fit-width" }),
       entry("fit-page", fitPage, { icon: "fit-page" }),
-      entry("actual-size", actualSize),
+      entry("actual-size", actualSize, { icon: "single-page" }),
       ...ZOOM_PRESETS.map((p) =>
         entry(`${p}` as const, setZoom, { label: message("reader.zoom.percent", { percent: p }) }),
       ),

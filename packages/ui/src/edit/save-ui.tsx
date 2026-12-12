@@ -88,6 +88,7 @@ export function SaveButton({ keys }: { keys: KeyPlatform }): ReactNode {
     .map((view) => ({
       id: view.id,
       label: view.title,
+      ...(view.icon === undefined ? {} : { icon: view.icon }),
       ...(view.availability.state === "disabled" ? { isDisabled: true, disabledReason: view.availability.reason } : {}),
     }));
   return (

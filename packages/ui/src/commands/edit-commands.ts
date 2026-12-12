@@ -88,6 +88,7 @@ function threadPartCommands(): Command[] {
   return (["nav.next-thread-part", "nav.previous-thread-part"] as const).map((id) => ({
     id,
     title: laterMessage(`command.${id}`),
+    icon: id === "nav.next-thread-part" ? "chevron-down" : "chevron-up",
     keywords: ["article", "bead", "thread"],
     group: "navigate",
     delegated: true,
@@ -124,6 +125,7 @@ function inspectCommands(): AnyCommand[] {
     {
       id: "file.inspect-objects",
       title: laterMessage("command.file.inspect-objects"),
+      icon: "structure",
       keywords,
       group: "file",
       delegated: true,
@@ -134,6 +136,7 @@ function inspectCommands(): AnyCommand[] {
     {
       id: "file.go-to-object",
       title: laterMessage("command.file.go-to-object"),
+      icon: "forward",
       keywords,
       group: "file",
       delegated: true,
@@ -150,6 +153,7 @@ function initialViewCommand(): Command {
   return {
     id: "organise.initial-view",
     title: laterMessage("command.organise.initial-view"),
+    icon: "view-settings",
     keywords: ["open", "opens", "zoom", "layout", "page mode", "viewer preferences"],
     group: "edit",
     delegated: true,
@@ -164,6 +168,7 @@ function checkClaimsCommand(): Command {
   return {
     id: "edit.check-claims",
     title: laterMessage("command.edit.check-claims"),
+    icon: "check",
     keywords: ["pdf/a", "pdf/ua", "standard", "accessibility", "conformance", "claim", "save"],
     group: "edit",
     delegated: true,
@@ -268,6 +273,7 @@ function saveCommands(): readonly Command[] {
   return [
     saveCommand({
       id: "file.save",
+      icon: "save",
       // Where the browser can neither write the file nor ask where to save, Save downloads it.
       title: (ctx) => {
         const { canWriteInPlace, canSaveAsDialog } = ctx.platform.capabilities;
@@ -287,6 +293,7 @@ function saveCommands(): readonly Command[] {
     saveCommand({
       id: "file.save-as",
       title: message("command.file.save-as"),
+      icon: "save-as",
       keywords: ["write", "new file", "export"],
       shortcuts: SAVE_AS_KEYS,
       requires: "canSaveAsDialog",
@@ -296,6 +303,7 @@ function saveCommands(): readonly Command[] {
     saveCommand({
       id: "file.save-optimised",
       title: message("command.file.save-optimised"),
+      icon: "compress",
       keywords: ["rewrite", "compact", "smaller"],
       home: ["top-bar"],
       enabled: notSaving,
@@ -303,8 +311,8 @@ function saveCommands(): readonly Command[] {
   ];
 }
 
-/** The edit session's commands, built in the catalogue's words. */
-export function editCommands(): readonly AnyCommand[] {
+/** Undo and Redo, each named by the step it takes back or does again. */
+function undoRedoCommands(): readonly AnyCommand[] {
   return [
     {
       id: "edit.undo",
@@ -348,6 +356,13 @@ export function editCommands(): readonly AnyCommand[] {
         await ctx.edits?.redo();
       },
     },
+  ];
+}
+
+/** The edit session's commands, built in the catalogue's words. */
+export function editCommands(): readonly AnyCommand[] {
+  return [
+    ...undoRedoCommands(),
     {
       id: "edit.history",
       title: message("command.edit.history"),
@@ -362,6 +377,7 @@ export function editCommands(): readonly AnyCommand[] {
     {
       id: "edit.go-to-step",
       title: message("command.edit.go-to-step"),
+      icon: "forward",
       keywords: ["history", "undo", "redo"],
       group: "edit",
       home: ["history-panel"],

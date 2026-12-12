@@ -164,12 +164,12 @@ function moreEntries(
     },
     { id: "properties", label: message("menu.properties"), icon: "info", ...needsDocument },
     // O15: off the main path, and not on a phone.
-    ...(inspectable ? [{ id: "inspect" as const, label: message("menu.inspect") }] : []),
+    ...(inspectable ? [{ id: "inspect" as const, label: message("menu.inspect"), icon: "structure" as const }] : []),
     // R15: only while the browser offers an install, once the channels have launched (launch.ts).
     ...(installable
       ? [{ id: "install" as const, label: message("command.app.install"), icon: "download" as const }]
       : []),
-    { id: "open", label: message("reader.open.another"), shortcut: { mac: "Mod+O", other: "Mod+O" } },
+    { id: "open", label: message("reader.open.another"), icon: "folder", shortcut: { mac: "Mod+O", other: "Mod+O" } },
     { id: "close", label: message("command.file.close"), icon: "close", ...(holding ? {} : noDocument) },
     { id: "rotate", label: message("reader.rotate"), icon: "rotate-right" },
     { id: "settings", label: message("command.app.settings"), icon: "settings" },

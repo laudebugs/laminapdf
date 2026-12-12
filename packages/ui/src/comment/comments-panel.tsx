@@ -4,6 +4,7 @@
 // goes to its comment; the thread open shows its replies, Reply, Mark as checked and Status.
 // Ticking threads shows a footer to set their status or delete them, after a question.
 
+import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
@@ -138,6 +139,15 @@ function MoreMenu({ props }: { props: CommentsPanelProps }): ReactNode {
   );
 }
 
+/** Each status's icon in the Status menu. */
+const STATUS_ICON: Readonly<Record<StatusChoice, IconName>> = {
+  none: "clear",
+  accepted: "check",
+  rejected: "close",
+  cancelled: "reset",
+  done: "positive",
+};
+
 /** The Filter menu: checkbox items with counts, by section; choosing toggles one. */
 function FilterMenu({ filters, onFilter }: Pick<CommentsPanelProps, "filters" | "onFilter">): ReactNode {
   const on = filters.flatMap((s) => s.options.filter((o) => o.on).map((o) => `${s.id}:${o.id}`));
@@ -167,10 +177,16 @@ function FilterMenu({ filters, onFilter }: Pick<CommentsPanelProps, "filters" | 
               <Header className="paper-menu-reason">{section.label}</Header>
               {section.options.map((o) => (
                 <MenuItem key={o.id} id={`${section.id}:${o.id}`} textValue={o.label} className="paper-menu-item">
-                  <Text slot="label" className="paper-menu-label">
-                    {o.label}
-                  </Text>
-                  <span className="paper-comments-filter-count">{o.count}</span>
+                  {({ isSelected }) => (
+                    <>
+                      {/* The icon column holds the tick of a filter that is on, as a menu's icons hold their place. */}
+                      {isSelected ? <Icon name="check" /> : <span className="paper-menu-icon" />}
+                      <Text slot="label" className="paper-menu-label">
+                        {o.label}
+                      </Text>
+                      <span className="paper-comments-filter-count">{o.count}</span>
+                    </>
+                  )}
                 </MenuItem>
               ))}
             </MenuSection>
@@ -258,6 +274,7 @@ function BulkBar({ ids, props }: { ids: readonly string[]; props: CommentsPanelP
           >
             {STATUS_CHOICES.map((s) => (
               <MenuItem key={s} id={s} textValue={laterMessage(`comments.status.${s}`)} className="paper-menu-item">
+                <Icon name={STATUS_ICON[s]} />
                 <Text slot="label" className="paper-menu-label">
                   {laterMessage(`comments.status.${s}`)}
                 </Text>

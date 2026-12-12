@@ -3,6 +3,7 @@
 // toolbar button or menu item; and `useShortcutMap` for the shortcut help and the desktop app's
 // native menus. Every view reads the one registry, so none can drift from another.
 
+import type { IconName } from "@laminapdf/icons";
 import {
   createContext,
   type ReactNode,
@@ -132,6 +133,8 @@ export interface CommandView {
   readonly id: CommandId;
   readonly title: string;
   readonly shortcut?: ShortcutKeys;
+  /** The command's icon, which a menu item shows before its title. */
+  readonly icon?: IconName;
   readonly availability: Availability;
   /** Runs the command with `args`; does nothing when it can't run now. */
   run(args?: unknown): void;
@@ -146,6 +149,7 @@ function snapshotOf(registry: CommandRegistry, context: CommandContext, id: Comm
     title: registry.title(command, context),
     availability: registry.availability(id, context),
     ...(shortcut === undefined ? {} : { shortcut }),
+    ...(command.icon === undefined ? {} : { icon: command.icon }),
   });
 }
 

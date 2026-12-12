@@ -60,6 +60,7 @@ function CommandMenu({
     items.push({
       id,
       label: registry.title(command, context),
+      ...(command.icon === undefined ? {} : { icon: command.icon }),
       ...(availability.state === "disabled" ? { isDisabled: true, disabledReason: availability.reason } : {}),
     });
   }

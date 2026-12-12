@@ -126,8 +126,8 @@ function Body(props: SanitiseReportPanelProps): ReactNode {
           <Menu<SanitiseExportFormat>
             aria-label={laterMessage("sanitise.export")}
             items={[
-              { id: "json", label: laterMessage("sanitise.export.json") },
-              { id: "text", label: laterMessage("sanitise.export.text") },
+              { id: "json", label: laterMessage("sanitise.export.json"), icon: "format-code" },
+              { id: "text", label: laterMessage("sanitise.export.text"), icon: "file" },
             ]}
             onAction={props.onExport}
             platform={props.keys}
