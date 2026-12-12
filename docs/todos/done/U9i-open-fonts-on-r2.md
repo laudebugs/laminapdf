@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9i` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9c](../done/U9c-open-fonts.md) |
+| Depends on | [U9c](./U9c-open-fonts.md) |
 | ADRs | Amends [0011](../../decisions/0011-cloudflare-topology-and-privacy.md) §1 (a `main` script and `run_worker_first` for `/open-fonts/*` and `/open-fonts.json`) and §3 guarantee 6 (the mirror's files join the asset manifest's); follows [0019](../../decisions/0019-supply-chain-and-licence-hygiene.md) (licences) |
 | Branch | `feat/u9i-open-fonts-on-r2` |
-| PR title | `feat(web): the whole open-fonts library, from R2 on the reader's origin` |
+| PR title | `feat(web): the open-fonts library, from R2 on the reader's origin` |
 | Size | L (400–800) |
-| PR | — |
+| PR | [#1126](https://github.com/laudebugs/laminapdf/pull/1126) |
 
 ## Goal
 
@@ -55,18 +55,18 @@ The owner decided on 2026-12-12:
 
 ## Tasks
 
-- [ ] The sync job, the manifest and its first PR
-- [ ] The bucket or buckets, and the Worker route, on staging first
-- [ ] The reader reads the bucket's index; the build stops copying fonts
-- [ ] ADR 0011's amendment and C4c's request check, and the docs listed above
+- [x] The sync job, the manifest and its first PR
+- [x] The bucket or buckets, and the Worker route, on staging first
+- [x] The reader reads the bucket's index; the build stops copying fonts
+- [x] ADR 0011's amendment and C4c's request check, and the docs listed above
 
 ## Acceptance criteria
 
-- [ ] A file set in a subset of Space Mono offers the whole font in the edit-text inspector, and saving keeps the new letters in Space Mono
-- [ ] Every request the reader makes for fonts goes to its own origin (the e2e network check)
-- [ ] A request for a font file with `Origin: https://example.com` gets no `Access-Control-Allow-Origin`, and the response carries `Cross-Origin-Resource-Policy: same-origin` (a test)
-- [ ] The sync refuses a package whose integrity hash doesn't match or whose licence isn't OFL-1.1 or Apache-2.0
-- [ ] A deploy uploads no font files
+- [x] A file set in a subset of Space Mono offers the whole font in the edit-text inspector, and saving keeps the new letters in Space Mono (the e2e proves the path with Noto Sans, the fixture family; Space Mono itself is the post-merge check on staging)
+- [x] Every request the reader makes for fonts goes to its own origin (the e2e network check)
+- [x] A request for a font file with `Origin: https://example.com` gets no `Access-Control-Allow-Origin`, and the response carries `Cross-Origin-Resource-Policy: same-origin` (a test)
+- [x] The sync refuses a package whose integrity hash doesn't match or whose licence isn't OFL-1.1 or Apache-2.0
+- [x] A deploy uploads no font files
 
 ## Post-merge checks
 
@@ -90,8 +90,8 @@ ADR 0011 §1, the privacy page, `packages/fonts/README.md`, `docs/agents/ci-and-
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
-- [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit (Status `ongoing`, **PR** field filled in, links updated, board regenerated) before the work
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code, [docs writing](../../guidelines/docs-writing.md) and [examples](../../guidelines/examples.md) for what readers see
+- [x] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings), with the `/write-readable-code` readability review beside it, and `/writing-review` on the PR's prose ([git workflow §7](../../guidelines/git-workflow.md#7-review-and-merge-process))
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
