@@ -136,7 +136,7 @@ function inspectCommands(): AnyCommand[] {
     {
       id: "file.go-to-object",
       title: laterMessage("command.file.go-to-object"),
-      icon: "forward",
+      icon: "arrow",
       keywords,
       group: "file",
       delegated: true,
@@ -168,7 +168,7 @@ function checkClaimsCommand(): Command {
   return {
     id: "edit.check-claims",
     title: laterMessage("command.edit.check-claims"),
-    icon: "check",
+    icon: "certificate",
     keywords: ["pdf/a", "pdf/ua", "standard", "accessibility", "conformance", "claim", "save"],
     group: "edit",
     delegated: true,

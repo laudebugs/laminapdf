@@ -192,8 +192,8 @@ describe("Dialog", () => {
             platform="other"
             onAction={() => {}}
             items={[
-              { id: "before", label: "Before page" },
-              { id: "after", label: "After page" },
+              { id: "before", label: "Before page", icon: "file" as const },
+              { id: "after", label: "After page", icon: "file" as const },
             ]}
           />
         </MenuTrigger>
@@ -220,7 +220,7 @@ describe("Dialog", () => {
 const ITEMS = [
   { id: "copy", label: "Copy", icon: "copy", shortcut: { mac: "Mod+C", other: "Mod+C" } },
   { id: "rename", label: "Rename", icon: "rename" },
-  { id: "export", label: "Export", isDisabled: true, disabledReason: "Nothing to export yet" },
+  { id: "export", label: "Export", icon: "file" as const, isDisabled: true, disabledReason: "Nothing to export yet" },
   { id: "delete", label: "Delete", icon: "delete", isDestructive: true },
 ] as const;
 
@@ -279,7 +279,7 @@ describe("Menu", () => {
 
 /** A More menu in groups: View settings, a separator, then Pages ▸ with two rotations and Print…. */
 const GROUPED: readonly MenuNode<string>[] = [
-  { id: "view", label: "View settings", help: "Zoom, layout and theme" },
+  { id: "view", label: "View settings", icon: "file" as const, help: "Zoom, layout and theme" },
   MENU_SEPARATOR,
   MENU_SEPARATOR,
   {
@@ -287,12 +287,12 @@ const GROUPED: readonly MenuNode<string>[] = [
     id: "pages",
     label: "Pages",
     items: [
-      { id: "rotate-right", label: "Rotate page right" },
-      { id: "rotate-left", label: "Rotate page left" },
+      { id: "rotate-right", label: "Rotate page right", icon: "file" as const },
+      { id: "rotate-left", label: "Rotate page left", icon: "file" as const },
     ],
   },
   { kind: "submenu", id: "empty", label: "Nothing here", items: [] },
-  { id: "print", label: "Print…" },
+  { id: "print", label: "Print…", icon: "file" as const },
   MENU_SEPARATOR,
 ];
 
@@ -391,8 +391,14 @@ describe("A disabled item's reason", () => {
         <Menu
           aria-label="More"
           items={[
-            { id: "print", label: "Print…" },
-            { id: "rotate", label: "Rotate page right", isDisabled: true, disabledReason: reason },
+            { id: "print", label: "Print…", icon: "file" as const },
+            {
+              id: "rotate",
+              label: "Rotate page right",
+              icon: "file" as const,
+              isDisabled: true,
+              disabledReason: reason,
+            },
           ]}
           onAction={() => {}}
           platform="other"
@@ -409,7 +415,11 @@ describe("A disabled item's reason", () => {
 
 describe("A menu taller than the window", () => {
   it("scrolls inside its border instead of spilling past it", async () => {
-    const items = Array.from({ length: 40 }, (_, n) => ({ id: `item-${n}`, label: `Item ${n + 1}` }));
+    const items = Array.from({ length: 40 }, (_, n) => ({
+      id: `item-${n}`,
+      label: `Item ${n + 1}`,
+      icon: "file" as const,
+    }));
     renderIn(
       <MenuTrigger>
         <IconButton label="More" icon="more" />
@@ -434,8 +444,8 @@ describe("A menu taller than the window", () => {
     const reason = "This file's permissions don't allow inserting, rotating or deleting pages.";
     const items = Array.from({ length: 40 }, (_, n) =>
       n % 2 === 0
-        ? { id: `item-${n}`, label: `Item ${n + 1}`, isDisabled: true, disabledReason: reason }
-        : { id: `item-${n}`, label: `Item ${n + 1}` },
+        ? { id: `item-${n}`, label: `Item ${n + 1}`, icon: "file" as const, isDisabled: true, disabledReason: reason }
+        : { id: `item-${n}`, label: `Item ${n + 1}`, icon: "file" as const },
     );
     renderIn(
       <MenuTrigger>

@@ -32,7 +32,7 @@ afterEach(cleanup);
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const MORE: MenuEntry<"open" | "rotate">[] = [
-  { id: "open", label: "Open another file…" },
+  { id: "open", label: "Open another file…", icon: "file" as const },
   { id: "rotate", label: "Rotate clockwise", icon: "rotate-right" },
 ];
 
@@ -440,8 +440,8 @@ describe("ZoomControl", () => {
 function GatedMore({ onItems }: { onItems: (items: MenuEntry<"open" | "save">[]) => void }) {
   onItems(
     useGatedEntries<"open" | "save">([
-      { id: "open", label: "Open another file…" },
-      { id: "save", label: "Save a copy…", needs: "canSaveAsDialog" },
+      { id: "open", label: "Open another file…", icon: "file" as const },
+      { id: "save", label: "Save a copy…", icon: "file" as const, needs: "canSaveAsDialog" },
     ]),
   );
   return null;
@@ -466,6 +466,7 @@ describe("useGatedEntries", () => {
     expect(itemsFor(fakePlatform({ flags: { canSaveAsDialog: true } })).at(-1)).toEqual({
       id: "save",
       label: "Save a copy…",
+      icon: "file",
     });
     const reason = "Use a browser that can save to your files.";
     expect(itemsFor(fakePlatform({ reasons: { canSaveAsDialog: reason } })).at(-1)).toMatchObject({

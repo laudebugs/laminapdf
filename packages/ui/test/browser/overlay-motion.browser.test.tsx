@@ -18,7 +18,12 @@ function MoreMenu({ onBehind }: { onBehind: () => void }) {
     <div style={{ position: "relative", padding: "8px" }}>
       <MenuTrigger>
         <Button>More</Button>
-        <Menu aria-label="More" items={[{ id: "a", label: "Rename" }]} onAction={() => {}} platform="other" />
+        <Menu
+          aria-label="More"
+          items={[{ id: "a", label: "Rename", icon: "file" as const }]}
+          onAction={() => {}}
+          platform="other"
+        />
       </MenuTrigger>
       {/* Under where the menu opens, so a click during its exit lands here. */}
       <button

@@ -136,10 +136,11 @@ export function useTabStrip(
     state.active === undefined
       ? []
       : [
-          { id: NEW_WINDOW, label: message("command.tab.move-to-new-window") },
+          { id: NEW_WINDOW, label: message("command.tab.move-to-new-window"), icon: "external-link" as const },
           ...others.map((w) => ({
             id: `${MOVE_TO}${w.label}`,
             label: message("tabs.moveToWindow", { name: w.title }),
+            icon: "move" as const,
           })),
         ];
   const strip = (

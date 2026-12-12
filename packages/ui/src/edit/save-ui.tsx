@@ -5,6 +5,7 @@
 // document is open (#380).
 
 import { type ReactNode, useState } from "react";
+import { commandEntry } from "../commands/menu-entry.js";
 import { useCommand } from "../commands/react.js";
 import type { CommandId } from "../commands/types.js";
 import { Button, IconButton } from "../components/button.js";
@@ -85,12 +86,7 @@ export function SaveButton({ keys }: { keys: KeyPlatform }): ReactNode {
   if (save.availability.state !== "available") return null;
   const entries: MenuEntry<CommandId>[] = views
     .filter((view) => view.availability.state !== "hidden")
-    .map((view) => ({
-      id: view.id,
-      label: view.title,
-      ...(view.icon === undefined ? {} : { icon: view.icon }),
-      ...(view.availability.state === "disabled" ? { isDisabled: true, disabledReason: view.availability.reason } : {}),
-    }));
+    .map((view) => commandEntry(view.id, view));
   return (
     // biome-ignore lint/a11y/useSemanticElements: a split button's two parts; <fieldset> holds form controls.
     <div className="paper-top-bar-save" role="group" aria-label={save.title}>

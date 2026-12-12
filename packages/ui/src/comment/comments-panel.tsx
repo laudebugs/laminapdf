@@ -4,7 +4,6 @@
 // goes to its comment; the thread open shows its replies, Reply, Mark as checked and Status.
 // Ticking threads shows a footer to set their status or delete them, after a question.
 
-import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
@@ -35,6 +34,7 @@ import {
   CommentThreadSummary,
   ReplyCount,
   STATUS_CHOICES,
+  STATUS_ICON,
   type StatusChoice,
 } from "./comment-thread.js";
 
@@ -138,15 +138,6 @@ function MoreMenu({ props }: { props: CommentsPanelProps }): ReactNode {
     </MenuTrigger>
   );
 }
-
-/** Each status's icon in the Status menu. */
-const STATUS_ICON: Readonly<Record<StatusChoice, IconName>> = {
-  none: "clear",
-  accepted: "check",
-  rejected: "close",
-  cancelled: "reset",
-  done: "positive",
-};
 
 /** The Filter menu: checkbox items with counts, by section; choosing toggles one. */
 function FilterMenu({ filters, onFilter }: Pick<CommentsPanelProps, "filters" | "onFilter">): ReactNode {

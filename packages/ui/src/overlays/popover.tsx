@@ -118,8 +118,8 @@ export interface MenuEntry<Id extends string> {
   id: Id;
   /** The visible label, which is also its name and its typeahead text. */
   label: string;
-  /** A 16 px icon before the label; items without one keep the icon's space. */
-  icon?: IconName;
+  /** The 16 px icon before the label. Every item has one (design language §7.26), so the type requires it. */
+  icon: IconName;
   /** Its shortcut, shown as a chip at the end. */
   shortcut?: ShortcutKeys;
   /** Whether it can't be chosen now. Give `disabledReason` so people know why. */

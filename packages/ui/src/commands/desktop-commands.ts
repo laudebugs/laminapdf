@@ -23,9 +23,15 @@ function fileShown(ctx: CommandContext): true | string {
  * web reader doesn't load them. Their homes are the tab strip and the native menus.
  */
 export function desktopCommands(): AnyCommand[] {
+  return [...tabCommands(), ...windowCommands()];
+}
+
+/** Closing a tab, moving between tabs and moving one to a window of its own. */
+function tabCommands(): AnyCommand[] {
   return [
     delegated({
       id: "tab.close",
+      icon: "close",
       title: title("tab.close"),
       keywords: ["close", "tab", "document"],
       group: "file",
@@ -35,6 +41,7 @@ export function desktopCommands(): AnyCommand[] {
     }),
     delegated({
       id: "tab.next",
+      icon: "forward",
       title: title("tab.next"),
       keywords: ["tab", "next", "switch"],
       group: "navigate",
@@ -44,6 +51,7 @@ export function desktopCommands(): AnyCommand[] {
     }),
     delegated({
       id: "tab.previous",
+      icon: "back",
       title: title("tab.previous"),
       keywords: ["tab", "previous", "switch"],
       group: "navigate",
@@ -53,14 +61,22 @@ export function desktopCommands(): AnyCommand[] {
     }),
     delegated({
       id: "tab.move-to-new-window",
+      icon: "external-link",
       title: title("tab.move-to-new-window"),
       keywords: ["tab", "window", "move", "detach"],
       group: "file",
       home: ["tab-strip"],
       enabled: documentOpen,
     }),
+  ];
+}
+
+/** Opening and closing windows, and quitting. */
+function windowCommands(): AnyCommand[] {
+  return [
     delegated({
       id: "window.new",
+      icon: "pages",
       title: title("window.new"),
       keywords: ["window", "new"],
       group: "file",

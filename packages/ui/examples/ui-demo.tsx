@@ -196,7 +196,7 @@ function DemoPage({ layout }: { layout: ShellLayout }): ReactNode {
 /** The demo's More items: the top bar's menu, and the phone's More sheet. */
 function useDemoMore(reader: ReaderController, viewer: DemoViewer): MoreItems<MoreId> {
   const items = useGatedEntries<MoreId>([
-    { id: "open", label: "Open another file…" },
+    { id: "open", label: "Open another file…", icon: "file" as const },
     { id: "rotate", label: "Rotate clockwise", icon: "rotate-right" },
     { id: "save", label: "Save a copy…", icon: "download", needs: "canSaveAsDialog" },
   ]);

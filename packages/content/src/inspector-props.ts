@@ -15,7 +15,7 @@ import {
   CONTENT_COLOURS,
   type ContentColour,
   type ContentPaint,
-  type CustomColour,
+  hexOfRgb,
   isCustomColour,
   laterMessage,
 } from "@laminapdf/ui/editing";
@@ -51,7 +51,7 @@ const SAME_COLOUR = 0.001;
 /** The colour of `rgb` as the swatches hold it: a palette colour when it is that colour, else the colour itself as hex. */
 export function paintOf(rgb: Rgb | undefined): ContentPaint | undefined {
   if (rgb === undefined) return undefined;
-  return colourIdOf(rgb, SAME_COLOUR) ?? hexOf(rgb);
+  return colourIdOf(rgb, SAME_COLOUR) ?? hexOfRgb(rgb);
 }
 
 /** The value of a palette colour or of one the person chose. */
@@ -59,15 +59,6 @@ export function rgbOfPaint(paint: ContentPaint): Rgb {
   if (!isCustomColour(paint)) return rgbOfColour(paint);
   const channel = (at: number) => Number.parseInt(paint.slice(at, at + 2), 16) / 255;
   return [channel(1), channel(3), channel(5)];
-}
-
-/** `rgb` as `#rrggbb`. */
-function hexOf(rgb: Rgb): CustomColour {
-  const part = (v: number) =>
-    Math.round(Math.min(1, Math.max(0, v)) * 255)
-      .toString(16)
-      .padStart(2, "0");
-  return `#${part(rgb[0])}${part(rgb[1])}${part(rgb[2])}`;
 }
 
 /** The characters of `text` that `font` lacks, each once, at most `limit`. */

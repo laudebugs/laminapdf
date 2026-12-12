@@ -145,20 +145,20 @@ export interface Example {
 
 const noop = () => {};
 const MODES = [
-  { id: "read", label: "Read" },
-  { id: "comment", label: "Comment" },
-  { id: "organise", label: "Organise" },
+  { id: "read", label: "Read", icon: "file" as const },
+  { id: "comment", label: "Comment", icon: "file" as const },
+  { id: "organise", label: "Organise", icon: "file" as const },
 ] as const;
 const TABS = [
-  { id: "pages", label: "Pages" },
-  { id: "outline", label: "Outline" },
-  { id: "attachments", label: "Attachments" },
+  { id: "pages", label: "Pages", icon: "file" as const },
+  { id: "outline", label: "Outline", icon: "file" as const },
+  { id: "attachments", label: "Attachments", icon: "file" as const },
 ] as const;
 const SWATCHES = [
-  { id: "yellow", label: "Yellow", color: "annotation-yellow" },
-  { id: "green", label: "Green", color: "annotation-green" },
-  { id: "blue", label: "Blue", color: "annotation-blue" },
-  { id: "pink", label: "Pink", color: "annotation-pink" },
+  { id: "yellow", label: "Yellow", icon: "file" as const, color: "annotation-yellow" },
+  { id: "green", label: "Green", icon: "file" as const, color: "annotation-green" },
+  { id: "blue", label: "Blue", icon: "file" as const, color: "annotation-blue" },
+  { id: "pink", label: "Pink", icon: "file" as const, color: "annotation-pink" },
 ] as const;
 const APPEARANCE_LABELS = { original: "Original", sepia: "Sepia", dark: "Dark", "high-contrast": "High contrast" };
 const OPTIONS = [
@@ -181,7 +181,7 @@ const documentTabs: Example[] = [
         onActivate={() => {}}
         onClose={() => {}}
         onReorder={() => {}}
-        moves={[{ id: "new", label: "Move tab to new window" }]}
+        moves={[{ id: "new", label: "Move tab to new window", icon: "file" as const }]}
         onMove={() => {}}
         platform="mac"
       />
@@ -660,7 +660,7 @@ const feedback: Example[] = [
 const holding = (state: ReaderState) => ({ getState: () => state, subscribe: () => () => undefined });
 const file = fakeFile("Q3-board-report.pdf");
 const LABELS = [...Array.from({ length: 21 }, (_, n) => String(n + 1)), "A-1", "A-2", "A-3"];
-const MORE = { items: [{ id: "open", label: "Open another file…" }], onAction: noop };
+const MORE = { items: [{ id: "open", label: "Open another file…", icon: "file" as const }], onAction: noop };
 
 /** The shell's handlers the top bar's toggle and Commands button run. */
 const SHELL = { "view.toggle-sidebar": noop, "palette.open": noop };

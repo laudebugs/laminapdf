@@ -54,9 +54,10 @@ export const CONTENT_COLOURS = [
 ] as const;
 
 /**
- * The text colour's sets, the default first (chosen by the owner on 2026-12-11): each colour as its
- * name's id in the catalogue and its value, and each readable on white paper (4.5:1 or more). Ink,
- * Teal and Red are the content colours above, so text in them shows as chosen.
+ * The text colour's sets, the default first: each colour as its name's id in the catalogue and its
+ * value. Each must be readable on white paper, 4.5:1 or more; each measures 5:1 or more. Ink, Teal
+ * and Red are the content colours above, so text in them shows as chosen (test/text-colours.test.ts
+ * checks both).
  */
 export const TEXT_COLOUR_SETS = [
   {
@@ -108,6 +109,15 @@ export type CustomColour = `#${string}`;
 
 /** A colour content takes: one of the palette, or one the person chose. */
 export type ContentPaint = ContentColour | CustomColour;
+
+/** An RGB colour, each channel from 0 to 1, as `#rrggbb` in lower case; a channel out of range is clamped. */
+export function hexOfRgb(rgb: readonly [number, number, number]): CustomColour {
+  const part = (v: number) =>
+    Math.round(Math.min(1, Math.max(0, v)) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${part(rgb[0])}${part(rgb[1])}${part(rgb[2])}`;
+}
 
 /** Whether `value` is a colour chosen with the picker, not one of the palette. */
 export function isCustomColour(value: unknown): value is CustomColour {

@@ -40,11 +40,13 @@ describe("the text colour field", () => {
     await expect.element(button()).toHaveAccessibleName("Colour As in the file");
   });
 
-  it("opens the three sets, with the colour in use chosen in its set only", async () => {
+  it("opens the three sets in one grid, with only the colour in use chosen", async () => {
     renderIn(<Field initial="ink" chosen={[]} />);
     await button().click();
+    await expect.element(page.getByRole("listbox", { name: "Colour" })).toBeVisible();
     for (const set of ["Standard", "Muted", "Vivid"])
-      await expect.element(page.getByRole("listbox", { name: set })).toBeVisible();
+      await expect.element(page.getByText(set, { exact: true })).toBeVisible();
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(24);
     await expect.element(page.getByRole("option", { name: "Ink" })).toHaveAttribute("aria-selected", "true");
     expect(document.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(1);
   });
@@ -55,7 +57,7 @@ describe("the text colour field", () => {
     await button().click();
     await page.getByRole("option", { name: "Emerald" }).click();
     expect(chosen).toEqual(["#047857"]);
-    await expect.element(page.getByRole("listbox", { name: "Vivid" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("listbox", { name: "Colour" })).not.toBeInTheDocument();
     await expect.element(button()).toHaveAccessibleName("Colour Emerald");
   });
 
@@ -69,6 +71,17 @@ describe("the text colour field", () => {
     await button().click();
     await userEvent.keyboard("{Escape}");
     expect(chosen).toEqual(["#57534e"]);
+    await expect.element(button()).toHaveFocus();
+  });
+
+  it("moves down from one set into the next with the arrow keys", async () => {
+    const chosen: string[] = [];
+    renderIn(<Field initial="ink" chosen={chosen} />);
+    await button().click();
+    await userEvent.keyboard("{Tab}");
+    // Ink starts Standard's row; Down moves to Charcoal, which starts Muted's.
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(chosen).toEqual(["#3f3f46"]);
     await expect.element(button()).toHaveFocus();
   });
 

@@ -113,10 +113,12 @@
   }
 }
 
-/* The colour field (§7.12): a select-like button with the colour in use as a dot and its name,
-   opening the colour sets in a popover; each set is a row of 24 px swatches under its name, and
-   "Pick a colour…" opens the picker under them. The sets' colours are document colours, not tokens,
-   so they keep their values under forced colours. */
+/* The colour field (design language §7.12): a select-like button with the colour in use as a dot
+   and its name, opening the colour sets in a popover. The sets are one grid of swatches, a set to a
+   row of eight, each 24 px in a 28 px cell; each set's name is a caption over its row, on a layer
+   of its own beside the grid, whose rows leave the captions their space. "Pick a colour…" opens
+   the picker under the grid. The sets' colours are document colours, not tokens, so they keep
+   their values under forced colours. */
 @layer paper.components {
   .paper-colour-sets {
     display: grid;
@@ -149,14 +151,29 @@
   }
 
   .paper-colour-sets-panel {
+    /* The popover is drawn outside the field, so the grid's measures live here. */
+    --set-caption: calc(var(--paper-space-16) + var(--paper-space-4));
+    --set-cell: var(--paper-swatch-size-inspector);
+    --set-gap: var(--paper-space-8);
     display: grid;
     gap: var(--paper-space-12);
     inline-size: max-content;
   }
 
-  .paper-colour-set {
+  /* The captions and the grid share one cell; the captions repeat every row's height. */
+  .paper-colour-sets-grid {
     display: grid;
-    gap: var(--paper-space-4);
+  }
+
+  .paper-colour-set-names,
+  .paper-colour-set-swatches {
+    grid-area: 1 / 1;
+  }
+
+  .paper-colour-set-names {
+    display: grid;
+    grid-auto-rows: calc(var(--set-caption) + var(--set-cell) + var(--set-gap));
+    pointer-events: none;
   }
 
   .paper-colour-set-name {
@@ -164,18 +181,20 @@
     color: var(--paper-muted);
   }
 
-  .paper-colour-set-grid {
-    display: flex;
-    gap: var(--paper-space-4);
+  .paper-colour-set-swatches {
+    display: grid;
+    grid-template-columns: repeat(8, var(--set-cell));
+    column-gap: var(--paper-space-4);
+    row-gap: calc(var(--set-caption) + var(--set-gap));
+    padding-block-start: var(--set-caption);
   }
 
   .paper-colour-set-item {
     display: grid;
     place-items: center;
-    inline-size: var(--paper-swatch-size-inspector);
-    block-size: var(--paper-swatch-size-inspector);
+    inline-size: var(--set-cell);
+    block-size: var(--set-cell);
     border-radius: var(--paper-radius-pill);
-    cursor: var(--paper-cursor-action);
   }
 
   .paper-colour-set-item[data-focus-visible] {
@@ -183,10 +202,13 @@
     outline-offset: var(--paper-focus-ring-offset-tight);
   }
 
-  /* The chosen colour: the swatches' 2 px ring in the text colour. */
+  /* The chosen colour: the swatches' ring in the text colour (§7.12). */
   .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
-    outline: 2px solid var(--paper-text);
-    outline-offset: 2px;
+    outline: var(--ui-ring-outline) solid var(--paper-text);
+    outline-offset: var(--paper-focus-ring-offset-tight);
+    box-shadow:
+      0 0 0 var(--ui-ring-shadow) var(--paper-surface),
+      0 0 0 calc(2 * var(--ui-ring-shadow)) var(--paper-text);
   }
 
   .paper-colour-sets-pick {
@@ -197,14 +219,25 @@
     padding: var(--paper-space-4);
     border: 0;
     border-radius: var(--paper-radius-4);
-    background: none;
+    background-color: transparent;
     color: var(--paper-text);
     font: var(--paper-type-body);
     font-weight: 600;
-    cursor: var(--paper-cursor-action);
   }
 
   .paper-colour-sets-pick[data-focus-visible] {
     outline: var(--paper-focus-ring-width) solid var(--paper-focus);
+    outline-offset: var(--paper-focus-ring-offset);
+  }
+
+  @media (forced-colors: active) {
+    .paper-colour-sets-dot,
+    .paper-colour-set-swatch {
+      border-color: CanvasText;
+    }
+
+    .paper-colour-set-item[data-selected] .paper-colour-set-swatch {
+      outline-color: Highlight;
+    }
   }
 }

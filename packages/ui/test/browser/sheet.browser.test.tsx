@@ -55,8 +55,8 @@ function SortMenu() {
         platform="other"
         onAction={() => {}}
         items={[
-          { id: "number", label: "By number" },
-          { id: "label", label: "By label" },
+          { id: "number", label: "By number", icon: "file" as const },
+          { id: "label", label: "By label", icon: "file" as const },
         ]}
       />
     </MenuTrigger>

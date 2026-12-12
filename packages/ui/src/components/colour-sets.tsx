@@ -76,7 +76,7 @@ export function ColourSets(props: ColourSetsProps): ReactNode {
   );
 }
 
-/** The popover's content: each set as a grid of swatches, then Pick a colour… and its picker. */
+/** The popover's content: the sets as one grid of swatches, then Pick a colour… and its picker. */
 function SetsPanel(props: ColourSetsProps): ReactNode {
   const popover = useContext(OverlayTriggerStateContext);
   const [picking, setPicking] = useState(false);
@@ -86,9 +86,7 @@ function SetsPanel(props: ColourSetsProps): ReactNode {
   };
   return (
     <div className="paper-colour-sets-panel">
-      {props.sets.map((set) => (
-        <ColourSetGrid key={set.name} set={set} value={props.value} onChoose={choose} />
-      ))}
+      <SetsGrid sets={props.sets} label={props.label} value={props.value} onChoose={choose} />
       <Button className="paper-colour-sets-pick" aria-expanded={picking} onPress={() => setPicking((on) => !on)}>
         <Icon name={picking ? "chevron-up" : "chevron-down"} size={16} />
         {props.pickLabel}
@@ -104,34 +102,44 @@ function SetsPanel(props: ColourSetsProps): ReactNode {
   );
 }
 
-/** A value no swatch has, so a set shows none chosen. */
+/** A value no swatch has, so the grid shows none chosen. */
 const NO_SWATCH = "#0000";
 
-/** One set: its name over its swatches, which the arrow keys move through and Enter chooses. */
-function ColourSetGrid({
-  set,
+/**
+ * Every set's swatches as one grid, a set to a row, so the arrow keys move through all of them
+ * (up and down between sets) and Enter chooses. Each set's name is a caption over its row, drawn
+ * on a layer of its own beside the grid: a list box holds only its options.
+ */
+function SetsGrid({
+  sets,
+  label,
   value,
   onChoose,
 }: {
-  set: ColourSet;
+  sets: readonly ColourSet[];
+  label: string;
   value: string | undefined;
   onChoose: (hex: string) => void;
 }): ReactNode {
-  const nameId = useId();
-  const inSet = set.colours.some((colour) => colour.hex.toLowerCase() === value);
+  const colours = sets.flatMap((set) => set.colours);
+  const shown = colours.some((colour) => colour.hex.toLowerCase() === value);
   return (
-    <div className="paper-colour-set">
-      <span className="paper-colour-set-name" id={nameId}>
-        {set.name}
-      </span>
+    <div className="paper-colour-sets-grid" style={{ "--sets": sets.length } as CSSProperties}>
+      <div className="paper-colour-set-names">
+        {sets.map((set) => (
+          <span key={set.name} className="paper-colour-set-name">
+            {set.name}
+          </span>
+        ))}
+      </div>
       <ColorSwatchPicker
-        className="paper-colour-set-grid"
-        aria-labelledby={nameId}
-        // A set that doesn't hold the colour in use shows none chosen: transparent matches no swatch.
-        value={inSet && value !== undefined ? value : NO_SWATCH}
+        className="paper-colour-set-swatches"
+        aria-label={label}
+        // A colour of no set shows none chosen: transparent matches no swatch.
+        value={shown && value !== undefined ? value : NO_SWATCH}
         onChange={(colour) => onChoose(colour.toString("hex"))}
       >
-        {set.colours.map((colour) => (
+        {colours.map((colour) => (
           <ColorSwatchPickerItem key={colour.hex} color={colour.hex} className="paper-colour-set-item">
             <ColorSwatch colorName={colour.name} className="paper-colour-set-swatch" />
           </ColorSwatchPickerItem>

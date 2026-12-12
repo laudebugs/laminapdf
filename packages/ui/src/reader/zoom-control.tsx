@@ -3,6 +3,7 @@
 // runs a registered command (`view.zoom-in`, `view.fit-width`, `view.set-zoom` …), so its labels,
 // shortcuts and limits are the palette's; zoom in and out are disabled at the ends of the range.
 
+import type { IconName } from "@laminapdf/icons";
 import { Icon } from "@laminapdf/icons/react";
 import { type ReactNode, useMemo } from "react";
 import { Button as AriaButton } from "react-aria-components";
@@ -28,6 +29,12 @@ type NamedZoomId = "zoom-in" | "zoom-out" | "fit-width" | "fit-page" | "actual-s
 /** A zoom menu item: a named one, or a preset's percentage. */
 type ZoomId = NamedZoomId | `${number}`;
 
+/** A preset's icon: smaller or larger than the page's actual size, or the actual size itself. */
+function presetIcon(percent: number): IconName {
+  if (percent < 100) return "zoom-out";
+  return percent > 100 ? "zoom-in" : "single-page";
+}
+
 /** The percentage, a button whose menu zooms. */
 export function ZoomControl({ viewer, keys }: ZoomControlProps): ReactNode {
   const percent = Math.round(useStoreState(viewer, (state) => state.percent));
@@ -45,7 +52,7 @@ export function ZoomControl({ viewer, keys }: ZoomControlProps): ReactNode {
       entry("fit-page", fitPage, { icon: "fit-page" }),
       entry("actual-size", actualSize, { icon: "single-page" }),
       ...ZOOM_PRESETS.map((p) =>
-        entry(`${p}` as const, setZoom, { label: message("reader.zoom.percent", { percent: p }) }),
+        entry(`${p}` as const, setZoom, { label: message("reader.zoom.percent", { percent: p }), icon: presetIcon(p) }),
       ),
     ],
     [zoomIn, zoomOut, fitWidth, fitPage, actualSize, setZoom],

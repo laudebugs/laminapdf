@@ -461,7 +461,7 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     await clean(watched);
   });
 
-  it("colours text from a colour set while it is typed, and names the colour chosen", async () => {
+  it("colours typed text from a colour set, then from the picker, as one edit that the saved file keeps", async () => {
     const watched = await edit(TEXT);
     const { page } = watched;
     await toolbar(page).getByRole("button", { name: "Add text", exact: true }).click();
@@ -474,6 +474,30 @@ describe(`Edit mode's content tools in ${BROWSER}`, () => {
     await page.getByRole("option", { name: "Royal blue" }).click();
     // The box being typed keeps the colour, so the field names it, not the default Ink.
     await expect.poll(() => colour.textContent()).toBe("Royal blue");
+
+    // Pick a colour… takes any other: the hex field sets it when Enter is pressed.
+    await colour.click();
+    await page.getByRole("button", { name: "Pick a colour…" }).click();
+    await page.getByRole("textbox", { name: "Hex value" }).fill("#12AB9F");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => colour.textContent()).toBe("#12AB9F");
+
+    // The box and its colours are one change; the saved file draws the text in the colour picked.
+    // Done once the sets have closed: they fade out over the inspector.
+    await page.getByRole("listbox", { name: "Colour" }).waitFor({ state: "detached" });
+    await inspectorOf(page).getByRole("button", { name: "Done", exact: true }).click();
+    await changes(page, 1);
+    const bytes = await save(page);
+    const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+    const doc = await task.promise;
+    try {
+      const list = await (await doc.getPage(1)).getOperatorList();
+      const colours = list.fnArray.flatMap((op, i) => (op === OPS.setFillRGBColor ? [list.argsArray[i]] : []));
+      expect(colours.map((c) => String(c).toLowerCase())).toContain("#12ab9f");
+    } finally {
+      await task.destroy();
+    }
     await clean(watched);
   });
 

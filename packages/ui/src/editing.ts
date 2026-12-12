@@ -45,6 +45,7 @@ export {
   CommentThreadDetail,
   type CommentThreadItem,
   CommentThreadSummary,
+  STATUS_ICON,
   type StatusChoice,
 } from "./comment/comment-thread.js";
 export {
@@ -120,6 +121,7 @@ export {
   type ContentTool,
   type CustomColour,
   contentCommands,
+  hexOfRgb,
   isCustomColour,
   registerContentCommands,
 } from "./content/commands.js";

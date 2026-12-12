@@ -3,7 +3,21 @@
 import type { ReactNode } from "react";
 import { type ColourSet, ColourSets } from "../components/colour-sets.js";
 import { laterMessage } from "../later-messages.js";
-import { CONTENT_COLOURS, type ContentPaint, type CustomColour, isCustomColour, TEXT_COLOUR_SETS } from "./commands.js";
+import {
+  CONTENT_COLOURS,
+  type ContentColour,
+  type ContentPaint,
+  type CustomColour,
+  hexOfRgb,
+  isCustomColour,
+  TEXT_COLOUR_SETS,
+} from "./commands.js";
+
+/** Each content colour's value, by its id. */
+const CONTENT_RGB = Object.fromEntries(CONTENT_COLOURS.map((c) => [c.id, c.rgb])) as Record<
+  ContentColour,
+  (typeof CONTENT_COLOURS)[number]["rgb"]
+>;
 
 /** The sets, named in the catalogue's words. */
 function colourSets(): readonly ColourSet[] {
@@ -15,15 +29,7 @@ function colourSets(): readonly ColourSet[] {
 
 /** `paint` as `#rrggbb`: a content colour's value, or the colour the person chose. */
 function hexOf(paint: ContentPaint): string {
-  if (isCustomColour(paint)) return paint.toLowerCase();
-  const rgb = (CONTENT_COLOURS.find((c) => c.id === paint) ?? CONTENT_COLOURS[0]).rgb;
-  return `#${rgb
-    .map((channel) =>
-      Math.round(channel * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
+  return isCustomColour(paint) ? paint.toLowerCase() : hexOfRgb(CONTENT_RGB[paint]);
 }
 
 /** Props of `TextColourField`. */
