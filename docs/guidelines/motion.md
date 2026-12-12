@@ -10,7 +10,7 @@ Motion is for three things: where a person went (opening a document, switching m
 
 - **MUST:** animate only to explain navigation, show a change of state or acknowledge input.
 - **MUST NOT:** animate what a person does many times a minute: typing, find next, zoom steps, the command palette, scrolling and page turns. These change at once.
-- **MUST NOT:** move the page canvas. The page is for reading; it never slides, scales or cross-fades with the chrome, and a view switch leaves it out of the capture (§3), except the Reader toggle, which swaps what the canvas holds.
+- **MUST NOT:** move the page canvas. The page is for reading; it never slides, scales or cross-fades with the chrome, and a view switch leaves it out of the capture (§3). Two switches are the exceptions: the Reader toggle, which swaps what the canvas holds, and opening or closing a document that has a row on the Recent list, which grows out of the row and shrinks back into it.
 - **MUST:** motion never gates focus, input, submission or dismissal. Focus moves when the new view is in the DOM, not when its animation ends; a leaving overlay is `inert` and takes no pointer from its first frame; a view transition lets clicks through to the live page.
 - **MUST NOT:** start an action, or its announcement, from `animationend` or `transitionend`. A transition that never runs (reduced motion, a hidden tab, an older webview) must leave the same result.
 
@@ -44,17 +44,23 @@ A view switch changes what a whole region shows. Lamina has four, each a kind th
 
 | Kind | When | What moves |
 | --- | --- | --- |
-| `open` | A document opens from the home screen | The home screen: it fades out over `duration-exit-panel`, sliding 16 px towards the start of the line, over the live document |
-| `close` | The last document closes | The home screen: it fades in over `duration-view` from 16 px towards the start |
+| `open` | A document opens from the home screen | The home screen fades out in place over `duration-exit-panel`, uncovering the live document. A document with a row on the Recent list grows out of that row: the row's box moves and grows into the document's over `duration-view`, and the document fades in over it |
+| `close` | The last document closes | The home screen fades in over `duration-view`. A document with a row on the Recent list shrinks back into that row over `duration-view`, as the row fades in over it |
 | `mode` | Read, Comment, Fill & Sign, Edit or Organise is chosen | The mode's toolbar row cross-fades in place; the canvas is not captured, and the inspector opens and closes with its panel motion (§4) |
 | `reader` | The Reader toggle | The canvas: the reading column rises 8 px as it fades in |
 
-While a switch runs, the root carries `data-view-switch="<kind>"`, and `view-switch.css` gives the root `view-transition-name: none`. So the browser captures only the parts the kind names; the chrome and the page canvas keep drawing live under the transition, and `::view-transition` takes no pointer, so a click reaches the live page. Leaving the page canvas out of the capture also keeps a big document's switch as cheap as the same change without motion (§8).
+While a switch runs, the root carries `data-view-switch="<kind>"`, and `view-switch.css` gives the root `view-transition-name: none`. So the browser captures only the parts the kind names; the chrome and the page canvas keep drawing live under the transition, and `::view-transition` takes no pointer, so a click reaches the live page. Leaving the page canvas out of the capture also keeps a big document's switch as cheap as the same change without motion (§8); the one pair below adds a single picture.
 
 - **MUST:** run a view switch through `switchView`, never `document.startViewTransition` directly. When a store makes the change (the engine opening a document), use `useViewSwitch(view, kindOf)`: it keeps the old view for the captured frame, then shows the new one inside the switch. The chrome isn't captured, so it keeps its old state for that frame too, as the web reader's `useDocumentView` does; otherwise the new chrome shows a frame early over the old view. (The desktop app doesn't yet: see [the bug record](../bugs/home-screen-jumps-on-close/resolution.md#left-for-later).)
-- **MUST:** a new kind names only the parts it moves and adds its row to this table. The page canvas is named only by `reader`, whose switch changes what the canvas holds.
+- **MUST:** a new kind names only the parts it moves and adds its row to this table. The page canvas is named only by `reader`, whose switch changes what the canvas holds, and by `open` and `close` for a document with a Recent row (below).
 - **MUST:** under reduced motion, where `document.startViewTransition` is missing, or while the page is hidden, the switch is a plain update. `switchView` checks all three; nothing else does.
 - **SHOULD:** a part of a view that opens or closes (a panel, a menu) uses CSS transitions (§4), not a view switch. A view transition freezes the parts it captures, and a panel's own motion would play inside the frozen picture.
+
+A document with a row on the Recent list grows out of that row as it opens and shrinks back into it as it closes. Its row is the entry with its fingerprint, however the document opened: from that row, from Open recent or from the file picker.
+
+- **The parts.** The row carries `data-document-origin`, and the box that shows the document carries `data-document-view`. During `open` and `close` both take the name `paper-document`, so the browser pairs them. Only then is the document's box captured, at the cost of one picture of the window.
+- **With no row,** nothing but the home screen is named, and the home screen only fades. A link never has a row. A file opened for the first time has none as it opens, but the list has it by the time the file closes, so it shrinks into its new row. A document closed under reader mode's column closes with the plain fade too, because the column hides its box.
+- **Why it resizes.** The pair's picture changes size between the two boxes, which §2 otherwise forbids. That rule protects the page's layout, and here only a picture over the page resizes, so nothing on the page moves. This switch is also the one whose motion says something: where the document came from, and where it goes back to.
 
 When a document opens from the home screen, the home screen stays (inert, `aria-busy`) until the document is open, so the canvas switches straight from one to the other rather than through an empty frame.
 

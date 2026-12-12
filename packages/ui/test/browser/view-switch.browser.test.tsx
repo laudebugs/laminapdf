@@ -55,8 +55,11 @@ function Home() {
   );
 }
 
-/** The reader's canvas, showing the home screen or the pages, with a button outside it. */
-function Canvas({ control, onOutside }: { control: Control; onOutside?: () => void }) {
+/**
+ * The reader's canvas, showing the home screen or the pages, with a button outside it. `hasRow`:
+ * the document has a row on the home screen's Recent list, and the pages' box is marked as its.
+ */
+function Canvas({ control, onOutside, hasRow }: { control: Control; onOutside?: () => void; hasRow: boolean }) {
   const [pages, setPages] = useState(false);
   control.toggle = (kind) => switchView(() => setPages((shown) => !shown), kind);
   return (
@@ -66,10 +69,15 @@ function Canvas({ control, onOutside }: { control: Control; onOutside?: () => vo
       </button>
       <main className="paper-reader-canvas" style={{ position: "relative", blockSize: "200px" }}>
         {pages ? (
-          <p>Pages</p>
+          <div data-document-view={hasRow || undefined} style={{ position: "absolute", inset: 0 }}>
+            <p>Pages</p>
+          </div>
         ) : (
           <div className="paper-open-scroll">
             <h1>Home</h1>
+            <button type="button" className="paper-recent-row" data-document-origin={hasRow || undefined}>
+              report.pdf
+            </button>
           </div>
         )}
       </main>
@@ -78,9 +86,14 @@ function Canvas({ control, onOutside }: { control: Control; onOutside?: () => vo
 }
 
 /** The canvas, rendered, and its switch. */
-function canvas(onOutside?: () => void): { host: HTMLElement; toggle: (kind: ViewSwitchKind) => void } {
+function canvas({ onOutside, hasRow = false }: { onOutside?: () => void; hasRow?: boolean } = {}): {
+  host: HTMLElement;
+  toggle: (kind: ViewSwitchKind) => void;
+} {
   const control: Control = { toggle: () => {} };
-  const host = renderIn(<Canvas control={control} {...(onOutside === undefined ? {} : { onOutside })} />);
+  const host = renderIn(
+    <Canvas control={control} hasRow={hasRow} {...(onOutside === undefined ? {} : { onOutside })} />,
+  );
   return { host, toggle: (kind) => control.toggle(kind) };
 }
 
@@ -101,6 +114,13 @@ function pseudoAnimations(): Map<string, Animation> {
 const newView = () => pseudoAnimations().get("::view-transition-new(paper-view)");
 const oldHome = () => pseudoAnimations().get("::view-transition-old(paper-home)");
 const newHome = () => pseudoAnimations().get("::view-transition-new(paper-home)");
+const documentGroup = () => pseudoAnimations().get("::view-transition-group(paper-document)");
+
+/** The box an animation of a group's size ends at: its last keyframe's width and height, in px. */
+function endSize(animation: Animation): [number, number] {
+  const last = (animation.effect as KeyframeEffect).getKeyframes().at(-1);
+  return [Number.parseFloat(String(last?.width)), Number.parseFloat(String(last?.height))];
+}
 
 /** The two lengths of a keyframe's translate in px ("16px 0px", or calc() in Firefox); [0, 0] without one. */
 function translateOf(keyframe: Keyframe | undefined): [number, number] {
@@ -129,7 +149,7 @@ afterEach(async () => {
 });
 
 describe("switchView", () => {
-  it("moves only the home screen: out towards the start as a document opens, back from there as it closes", async () => {
+  it("fades only the home screen, out as a document opens and back in as it closes, with no slide", async () => {
     await prefer("no-preference");
     const { host, toggle } = canvas();
     toggle("open");
@@ -137,7 +157,7 @@ describe("switchView", () => {
     await expect.poll(oldHome).toBeDefined();
     const leaving = oldHome() as Animation;
     expect(leaving.effect?.getTiming().duration).toBe(MOTION["exit-panel"]);
-    expect(to(leaving)).toEqual([-16, 0]);
+    expect(to(leaving)).toEqual([0, 0]);
     // The page canvas is never captured, so the document draws live from the first frame.
     expect(newView()).toBeUndefined();
     expect(host.textContent).toContain("Pages");
@@ -150,7 +170,7 @@ describe("switchView", () => {
       await expect.poll(newHome).toBeDefined();
       const coming = newHome() as Animation;
       expect(coming.effect?.getTiming().duration).toBe(MOTION.view);
-      expect(from(coming)).toEqual([-16, 0]);
+      expect(from(coming)).toEqual([0, 0]);
     }
     await expect.poll(() => host.textContent).toContain("Home");
   });
@@ -170,14 +190,31 @@ describe("switchView", () => {
     });
   }
 
-  it("moves the home screen towards the right in a right-to-left page", async () => {
+  it("grows a listed document out of its Recent row, and shrinks it back into the row", async () => {
     await prefer("no-preference");
-    document.documentElement.dir = "rtl";
-    onTestFinished(() => document.documentElement.removeAttribute("dir"));
+    const { host, toggle } = canvas({ hasRow: true });
+    const row = host.querySelector(".paper-recent-row") as HTMLElement;
+    const rowSize = [row.offsetWidth, row.offsetHeight];
+    toggle("open");
+    await expect.poll(documentGroup).toBeDefined();
+    const opening = documentGroup() as Animation;
+    expect(opening.effect?.getTiming().duration).toBe(MOTION.view);
+    const box = host.querySelector("[data-document-view]") as HTMLElement;
+    expect(endSize(opening)).toEqual([box.offsetWidth, box.offsetHeight]);
+    await opening.finished;
+    await expect.poll(switching).toBe(null);
+    toggle("close");
+    await expect.poll(documentGroup).toBeDefined();
+    expect(endSize(documentGroup() as Animation)).toEqual(rowSize);
+  });
+
+  it("moves no document box when the document has no row on the home screen", async () => {
+    await prefer("no-preference");
     const { toggle } = canvas();
     toggle("open");
-    await expect.poll(oldHome).toBeDefined();
-    expect(to(oldHome() as Animation)).toEqual([16, 0]);
+    // After a close, WebKit lists the open's animation as the new home's (#1108).
+    await expect.poll(() => oldHome() ?? newHome()).toBeDefined();
+    expect(documentGroup()).toBeUndefined();
   });
 
   it("raises the Reader toggle's column a little as it fades in", async () => {
@@ -191,8 +228,10 @@ describe("switchView", () => {
   it("captures only the home screen, so nothing else is frozen, and lets clicks through to the live page", async () => {
     await prefer("no-preference");
     let clicks = 0;
-    const { toggle } = canvas(() => {
-      clicks += 1;
+    const { toggle } = canvas({
+      onOutside: () => {
+        clicks += 1;
+      },
     });
     toggle("open");
     await expect.poll(oldHome).toBeDefined();
