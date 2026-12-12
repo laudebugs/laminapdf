@@ -117,6 +117,20 @@ describe("plan and wouldViolate", () => {
     expect([bytes.length > 0, doc.hasUnsavedChanges, doc.plan().constraint]).toEqual([true, true, "conflict"]);
   });
 
+  it("draws a copy a save would refuse, unstamped, and leaves the document unsaved", () => {
+    using doc = open("fixtures/signed/certified-p2.pdf");
+    doc.setMetadata({ title: "Drawn" });
+    const { bytes, report } = doc.drawCopy({ output: "appendedOnly", metadataDate: SAVED_AT });
+    using drawn = Document.open(new Uint8Array([...read("fixtures/signed/certified-p2.pdf"), ...bytes]));
+    expect([
+      report.mode,
+      drawn.metadata().title,
+      report.metadataUpdated,
+      report.invalidatedSignatures,
+      doc.hasUnsavedChanges,
+    ]).toEqual(["incremental", "Drawn", false, 0, true]);
+  });
+
   it("warns before a save that breaks a PDF/UA claim, and still saves", () => {
     using doc = open("fixtures/golden/examples/pdf_ua_report.pdf");
     doc.removeMetadata(["title"]);

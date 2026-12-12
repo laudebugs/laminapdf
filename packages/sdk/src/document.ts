@@ -3453,6 +3453,22 @@ export class Document extends Handle<BaseGlue> {
   }
 
   /**
+   * A copy only for drawing the pages as they are now, for an edit session's redraws:
+   * {@link Document.saveCopy} with signatures overridden, less what only a saved file needs (the
+   * signature scan and removal, the conformance warnings, the save-time stamp). Never keep it as
+   * the file.
+   *
+   * @throws {@link LaminaPdfError} as {@link Document.saveCopy}, less its signature refusals; the
+   * document is unchanged either way.
+   *
+   * @since 0.10.0
+   */
+  drawCopy(options?: SaveOptions): { readonly bytes: Uint8Array<ArrayBuffer>; readonly report: SaveReport } {
+    this.#notInTransaction("drawCopy");
+    return this.call(() => this.#doc.drawCopy(withEntropy(options)));
+  }
+
+  /**
    * Makes `bytes`, the whole output of {@link Document.saveCopy}, the document's saved file (it
    * rebases onto them), once they are written where the document lives, so a failed write leaves
    * the document unsaved. `historyCleared` is the copy's report's. Nothing may change the document

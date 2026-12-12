@@ -261,6 +261,26 @@ impl WasmDocument {
         saved(&out)
     }
 
+    /// A copy only for drawing the pages as they are now, for an edit session's redraws: `saveCopy`
+    /// with signatures overridden, less what only a saved file needs (the signature scan and
+    /// removal, the conformance warnings, the save-time stamp). Never keep it as the file.
+    ///
+    /// # Errors
+    /// As `saveCopy`, less its signature refusals; the document is unchanged either way.
+    #[wasm_bindgen(js_name = drawCopy, unchecked_return_type = "{ bytes: Uint8Array<ArrayBuffer>; report: SaveReportJs }")]
+    pub fn draw_copy(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "SaveOptionsInit | undefined")] options: &JsValue,
+    ) -> JsResult<JsValue> {
+        let options: SaveOptionsInit = from_js_or_default(options, "options")?;
+        let out = self
+            .doc
+            .borrow_mut()
+            .draw_copy(&options.to_options()?)
+            .map_err(|e| lamina_error(&e))?;
+        saved(&out)
+    }
+
     /// Makes `bytes`, the whole output of `saveCopy`, the document's saved file (it rebases onto
     /// them), once they are written where the document lives; `historyCleared` is the copy's
     /// report's.

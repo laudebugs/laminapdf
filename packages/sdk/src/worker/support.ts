@@ -178,6 +178,7 @@ export const DOCUMENT_METHODS = {
   setPageLabels: 1,
   setXmpProperty: 5,
   diffRevisions: 1,
+  drawCopy: 1,
   signatureChecks: 1,
   signatureSigner: 3,
   shapeAt: 3,

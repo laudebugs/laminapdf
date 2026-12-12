@@ -32,6 +32,7 @@ const DOCUMENT_CALLS: readonly [string, (doc: Document) => unknown][] = [
   ["save", (d) => d.save()],
   ["saveWithReport", (d) => d.saveWithReport()],
   ["saveCopy", (d) => d.saveCopy()],
+  ["drawCopy", (d) => d.drawCopy()],
   ["saveJob", (d) => d.saveJob()],
   ["rebase", (d) => d.rebase(new Uint8Array())],
 ];
