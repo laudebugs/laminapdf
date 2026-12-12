@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `U9s` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [UI/UX §6, U9](../../plans/ui-ux.md#u9-menus-themes-and-fonts-from-the-december-review) |
 | Round / milestone | Round U (UI/UX) — U9 Menus, themes and fonts |
-| Depends on | [U9r](../done/U9r-open-from-url.md) |
+| Depends on | [U9r](./U9r-open-from-url.md) |
 | ADRs | Amends [0011](../../decisions/0011-cloudflare-topology-and-privacy.md) §2 and guarantee 9 (an opened web address may be kept on the device, in the recent list) |
 | Branch | `feat/u9s-recent-links` |
 | PR title | `feat(web): list opened web addresses under Recent` |
@@ -45,20 +45,20 @@ The owner decided on 2026-12-12:
 
 ## Tasks
 
-- [ ] Platform types and the web platform's recent store
-- [ ] Recording and reopening in `apps/web/src/recent.tsx`
-- [ ] The link row in `RecentList`
-- [ ] The question and preview for an address with no file name
-- [ ] ADR 0011 amendment, words, docs
-- [ ] Tests: the store, the row, e2e (open a link, see it under Recent, reopen it, clear it; nothing kept with the switch off)
+- [x] Platform types and the web platform's recent store
+- [x] Recording and reopening in `apps/web/src/recent.tsx`
+- [x] The link row in `RecentList`
+- [x] The question and preview for an address with no file name
+- [x] ADR 0011 amendment, words, docs
+- [x] Tests: the store, the row, e2e (open a link, see it under Recent, reopen it, clear it; nothing kept with the switch off)
 
 ## Acceptance criteria
 
-- [ ] After a link opens, the home screen lists it with its host; pressing it opens the address again
-- [ ] Clear list, and Clear recent files and cached documents, remove it from the browser's storage
-- [ ] With Remember recent files off, nothing about a linked document is stored
-- [ ] Reloading the reader never requests a listed address until it is pressed
-- [ ] A pasted `https://www.example.com/` asks "Open the page at www.example.com?"
+- [x] After a link opens, the home screen lists it with its host; pressing it opens the address again
+- [x] Clear list, and Clear recent files and cached documents, remove it from the browser's storage
+- [x] With Remember recent files off, nothing about a linked document is stored
+- [x] Reloading the reader never requests a listed address until it is pressed
+- [x] A pasted `https://www.example.com/` asks "Open the page at www.example.com?"
 
 ## Risks and open questions
 
