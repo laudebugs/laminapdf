@@ -83,11 +83,15 @@ Lamina Sans and Noto Sans Arabic stay in the install, because the reader embeds 
 
 ## The open-fonts mirror
 
-The reader can also get a file's open-source font whole, so a person can type letters the file's subset of that font lacks. Those fonts come from a mirror on the reader's own origin, never from Fontsource or a CDN. `@laminapdf/fonts/open` describes the mirror: `OpenFontIndex`, the index of its families at `open-fonts.json`, and `openFontFile`, the name of each face's file for one subset. The web reader's build writes the index and the files in this shape, and the edit-text inspector reads them.
+The reader can also get a file's open-source font whole, so a person can type letters the file's subset of that font lacks. Those fonts come from a mirror on the reader's own origin, never from Fontsource or a CDN. `@laminapdf/fonts/open` describes the mirror: `OpenFontIndex`, the index of its families at `open-fonts.json`, and `openFontFile`, the name of each face's file for one subset. The sync that fills the mirror writes the index and the files in this shape, and the edit-text inspector reads them.
 
-The web reader's build (`apps/web/plugins/open-fonts.ts`) copies the WOFF files of the `@fontsource/*` packages pinned in `apps/web/package.json`, unchanged, into `open-fonts/<family>-<version>/`. pnpm checks each package against the lockfile's integrity hash when it installs it. The build refuses a package whose licence isn't OFL-1.1 or Apache-2.0, the licences the project allows for fonts. It also refuses one whose licence reserves a font name, because the reader saves a subset of the font, under its own name, in the files people edit. Each family's folder carries its `LICENSE.txt`.
+The files live in an R2 bucket, `lamina-pdf-open-fonts`, which the web reader's Cloudflare Worker serves (`apps/web/worker`); a deploy uploads none of them. A manifest in the repository (`apps/web/open-fonts/manifest.json`) lists each family's `@fontsource/*` package version, tarball hash and licence.
 
-The mirror holds nine families, about 20 MB: Carlito, EB Garamond, Inter, Montserrat, Noto Sans, Noto Serif, Open Sans, Poppins and Roboto, every face and subset of each. The service worker installs only the index; it keeps a font's files once the person gets that font.
+A weekly workflow ranks Fontsource's families by npm downloads, takes the 250 most popular, and opens a pull request when the list changes. When it merges, the files go into the bucket, unchanged, under `open-fonts/<family>-<version>/`, each family with its `LICENSE.txt`.
+
+The sync refuses a tarball whose hash isn't the manifest's, and a package whose licence isn't OFL-1.1 or Apache-2.0, the licences the project allows for fonts. It accepts a licence that reserves a font name: the OFL lets a font be embedded in a document in full or as a subset, which is what the reader does when it saves.
+
+The mirror holds the 250 families the owner chose on 2026-12-12 (Inter, Roboto, Lato and Space Mono among them), every face and subset of each that has a file in all of them. The service worker keeps the index and a font's files as they are fetched, so a font a person got once is there offline.
 
 ## How the files are made
 

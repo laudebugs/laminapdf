@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page, Request, Response } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
+import { type OwnFile, ownFiles } from "./own-files.ts";
 import { started } from "./reader.ts";
 import { type HostRequest, type RemoteHost, startRemoteHost } from "./remote-host.ts";
 
@@ -68,12 +69,14 @@ async function recorded(browser: Browser): Promise<{ context: BrowserContext; se
 describe(`privacy in ${BROWSER}`, () => {
   let browser: Browser;
   let host: RemoteHost;
+  let isOwnFile: OwnFile;
   const hello = readFileSync(new URL("hello.pdf", CORPUS));
   const locked = readFileSync(new URL("r4-aes-128-user.pdf", ENCRYPTED));
 
   beforeAll(async () => {
     browser = await launch();
     host = await startRemoteHost();
+    isOwnFile = await ownFiles(origin, inject("ca"));
     host.add("hello.pdf", hello);
     host.add("locked.pdf", locked);
   });
@@ -123,7 +126,7 @@ describe(`privacy in ${BROWSER}`, () => {
     }
   }
 
-  /** Requests to our origin are GETs for static files that never name `remote` in any form. */
+  /** Requests to our origin are GETs, with no query, for a file of the build or the open-fonts mirror, that never name `remote` in any form. */
   function expectOwnRequests(sent: readonly Sent[], remote: string | undefined): void {
     const ours = sent.filter((r) => new URL(r.url).origin === origin);
     expect(ours.length).toBeGreaterThan(0);
@@ -132,6 +135,7 @@ describe(`privacy in ${BROWSER}`, () => {
     for (const request of ours) {
       expect(request.method, request.url).toBe("GET");
       expect(new URL(request.url).pathname.startsWith("/api")).toBe(false);
+      expect(isOwnFile(new URL(request.url)), `${request.url} is no file of the build or the mirror`).toBe(true);
       // The fragment never reaches the server: the browser sends the URL without it.
       const line = [request.url.split("#")[0], ...Object.values(request.headers)].join("\n");
       for (const form of forms) expect(line.includes(form), `${request.url} names ${form}`).toBe(false);

@@ -12,7 +12,8 @@
 #   runner's temp folder, outside the workspace a PR's job used, with a fresh npm cache and an
 #   empty npm config. The previews live on their own Worker, lamina-pdf-web-preview: its config is
 #   wrangler.jsonc's top-level settings with that name, no route, no workers.dev address and
-#   preview URLs on, so production keeps a single address. The first preview creates that Worker
+#   preview URLs on, so production keeps a single address. Its script (the open-fonts mirror's
+#   Worker, apps/web/worker) is the default branch's, bundled from the same trusted checkout. The first preview creates that Worker
 #   with a placeholder page (`versions upload` needs a Worker to upload to). Each preview is a
 #   version under the alias pr-<number>, which deploys nothing. Its URL, the commit and the build's
 #   gzip sizes go in one comment on the PR, updated on every push.
@@ -175,6 +176,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/web/wrangler.jsonc
+            apps/web/worker/
             pnpm-workspace.yaml
             .nvmrc
           sparse-checkout-cone-mode: false
@@ -190,6 +192,11 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           cp apps/web/wrangler.jsonc .nvmrc "$WORK/"
+          # The Worker script that answers the open-fonts mirror (wrangler.jsonc's `main`) is the
+          # default branch's too, never the PR's: it runs with the preview Worker's bucket binding.
+          # Wrangler bundles it from here, next to the configuration, as `main` names it. The default
+          # branch has none until the change that adds it merges.
+          if [ -d apps/web/worker ]; then cp -R apps/web/worker "$WORK/worker"; fi
       - if: steps.secrets.outputs.enabled == 'true'
         uses: actions/setup-node@v7.1.0
         with:

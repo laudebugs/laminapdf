@@ -8,7 +8,7 @@ import { isOpen, mapLimit, type Sources } from "./registry.ts";
 import { readTarball } from "./tarball.ts";
 
 /** The families the mirror holds: the owner's cut. */
-export const CUT = 250;
+const CUT = 250;
 
 /** How many requests to the same host are open at once: npm answers 429 to more. */
 const LANES = 4;
