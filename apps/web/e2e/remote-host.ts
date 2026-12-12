@@ -6,6 +6,8 @@
 //   /cors/ranges/<file>  CORS headers and Range support (206 answers, ETag)
 //   /cors/whole/<file>   CORS headers, Range ignored (always 200 with the whole file)
 //   /plain/<file>        no CORS headers: the browser refuses to let the reader see the answer
+//   /norange/<file>      allows any origin but refuses the permission check a Range header needs and
+//                        exposes only Content-Length, as some site builders' hosts do
 //
 // Every request it receives is logged with its method, path, headers and the bytes sent, so a
 // test can check what reached the host (the Referer, cookies, how much of the file was read).
@@ -33,8 +35,8 @@ export interface RemoteHost {
   readonly origin: string;
   /** Requests so far. */
   readonly requests: HostRequest[];
-  /** Serves `bytes` as `name` under every route. */
-  add(name: string, bytes: Uint8Array): void;
+  /** Serves `bytes` as `name` under every route, typed `contentType` (a PDF's, by default). */
+  add(name: string, bytes: Uint8Array, contentType?: string): void;
   close(): Promise<void>;
 }
 
@@ -76,6 +78,8 @@ const CORS = {
   "Access-Control-Max-Age": "600",
 };
 
+const ORIGIN_ONLY = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Content-Length" };
+
 /** `Range: bytes=a-b` or `bytes=-n` against a file of `size` bytes: [start, end] inclusive. */
 function rangeOf(header: string | undefined, size: number): [number, number] | undefined {
   const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? "");
@@ -89,23 +93,35 @@ interface Route {
   readonly cors: boolean;
   readonly ranges: boolean;
   readonly name: string;
+  /** Allows any origin and nothing more: no preflight, no exposed Content-Range. */
+  readonly originOnly?: boolean;
 }
 
 /** `/cors/ranges/<file>`, `/cors/whole/<file>` or `/plain/<file>`; undefined for anything else. */
 function routeOf(path: string): Route | undefined {
   const [, route, kind, ...rest] = path.split("/");
   if (route === "plain" && kind !== undefined) return { cors: false, ranges: false, name: [kind, ...rest].join("/") };
+  if (route === "norange" && kind !== undefined) {
+    return { cors: true, ranges: false, originOnly: true, name: [kind, ...rest].join("/") };
+  }
   if (route === "cors" && (kind === "ranges" || kind === "whole")) {
     return { cors: true, ranges: kind === "ranges", name: rest.join("/") };
   }
   return undefined;
 }
 
+/** A file the host serves, and the type it says it has. */
+interface Served {
+  readonly body: Uint8Array;
+  readonly contentType: string;
+}
+
 /** Answers with `body`, or the part `range` asks for; returns the bytes sent. */
-function serve(res: ServerResponse, body: Uint8Array, route: Route, range: string | undefined): number {
+function serve(res: ServerResponse, file: Served, route: Route, range: string | undefined): number {
+  const { body } = file;
   const headers: Record<string, string> = {
-    ...(route.cors ? CORS : {}),
-    "Content-Type": "application/pdf",
+    ...(route.originOnly === true ? ORIGIN_ONLY : route.cors ? CORS : {}),
+    "Content-Type": file.contentType,
     "Cache-Control": "no-store",
     ETag: `"${body.length}"`,
   };
@@ -126,21 +142,36 @@ function serve(res: ServerResponse, body: Uint8Array, route: Route, range: strin
   return end - start + 1;
 }
 
+/** Answers one request on its route; returns the body bytes sent. */
+function answerTo(
+  req: IncomingMessage,
+  res: ServerResponse,
+  route: Route | undefined,
+  file: Served | undefined,
+): number {
+  if (req.method === "OPTIONS") {
+    // The permission check: refused where the route allows an origin and nothing more.
+    res.writeHead(route?.originOnly === true ? 403 : 204, route?.cors && route.originOnly !== true ? CORS : {});
+    res.end();
+    return 0;
+  }
+  if (route === undefined || file === undefined) {
+    res.writeHead(404, route?.cors ? CORS : {});
+    res.end();
+    return 0;
+  }
+  return serve(res, file, route, req.headers.range);
+}
+
 /** Starts the host on a free port of 127.0.0.1. */
 export async function startRemoteHost(): Promise<RemoteHost> {
-  const files = new Map<string, Uint8Array>();
+  const files = new Map<string, Served>();
   const requests: HostRequest[] = [];
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     const path = new URL(req.url ?? "/", "https://host").pathname;
     const route = routeOf(path);
-    const body = route === undefined ? undefined : files.get(route.name);
-    let sent = 0;
-    if (req.method === "OPTIONS" || route === undefined || body === undefined) {
-      res.writeHead(req.method === "OPTIONS" ? 204 : 404, route?.cors ? CORS : {});
-      res.end();
-    } else {
-      sent = serve(res, body, route, req.headers.range);
-    }
+    const file = route === undefined ? undefined : files.get(route.name);
+    const sent = answerTo(req, res, route, file);
     requests.push({ method: req.method ?? "", path, headers: req.headers, sent });
   };
   const server = createServer(certificate(), handle);
@@ -149,7 +180,7 @@ export async function startRemoteHost(): Promise<RemoteHost> {
   return {
     origin: `https://127.0.0.1:${port}`,
     requests,
-    add: (name, bytes) => files.set(name, bytes),
+    add: (name, body, contentType = "application/pdf") => files.set(name, { body, contentType }),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

@@ -69,6 +69,8 @@ export const DESKTOP_FLAGS = {
   shellTakesDrops: true,
   // The main process asks for the folder in its own dialog and writes into it.
   canWriteDirectory: true,
+  // The desktop reader opens files from the computer only; Open from URL is the web reader's.
+  canOpenUrl: false,
 } as const satisfies Partial<Capabilities>;
 
 /**

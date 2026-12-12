@@ -32,6 +32,10 @@ describe(`remote files in ${BROWSER}`, () => {
     host.add("big.pdf", BIG);
     host.add("hello.pdf", readFileSync(new URL("hello.pdf", CORPUS)));
     host.add("outline.pdf", readFileSync(new URL("outline.pdf", CORPUS)));
+    // Files that are not what their address says, and a PDF whose type says nothing useful.
+    host.add("page.pdf", Buffer.from("<!doctype html><title>Sign in</title><script>alert(1)</script>"), "text/html");
+    host.add("script.pdf", Buffer.from("alert(document.cookie);\n".repeat(80)), "application/pdf");
+    host.add("octet.pdf", readFileSync(new URL("hello.pdf", CORPUS)), "application/octet-stream");
   });
 
   afterAll(async () => {
@@ -137,6 +141,133 @@ describe(`remote files in ${BROWSER}`, () => {
     await page.getByRole("heading", { name: "Open a PDF" }).waitFor();
     // The link is dropped from the address, so a reload shows the home screen.
     await expect.poll(() => page.evaluate(() => location.hash.includes("url="))).toBe(false);
+    await clean(watched);
+  });
+
+  it("says an address that answers with a web page isn't a PDF, and runs nothing from it", async () => {
+    const url = `${host.origin}/cors/ranges/page.pdf`;
+    const watched = await load(link(url));
+    const { page } = watched;
+    await page.getByRole("heading", { name: "That address is a web page, not a PDF" }).waitFor();
+    const open = page.getByRole("link", { name: "Open the link in a new tab" });
+    expect(await open.getAttribute("href")).toBe(url);
+    expect(await open.getAttribute("rel")).toBe("noreferrer noopener");
+    await clean(watched);
+  });
+
+  it("refuses a file that doesn't start as a PDF, whatever it is called and typed", async () => {
+    const watched = await load(link(`${host.origin}/cors/whole/script.pdf`));
+    const { page } = watched;
+    await page.getByRole("heading", { name: "That file isn't a PDF" }).waitFor();
+    await page.getByText("Nothing in it was run or saved.", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Open a file instead" }).click();
+    await page.getByRole("heading", { name: "Open a PDF" }).waitFor();
+    await clean(watched);
+  });
+
+  it("reads a file whole from a site that refuses the permission check a Range request needs", async () => {
+    const from = host.requests.length;
+    const watched = await load(link(`${host.origin}/norange/hello.pdf`));
+    await watched.page.locator(".web-viewer canvas").first().waitFor();
+    const asked = host.requests.slice(from).filter((r) => r.path === "/norange/hello.pdf");
+    expect(asked.some((r) => r.method === "GET" && r.sent > 0)).toBe(true);
+    expect(asked.every((r) => r.headers.range === undefined)).toBe(true);
+    await clean(watched);
+  });
+
+  it("still says a site that allows nothing blocks the reader, after trying a plain download", async () => {
+    const watched = await load(link(`${host.origin}/plain/hello.pdf`));
+    await watched.page.getByRole("heading", { name: "This site doesn't let other sites read the file" }).waitFor();
+    await watched.page.close();
+  });
+
+  it("opens a real PDF the host calls application/octet-stream", async () => {
+    const watched = await load(link(`${host.origin}/cors/ranges/octet.pdf`));
+    await watched.page.locator(".web-viewer canvas").first().waitFor();
+    await clean(watched);
+  });
+
+  /** Pastes `text` into the page as the clipboard would, with nothing focused. */
+  const paste = (page: Page, text: string) =>
+    page.evaluate((value) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", value);
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: data });
+      document.body.dispatchEvent(event);
+    }, text);
+
+  it("opens an address typed into the command palette, and puts it in the page's address", async () => {
+    const url = `${host.origin}/cors/ranges/hello.pdf`;
+    const from = host.requests.length;
+    const watched = await load("/", true);
+    const { page } = watched;
+    await page.getByRole("button", { name: /^Commands/ }).click();
+    await page.getByRole("dialog").getByRole("combobox").fill(`Open from URL ${url}`);
+    await page.getByRole("option", { name: /Open hello\.pdf from 127\.0\.0\.1/ }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator(".web-viewer canvas").first().waitFor();
+    expect(await page.evaluate(() => decodeURIComponent(location.hash))).toBe(`#url=${url}`);
+    expect(served("/cors/ranges/hello.pdf", from).length).toBeGreaterThan(0);
+    await clean(watched);
+  });
+
+  it("asks for an address on the shortcut, refuses a plain http one, and opens an https one", async () => {
+    const watched = await load("/", true);
+    const { page } = watched;
+    await page.keyboard.press("ControlOrMeta+Shift+L");
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.waitFor();
+    await page.getByRole("dialog").getByText("A web address starting with https://").waitFor();
+    await field.fill("http://example.com/a.pdf");
+    await field.press("Enter");
+    await page.getByRole("dialog").getByText("Lamina PDF opens only secure addresses.").waitFor();
+    await field.fill(`${host.origin}/cors/ranges/hello.pdf`);
+    await field.press("Enter");
+    await page.locator(".web-viewer canvas").first().waitFor();
+    await clean(watched);
+  });
+
+  it("asks for the address when the command is chosen from the palette without one", async () => {
+    const watched = await load("/", true);
+    const { page } = watched;
+    await page.getByRole("button", { name: /^Commands/ }).click();
+    await page.getByRole("dialog").getByRole("combobox").fill("open from url");
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").getByText("A web address starting with https://").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await clean(watched);
+  });
+
+  it("asks before a pasted link is read, then opens it on Open", async () => {
+    const url = `${host.origin}/cors/ranges/hello.pdf?pasted=open`;
+    const from = host.requests.length;
+    const watched = await load("/", true);
+    const { page } = watched;
+    await paste(page, url);
+    await page.getByText(/Open hello\.pdf from 127\.0\.0\.1:\d+\?/).waitFor();
+    expect(host.requests.length).toBe(from);
+    await page.getByRole("button", { name: /^Open/ }).click();
+    await page.locator(".web-viewer canvas").first().waitFor();
+    expect(served("/cors/ranges/hello.pdf", from).length).toBeGreaterThan(0);
+    await clean(watched);
+  });
+
+  it("asks the host nothing when a pasted link is cancelled", async () => {
+    const url = `${host.origin}/cors/ranges/hello.pdf?pasted=cancel`;
+    const from = host.requests.length;
+    const watched = await load("/", true);
+    const { page } = watched;
+    await paste(page, url);
+    await page.getByText(/Open hello\.pdf from 127\.0\.0\.1:\d+\?/).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Choose a file" }).waitFor();
+    expect(host.requests.length).toBe(from);
+    await paste(page, "javascript:alert(1)");
+    await paste(page, `see ${url}`);
+    expect(await page.getByText("Open hello.pdf").count()).toBe(0);
+    expect(host.requests.length).toBe(from);
     await clean(watched);
   });
 

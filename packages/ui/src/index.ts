@@ -404,6 +404,7 @@ export type {
 } from "./reader/reader-view.js";
 export { type ContinueReading, RecentList, type RecentListProps, recentMeta } from "./reader/recent-list.js";
 export {
+  type LinkProblem,
   OpenFailure,
   type OpenFailureProps,
   RemoteFailure,
@@ -462,6 +463,7 @@ export {
   zoomIn,
   zoomOut,
 } from "./reader/viewer-controls.js";
+export { linkIn, remoteName, secured, type WebLink } from "./reader/web-link.js";
 export { ZoomControl, type ZoomControlProps } from "./reader/zoom-control.js";
 export { type ShellActions, shellActions } from "./shell/actions.js";
 export { FocusModeItem } from "./shell/focus-mode.js";

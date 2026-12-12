@@ -401,6 +401,20 @@
     color: var(--paper-danger);
   }
 
+  /* A pasted link, asked about once: its address wraps, and Open and Cancel sit side by side. */
+  .paper-open-address {
+    max-inline-size: 100%;
+    margin-block-end: var(--paper-space-8);
+    overflow-wrap: anywhere;
+  }
+
+  .paper-open-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--paper-space-8);
+  }
+
   .paper-open-overlay {
     position: fixed;
     inset: 0;

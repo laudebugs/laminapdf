@@ -5,6 +5,7 @@
 
 import { type MessageId, message } from "../messages.js";
 import { MAX_ZOOM, MIN_ZOOM, pageFromInput, type Zoom } from "../reader/viewer-controls.js";
+import { linkIn, remoteName } from "../reader/web-link.js";
 import type { ArgsSchema, CommandContext, ParseResult } from "./types.js";
 
 const ok = <T>(value: T, summary: string): ParseResult<T> => ({ ok: true, value, summary });
@@ -106,20 +107,20 @@ export const zoomArgs = (): ArgsSchema<Zoom> => ({
   parse: (text) => parseZoom(text),
 });
 
-/** A web address (`https://…`) for `file.open-url`. */
+/** A secure web address (`https://…`) for `file.open-url`, previewed as "Open q3.pdf from example.com". */
 export function parseUrl(text: string): ParseResult<string> {
-  try {
-    const url = new URL(text.trim());
-    if (url.protocol === "https:" || url.protocol === "http:") return ok(url.href, url.host);
-  } catch {
-    // Not a URL at all: the same message.
-  }
-  return fail(message("command.args.url.invalid"));
+  const link = linkIn(text);
+  if (link === undefined) return fail(message("command.args.url.invalid"));
+  if (!link.secure) return fail(message("command.args.url.insecure"));
+  const { host } = new URL(link.url);
+  return ok(link.url, message("command.args.url.preview", { name: remoteName(link.url), host }));
 }
 
 /** A web address, for `file.open-url`. */
 export const urlArgs = (): ArgsSchema<string> => ({
   prompt: message("command.args.url.prompt"),
+  // Without an address (the shortcut, or the row chosen) the web reader asks for one on the palette's own page.
+  optional: true,
   parse: (text) => parseUrl(text),
 });
 

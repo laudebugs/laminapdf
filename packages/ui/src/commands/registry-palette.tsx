@@ -23,6 +23,8 @@ export interface RegistryPaletteProps {
   readonly onOpenChange: (isOpen: boolean) => void;
   /** Where recent commands are kept; one on this device's local storage by default. */
   readonly recent?: RecentCommands;
+  /** A command to ask the arguments of as soon as the palette opens, as a shortcut for it does. */
+  readonly ask?: CommandId;
 }
 
 /** A row's id for an inline argument: the command's id, then what was typed after it. */
@@ -296,8 +298,12 @@ interface ArgumentsStep {
  * The arguments page: the command it asks for, why the last try didn't parse, and Enter, which
  * runs it once the typed text parses.
  */
-function useArgumentsStep({ registry, context }: Scope): ArgumentsStep {
+function useArgumentsStep({ registry, context }: Scope, ask: CommandId | undefined): ArgumentsStep {
   const [asking, setAsking] = useState<{ id: CommandId; error?: string } | undefined>(undefined);
+  // An open palette asked for a command's arguments (its shortcut): the step shows at once.
+  useEffect(() => {
+    if (ask !== undefined) setAsking({ id: ask });
+  }, [ask]);
   const command = asking === undefined ? undefined : registry.get(asking.id);
   const args = command?.args;
   return {
@@ -321,12 +327,12 @@ function useArgumentsStep({ registry, context }: Scope): ArgumentsStep {
 }
 
 /** The palette over the provider's registry. */
-export function RegistryPalette({ isOpen, onOpenChange, recent: given }: RegistryPaletteProps): ReactNode {
+export function RegistryPalette({ isOpen, onOpenChange, recent: given, ask }: RegistryPaletteProps): ReactNode {
   const { registry, context, keys } = useCommands();
   const scope = { registry, context };
   const [recent] = useState(() => given ?? new RecentCommands());
   const [query, setQuery] = useState("");
-  const argumentStep = useArgumentsStep(scope);
+  const argumentStep = useArgumentsStep(scope, isOpen ? ask : undefined);
   const choiceStep = useChoiceStep(scope);
   const close = () => {
     choiceStep.leave();
