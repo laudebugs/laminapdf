@@ -3,7 +3,9 @@
 # is comma-joined: so no /* rule sets Cache-Control. HTML (/, /index.html and every path the
 # single-page fallback answers) keeps the static-assets default, `public, max-age=0,
 # must-revalidate`, and is revalidated on every load; Vite's hashed files under /assets/ never change, nor
-# do the open fonts' files, whose folder names their package's version (plugins/open-fonts.ts).
+# do the open fonts' files, whose folder names their package's version. The Worker that serves those
+# (worker/open-fonts.ts) sets the `/*` rules below on its own responses, since this file doesn't
+# apply to them; test/worker-open-fonts.test.ts keeps the two copies equal.
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https:; worker-src 'self'; manifest-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests
   Referrer-Policy: no-referrer

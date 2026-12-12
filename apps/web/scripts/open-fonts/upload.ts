@@ -14,8 +14,11 @@ export interface Uploaded {
   readonly present: readonly string[];
 }
 
-/** The content type a bucket key is served with. */
-function typeOfKey(key: string): string {
+/**
+ * The content type a bucket key is stored with. The Worker answers with the same type for the same
+ * kind of path (worker/open-fonts.ts has its own copy, since it imports nothing); a test pins them.
+ */
+export function typeOfKey(key: string): string {
   if (key.endsWith(".woff")) return "font/woff";
   return key.endsWith(".json") ? "application/json; charset=utf-8" : "text/plain; charset=utf-8";
 }

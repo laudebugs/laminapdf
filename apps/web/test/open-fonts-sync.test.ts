@@ -334,6 +334,16 @@ describe("the upload", () => {
     expect(store.puts).toEqual([]);
   });
 
+  it("keeps the files of a family the manifest dropped, and leaves it out of the index", async () => {
+    const store = memoryStore();
+    await upload(manifest, store, async () => bytes);
+    const kept = [...store.bodies.keys()].filter((key) => key.startsWith("open-fonts/inter-5.2.8/"));
+    await upload({ families: [] }, store, async () => bytes);
+    expect(kept.every((key) => store.bodies.has(key))).toBe(true);
+    const index = JSON.parse(new TextDecoder().decode(store.bodies.get(OPEN_FONTS_INDEX))) as { families: unknown[] };
+    expect(index.families).toEqual([]);
+  });
+
   it("refuses a package whose faces differ from the manifest's", async () => {
     const store = memoryStore();
     const fewer = tarball(packageFiles("inter", "5.2.8", { skip: ["files/inter-greek-700-normal.woff"] }));
@@ -357,30 +367,45 @@ describe("a local mirror for the reader's tests", () => {
 });
 
 describe("signing a request for R2", () => {
-  // AWS's published signature test suite, `get-vanilla`: a GET of / on example.amazonaws.com.
-  const credentials = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY" };
-  const vanilla = (contentHash: boolean) =>
-    sign(
-      "GET",
-      new URL("https://example.amazonaws.com/"),
-      new Uint8Array(),
-      credentials,
-      new Date("2015-08-30T12:36:00Z"),
-      { region: "us-east-1", service: "service" },
-      {},
-      contentHash,
-    );
+  // The example in AWS's S3 documentation, "GET Object" with a Range header: the signature it lists.
+  const credentials = {
+    accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+    secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+  };
+  const scope = { region: "us-east-1", service: "s3" };
+  const when = new Date("2013-05-24T00:00:00Z");
 
-  it("signs as AWS's test suite does", () => {
-    expect(vanilla(false).authorization).toBe(
-      "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31",
+  it("signs as AWS's S3 documentation does", () => {
+    const headers = sign(
+      {
+        method: "GET",
+        url: new URL("https://examplebucket.s3.amazonaws.com/test.txt"),
+        body: new Uint8Array(),
+        headers: { range: "bytes=0-9" },
+      },
+      credentials,
+      when,
+      scope,
+    );
+    expect(headers["x-amz-content-sha256"]).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(headers.authorization).toBe(
+      "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41",
     );
   });
 
-  it("signs the body's hash too when S3 wants it", () => {
-    const headers = vanilla(true);
-    expect(headers["x-amz-content-sha256"]).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    expect(headers.authorization).toContain("SignedHeaders=host;x-amz-content-sha256;x-amz-date");
+  it("encodes a key's characters once, as S3 signs them", () => {
+    // AWS's example "PUT Object" key `test$file.text` is signed as test%24file.text.
+    const url = new URL("https://examplebucket.s3.amazonaws.com/open-fonts/a+b/test$file.text");
+    const plain = sign({ method: "PUT", url, body: new Uint8Array() }, credentials, when, scope).authorization;
+    const encoded = new URL("https://examplebucket.s3.amazonaws.com/open-fonts/a%2Bb/test%24file.text");
+    expect(sign({ method: "PUT", url: encoded, body: new Uint8Array() }, credentials, when, scope).authorization).toBe(
+      plain,
+    );
+  });
+
+  it("refuses an address with a query, which the sync never sends", () => {
+    const url = new URL("https://examplebucket.s3.amazonaws.com/test.txt?versionId=1");
+    expect(() => sign({ method: "GET", url, body: new Uint8Array() }, credentials, when, scope)).toThrow(/no query/);
   });
 });
 

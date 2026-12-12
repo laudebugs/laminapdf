@@ -42,7 +42,7 @@ The owner decided on 2026-12-12:
 - **The Worker route:** `run_worker_first` for `/open-fonts/*` and `/open-fonts.json` on `lamina-pdf-web` and `lamina-pdf-web-staging`, answered from the bucket. The response carries today's headers: the year-long immutable cache for files, `Cross-Origin-Resource-Policy: same-origin`, no `Access-Control-Allow-Origin`, and the §4 security headers. Only `GET` and `HEAD` are answered.
 - **Staging and production:** a bucket for each, or one bucket with the staging Worker reading the same versioned paths; say which and why.
 - **The reader's build:** stops copying the nine families (U9c's `apps/web/plugins/open-fonts.ts` and its `@fontsource/*` devDependencies), once the bucket serves them.
-- **The index:** about 2,200 families, fetched only when a subset font is picked, as today. If it grows past about 100 KB gzipped, split it, for example by first letter.
+- **The index:** about 2,200 families, fetched only when a subset font is picked, as today. If it grows past about 100 KB gzipped, split it, for example by first letter. *Measured (2026-12-12): the index of the 250 families is 67,881 bytes, 6,062 gzipped, so it isn't split and a first pick on a slow connection waits for about 6 KB.*
 - **ADR 0011:** amend §1: the reader's Worker has a `main` script that answers `/open-fonts/*` and `/open-fonts.json`, reads only the bucket, and sets its own headers. Amend §3 guarantee 6: the mirror's files, as the manifest lists them, are files the app may request.
 - **C4c's request check:** it accepts a request for a file the mirror's index lists, and still fails on any other request.
 - **Docs:** the privacy page, `packages/fonts/README.md`, `docs/agents/ci-and-release.md` (the sync job and its secret) and `docs/agents/layout.md`.

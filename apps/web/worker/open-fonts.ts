@@ -76,7 +76,7 @@ function refusal(status: number, text: string, extra: Record<string, string> = {
   return new Response(`${text}\n`, { status, headers });
 }
 
-/** The content type of the file at `path`. */
+/** The content type of the file at `path`: the one the sync stores it with (`typeOfKey` in scripts/open-fonts/upload.ts; a test pins them). */
 function typeOf(path: string): string {
   if (path === INDEX_PATH) return "application/json; charset=utf-8";
   return path.endsWith(".woff") ? "font/woff" : "text/plain; charset=utf-8";

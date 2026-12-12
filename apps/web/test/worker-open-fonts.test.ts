@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { OPEN_FONTS_INDEX } from "@laminapdf/fonts/open";
 import { describe, expect, it } from "vitest";
+import { typeOfKey } from "../scripts/open-fonts/upload.ts";
 import {
   FILES_PATH,
   type FontStore,
@@ -68,6 +69,12 @@ describe("the mirror's constants", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("content types", () => {
+  it.each([FONT, LICENCE, OPEN_FONTS_INDEX])("answers %s with the type the sync stores it with", async (key) => {
+    expect((await ask(`/${key}`)).headers.get("Content-Type")).toBe(typeOfKey(key));
   });
 });
 

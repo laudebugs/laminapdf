@@ -8,6 +8,7 @@ import { OPEN_FONTS_INDEX } from "@laminapdf/fonts/open";
 import { indexOf } from "./manifest.ts";
 import { type PackageFiles, readFamily } from "./package.ts";
 import type { ObjectStore } from "./s3.ts";
+import { typeOfKey } from "./upload.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -28,11 +29,11 @@ export async function seed(store: ObjectStore, ids: readonly string[]): Promise<
   const put: string[] = [];
   for (const family of families) {
     for (const [key, bytes] of family.files) {
-      await store.put(key, bytes, key.endsWith(".woff") ? "font/woff" : "text/plain; charset=utf-8");
+      await store.put(key, bytes, typeOfKey(key));
       put.push(key);
     }
   }
   const index = `${JSON.stringify(indexOf({ families: families.map((family) => family.facts) }))}\n`;
-  await store.put(OPEN_FONTS_INDEX, new TextEncoder().encode(index), "application/json; charset=utf-8");
+  await store.put(OPEN_FONTS_INDEX, new TextEncoder().encode(index), typeOfKey(OPEN_FONTS_INDEX));
   return [...put, OPEN_FONTS_INDEX];
 }
