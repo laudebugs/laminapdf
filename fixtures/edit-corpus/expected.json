@@ -439,6 +439,10 @@
     "note": "Encrypted with a password the corpus does not give: opening is refused, as it must be.",
     "outcome": "refused:password-required"
   },
+  "pdfium/testing/resources/bug_664284.pdf": {
+    "note": "Its objects are numbered up to 999 in a file that is damaged enough to be rewritten (no xref at the end). The rewrite keeps those numbers, adds the edit's objects above them (1000 to 1002) and is 842 bytes. qpdf 12 ignores any object numbered above a third of the file's size, 280 here, so it can't find the xref stream (object 1002) or most objects, and `qpdf --check` exits 2. The original is accepted with warnings. Found when the nightly began running qpdf 12.4.2 (pinned in .github/actions/qpdf); the edit's numbering follows the file's.",
+    "outcome": "fail:qpdf"
+  },
   "pdfium/testing/resources/bug_679649.pdf": {
     "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
     "outcome": "refused:nothing-to-edit"
@@ -1226,6 +1230,10 @@
   "pdfjs/test/pdfs/issue15597.pdf": {
     "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
     "outcome": "refused:nothing-to-edit"
+  },
+  "pdfjs/test/pdfs/issue15716.pdf": {
+    "note": "pdf.js made it to test large object numbers: it holds objects 1000 and 1001 in 2,125 bytes. The edit adds object 1002, the next free number, for the page's new contents. qpdf 12 ignores any object numbered above a third of the file's size, 888 for the 2,665-byte copy, so it finds no object 1002 and says the page's contents are not a stream (exit 2). The original is accepted with warnings. Found when the nightly began running qpdf 12.4.2 (pinned in .github/actions/qpdf).",
+    "outcome": "fail:qpdf"
   },
   "pdfjs/test/pdfs/issue15789.pdf": {
     "note": "None of the first five pages holds a text run, image, path or object the editor may change (or the file has no page content): nothing to script.",
