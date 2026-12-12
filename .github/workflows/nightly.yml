@@ -474,7 +474,7 @@ jobs:
           if-no-files-found: ignore
 
   # The @laminapdf/wasm modules and @laminapdf/sdk's dist/, built and tested once on Linux for
-  # both pdf-runtimes legs, as ci.yml's `wasm` job does for the PR lane: the build is the same on
+  # every pdf-runtimes leg, as ci.yml's `wasm` job does for the PR lane: the build is the same on
   # every runner, and on the WebKit leg's Mac it took 10 of the job's minutes.
   wasm:
     name: WASM for the runtimes
@@ -522,17 +522,26 @@ jobs:
     if: ${{ !cancelled() && needs.wasm.result == 'success' }}
     outputs:
       flaky: ${{ steps.runtimes.outputs.flaky }}
-    # WebKit on macOS (closest to Safari); every other runtime on Linux. Each records its timings
-    # under its own runner label; bench-history retries a push the other one beat.
+    # WebKit on macOS (closest to Safari); every other runtime on Linux, Firefox in a leg of its own:
+    # with Chromium's and Firefox's web e2e suites (about 20 minutes each) in one leg, it ran past
+    # its 60 minutes and Deno, Bun and workerd never ran. Each leg records its timings under its
+    # group; bench-history retries a push another leg beat.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Node, Chromium, Firefox, Deno, Bun and workerd
+          - name: Node, Chromium, Deno, Bun and workerd
             group: linux
-            runtimes: node chromium firefox deno bun workerd
+            runtimes: node chromium deno bun workerd
+            browsers: chromium
+            runner: ubuntu-24.04
+            label: github-hosted/ubuntu-24.04-x64
+          - name: Firefox
+            group: firefox
+            runtimes: firefox
+            browsers: firefox
             runner: ubuntu-24.04
             label: github-hosted/ubuntu-24.04-x64
           - name: WebKit
@@ -564,10 +573,10 @@ jobs:
       - name: Keep the Playwright browsers in the runner's tool cache
         run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TOOL_CACHE/ms-playwright" >> "$GITHUB_ENV"
       - name: "Install Playwright's system libraries (Linux only)"
-        if: matrix.group == 'linux'
+        if: matrix.runner == 'ubuntu-24.04'
         uses: $/.github/actions/playwright-deps
         with:
-          browsers: chromium firefox
+          browsers: ${{ matrix.browsers }}
       # As in the bench job: the token only reaches the bench-history steps.
       - name: Fetch the benchmark history
         if: ${{ env.RECORD == 'true' }}
