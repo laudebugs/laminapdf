@@ -125,7 +125,14 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
       <Modal className="paper-palette-frame">
         <AriaDialog className="paper-palette" aria-label={label} ref={markModal}>
           <LayerScope dismiss={() => onOpenChange(false)}>
-            <Autocomplete inputValue={query} onInputChange={onQueryChange}>
+            <Autocomplete
+              // A new autocomplete for each step too, not only a new list: after typing, React Aria
+              // names the active row half a second late, and an old step's pending name would point
+              // the input at a row that has gone. Remounting cancels it, and autoFocus refocuses.
+              key={props.choosing?.title ?? ""}
+              inputValue={query}
+              onInputChange={onQueryChange}
+            >
               <TextField aria-label={label} className="paper-palette-field" autoFocus>
                 <Icon name="find" size={18} />
                 {props.choosing === undefined ? null : (
