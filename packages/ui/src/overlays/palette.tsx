@@ -130,7 +130,9 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
               // list it was in, so the choices open with none and ↓ starts at the first. React Aria
               // also sets aria-activedescendant 500 ms after typing (useAutocomplete's
               // delayNextActiveDescendant), and an old step's pending timer would name a row that has
-              // gone. Remounting cancels it, and the input's autoFocus keeps focus in it.
+              // gone. Remounting cancels it, and the input's autoFocus keeps focus in it. A command's
+              // arguments page needs no key of its own: with no list, React Aria sets no
+              // aria-activedescendant, and the page leads only to closing the palette.
               key={props.choosing?.title ?? ""}
               inputValue={query}
               onInputChange={onQueryChange}

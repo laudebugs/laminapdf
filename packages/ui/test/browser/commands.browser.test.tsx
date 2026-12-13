@@ -388,8 +388,10 @@ describe("RegistryPalette", () => {
     await search("Mode");
     await userEvent.keyboard("{Enter}");
     await pastActiveRowDelay();
-    const active = document.querySelector(".paper-palette-input")?.getAttribute("aria-activedescendant");
-    if (active) expect(document.getElementById(active), `aria-activedescendant="${active}"`).not.toBeNull();
+    // The choices open with no active row (↓ starts at the first), so the input names none.
+    const input = document.querySelector(".paper-palette-input");
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute("aria-activedescendant"), "the input still names a row").toBeNull();
   });
 
   it("passes axe with a command's choices open", async () => {
