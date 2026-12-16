@@ -280,7 +280,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.150,cargo-deny@0.20.2
       - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -311,7 +311,7 @@ jobs:
           cache-save-if: false
           cache-key: ${{ runner.os }}-${{ runner.arch }}
           cache-bin: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: qpdf and a Python venv with pypdfium2
@@ -629,7 +629,7 @@ jobs:
         with:
           name: release-npm-packs
           path: packs/
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       # Trusted publishing needs npm 11.5.1 or later, newer than the npm some Node releases bundle.
