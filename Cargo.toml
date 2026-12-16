@@ -160,7 +160,7 @@ landlock = "0.4.7"
 # Linux: seccomp-bpf filters, from Firecracker. Apache-2.0
 seccompiler = { version = "0.5.0", default-features = false }
 # Windows: restricted tokens, job objects, process attributes and mitigation policies. MIT OR Apache-2.0
-windows-sys = { version = "0.61.2", default-features = false }
+windows-sys = { version = "0.101.0", default-features = false }
 # Software signing keys (laminapdf-sign's `software-signer` feature, ADR 0020 §7): RustCrypto's ECDSA
 # curves, from PKCS#8 keys. Off in the WASM modules, where keys stay in WebCrypto. MIT OR Apache-2.0
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
