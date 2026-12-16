@@ -6,7 +6,7 @@
 # volumes. loop.sh builds the image from main's copy of this directory and of
 # rust-toolchain.toml (put next to this file in the build context), and rebuilds it when either
 # changes. No credentials go into the image.
-FROM ghcr.io/actions/actions-runner:2.338.2@sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232
+FROM ghcr.io/actions/actions-runner:2.339.0@sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359
 
 USER root
 RUN apt-get update \
