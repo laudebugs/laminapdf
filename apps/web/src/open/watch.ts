@@ -23,42 +23,62 @@ function heldUrl(state: ReaderState): string | undefined {
   return state.phase === "empty" ? undefined : remoteUrlOf(state.file);
 }
 
+/**
+ * Applies `updates` to `win`'s fragment (`undefined` removes a key) with replaceState, adding no
+ * history entry; a fragment they leave as it is isn't written.
+ */
+function writeFragment(win: Window, updates: Readonly<Record<string, string | undefined>>): void {
+  const current = win.location.hash.replace(/^#/, "");
+  const next = buildFragment(parseFragment(win.location.hash), updates);
+  if (next === current) return;
+  const { pathname, search } = win.location;
+  win.history.replaceState(
+    win.history.state,
+    "",
+    next === "" ? `${pathname}${search}` : `${pathname}${search}#${next}`,
+  );
+}
+
 /** Starts following `win`'s fragment for `engine`; returns the function that stops it. */
 export function watchFragment(win: Window, engine: Engine): () => void {
   const { reader } = engine;
   const history = followHistory(win, engine);
-  /** Sets the fragment's `url` key to `url` (none: removed) with replaceState, adding no history entry. */
-  const writeUrl = (url: string | undefined) => {
-    const fragment = parseFragment(win.location.hash);
-    if (remoteUrl(fragment, ALLOW_LOCAL_HTTP).kind === "none" && url === undefined) return;
-    const next = buildFragment(fragment, { url });
-    const { pathname, search } = win.location;
-    win.history.replaceState(
-      win.history.state,
-      "",
-      next === "" ? `${pathname}${search}` : `${pathname}${search}#${next}`,
-    );
-  };
-  /** After the close guard kept the document: the address names it again. */
-  const kept = (closed: boolean) => {
-    if (!closed) writeUrl(heldUrl(reader.getState()));
+  /** Sets the fragment's `url` key to `url` (none: removed). */
+  const writeUrl = (url: string | undefined) => writeFragment(win, { url });
+  // Each change of the address counts; only the latest may write the address back once the close
+  // guard answers. A second change while the dialog shows (Back fires popstate and hashchange) makes
+  // the guard answer the first "stay", and that answer must not undo the second.
+  let changes = 0;
+  /**
+   * After change `change` settled: when the close guard kept the document, the address names it
+   * again, without a place the refused link asked for.
+   */
+  const kept = (change: number) => {
+    if (change !== changes) return;
+    writeFragment(win, { url: heldUrl(reader.getState()), page: undefined, nameddest: undefined });
   };
   const apply = () => {
+    changes += 1;
+    const change = changes;
     // Back or Forward to a place a jump left from or landed on: the view goes there itself.
     if (history.restore()) return;
     const action = fragmentAction(parseFragment(win.location.hash), heldUrl(reader.getState()), ALLOW_LOCAL_HTTP);
     switch (action.type) {
-      case "open":
-        void engine.openRemote(action.url, action.place);
+      case "open": {
+        const { url } = action;
+        void engine.openRemote(url, action.place).then(() => {
+          if (heldUrl(reader.getState()) !== url) kept(change);
+        });
         return;
+      }
       case "close":
-        void reader.requestClose().then(kept);
+        void reader.requestClose().then((closed) => closed || kept(change));
         return;
       case "navigate":
         engine.goTo(action.place);
         return;
       case "invalid":
-        void engine.showLinkProblem(action.problem).then(kept);
+        void engine.showLinkProblem(action.problem).then((shown) => shown || kept(change));
         return;
       case "none":
         return;
