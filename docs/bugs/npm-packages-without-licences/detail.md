@@ -1,6 +1,6 @@
 # The npm packages shipped without their licence texts
 
-The 0.9.0 npm packages say `MIT OR Apache-2.0` in `package.json` but shipped neither licence's text ([#1138](https://github.com/laudebugs/laminapdf/issues/1138)). Both licences ask that the text travel with the code, and licence checkers flag a package without it.
+The 0.9.0 npm packages declare `MIT OR Apache-2.0` in `package.json` but ship neither licence's text ([#1138](https://github.com/laudebugs/laminapdf/issues/1138)). Both licences ask that the text travel with the code, and licence checkers flag a package without it.
 
 ## What the user saw
 
