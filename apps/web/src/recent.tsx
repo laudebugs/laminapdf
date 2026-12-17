@@ -209,15 +209,20 @@ function useDocumentRow(engine: Engine, entries: readonly RecentFile[]): Documen
 }
 
 /**
- * `file.open-recent`, only while an entry reopens without the picker: a link in every browser, a
- * kept handle in Chromium. From the palette, with no entry named, it opens the newest such entry;
- * an id the list lacks opens nothing.
+ * `file.open-recent`, only while an entry other than the open document's (`held`) reopens without
+ * the picker: a link in every browser, a kept handle in Chromium. From the palette, with no entry
+ * named, it opens the newest such entry; an id the list lacks opens nothing.
  */
-function openRecentAction(entries: readonly RecentFile[], open: (entry: RecentFile) => void): Recent["actions"] {
-  if (newestReopenable(entries) === undefined) return {};
+function openRecentAction(
+  entries: readonly RecentFile[],
+  held: RecentFile["id"] | undefined,
+  open: (entry: RecentFile) => void,
+): Recent["actions"] {
+  const newest = newestReopenable(entries.filter((entry) => entry.id !== held));
+  if (newest === undefined) return {};
   return {
     "file.open-recent": (id) => {
-      const entry = id === undefined ? newestReopenable(entries) : entries.find((e) => e.id === id);
+      const entry = id === undefined ? newest : entries.find((e) => e.id === id);
       if (entry !== undefined) open(entry);
     },
   };
@@ -335,7 +340,8 @@ export function useRecent(
     actions: {
       "file.clear-recent": () => void clear(false).catch(reportError),
       "file.clear-reading-positions": forgetWithToast,
-      ...openRecentAction(entries, open),
+      // The open document's own entry would reopen what is already open: nothing to do.
+      ...openRecentAction(entries, state.phase === "empty" ? undefined : originId, open),
     },
   };
 }

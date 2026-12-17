@@ -277,6 +277,26 @@ describe(`remote files in ${BROWSER}`, () => {
     await clean(watched);
   });
 
+  it("opens the newest other link from the palette's Open recent while a document is open", async () => {
+    const earlier = `${host.origin}/cors/ranges/outline.pdf?recent=earlier`;
+    const current = `${host.origin}/cors/ranges/hello.pdf?recent=current`;
+    const watched = await load(link(earlier));
+    const { page } = watched;
+    await page.locator(".web-viewer canvas").first().waitFor();
+    await page.evaluate((hash) => {
+      location.hash = hash;
+    }, link(current).slice(1));
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe(`#url=${current}`);
+    await page.locator(".web-viewer canvas").first().waitFor();
+    await page.getByRole("button", { name: /^Commands/ }).click();
+    await page.getByRole("dialog").getByRole("combobox").fill("open recent");
+    await page.getByRole("option", { name: /^Open recent/ }).waitFor();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe(`#url=${earlier}`);
+    await page.locator(".web-viewer canvas").first().waitFor();
+    await clean(watched);
+  });
+
   it("reopens a closed link from the palette's Open recent, in every browser", async () => {
     const url = `${host.origin}/cors/ranges/hello.pdf?recent=palette`;
     const watched = await load(link(url));
