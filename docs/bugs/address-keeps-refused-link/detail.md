@@ -1,6 +1,6 @@
 # The address bar kept a link the reader refused to open
 
-When the reader asks about unsaved changes before opening a link and the user chooses Cancel, the open document stays. The address bar kept the new link all the same ([#1132](https://github.com/laudebugs/laminapdf/issues/1132), found in review of #1131).
+After Cancel in the unsaved-changes dialog, the reader kept the open document but left the refused link in the address bar ([#1132](https://github.com/laudebugs/laminapdf/issues/1132), found in review of #1131).
 
 ## What the user saw
 
@@ -12,4 +12,4 @@ Open a linked file, edit it, then set the address to another `#url=` and choose 
 
 ## Cause
 
-[`watch.ts`](../../../apps/web/src/open/watch.ts) acts on each change of the fragment. Its `close` and `invalid` branches put the held document's address back when the close guard keeps the document; its `open` branch called `openRemote` and did nothing once the guard refused. Nothing else rewrote the address, because a refused open changes no state, so the watcher's state listener never ran.
+[`watch.ts`](../../../apps/web/src/open/watch.ts) acts on each change of the fragment. Its `close` and `invalid` branches put the held document's address back when the close guard keeps the document; its `open` branch called `openRemote` and did nothing once the guard refused. A refused open changes no state, so the watcher's state listener, which takes out a link the reader doesn't hold, usually didn't run either; when it did, it left the address with no link at all.

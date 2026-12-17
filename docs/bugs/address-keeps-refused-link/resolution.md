@@ -1,6 +1,6 @@
 # Resolution: a refused open puts the held document's address back
 
-Once `openRemote` settles, the watcher compares the address the reader holds with the link it was asked to open. When the reader holds something else, the watcher writes back the held document's address with `replaceState`: its own `#url=` for a linked file, none for a local file. It drops the `page` or `nameddest` the refused link asked for, which belong to that link, not to the open document.
+Once `openRemote` settles, the watcher compares the address the reader holds with the link it was asked to open. When the reader holds something else, the watcher writes back the held document's address with `replaceState`. A linked file gets its own `#url=`; a local file gets none. It drops the `page` or `nameddest` the refused link asked for, which belong to that link, not to the open document.
 
 Only the latest change of the address may write it back. The watcher counts each `hashchange` and `popstate`, and an answer from the close guard for an older one is ignored. A second change while the dialog shows, such as Back firing both events, makes the guard answer the first "stay"; without the count, that answer would put the open document's address over the second change. The rule now covers the close and unusable-link paths too, which wrote the address back the same way.
 
