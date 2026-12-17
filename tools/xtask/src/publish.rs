@@ -7,7 +7,8 @@
 //!   publishing (`rust-lang/crates-io-auth-action`); no crates.io token is stored anywhere. A
 //!   re-run after a partial publish leaves out the crates crates.io already has at the version.
 //! - `npm-pack`: builds the four packages `cargo xtask wasm` doesn't (render, render-pdfium,
-//!   render-hayro, viewer), packs each member of `.changeset/config.json`'s fixed group with
+//!   render-hayro, viewer), copies the root's LICENSE-MIT and LICENSE-APACHE into each member and
+//!   writes `@laminapdf/wasm`'s third-party notices (cargo-about), packs each member of `.changeset/config.json`'s fixed group with
 //!   `pnpm pack` (which turns `workspace:*` into the version), and writes `publish.json` beside
 //!   the tarballs: the version, its dist-tag (`alpha` for `0.2.0-alpha.1`, else `latest`) and the
 //!   tarballs in dependency order. npm's trusted publishing accepts
@@ -211,6 +212,69 @@ pub(crate) fn on_crates_io(name: &str, version: &str) -> Result<bool> {
 /// The files `cargo xtask wasm` leaves, which the npm packages ship.
 const BUILT_BY_WASM: [&str; 2] = ["packages/wasm/dist/lamina_pdf_base.wasm", "packages/sdk/dist/index.js"];
 
+/// The licence texts every npm package ships, copied from the repository's root before it is
+/// packed (git-ignored in the packages), since MIT and Apache-2.0 both ask that the text travel
+/// with the code.
+const LICENCES: [&str; 2] = ["LICENSE-MIT", "LICENSE-APACHE"];
+/// The third-party notices a package ships when it contains other projects' code.
+const NOTICES: &str = "THIRD_PARTY_NOTICES.md";
+/// The package whose `.wasm` modules are compiled from Rust crates: its notices are written at pack
+/// time from `packages/wasm/about/`.
+const WASM_PACKAGE: &str = "packages/wasm";
+/// The packages that ship other projects' code, so their tarballs must hold `NOTICES`:
+/// `@laminapdf/wasm` the Rust crates in its modules, `@laminapdf/render-pdfium` PDFium's.
+const WITH_NOTICES: [&str; 2] = ["@laminapdf/wasm", "@laminapdf/render-pdfium"];
+
+/// Copies the root's licence texts into the package in `dir`.
+fn stage_licences(root: &Path, dir: &Path) -> Result<()> {
+    for licence in LICENCES {
+        let to = dir.join(licence);
+        fs::copy(root.join(licence), &to).with_context(|| format!("copying {licence} to {}", to.display()))?;
+    }
+    Ok(())
+}
+
+/// The files in the npm tarball `tarball`, as `tar` lists them (`package/…`).
+fn tarball_files(root: &Path, tarball: &Path) -> Result<Vec<String>> {
+    let output = std::process::Command::new(crate::program_path("tar"))
+        .arg("-tzf")
+        .arg(tarball)
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("listing {}", tarball.display()))?;
+    if !output.status.success() {
+        bail!(
+            "`tar -tzf {}` failed: {}",
+            tarball.display(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Fails unless the tarball of `name`, listing `files`, holds both licence texts, and the notices
+/// when the package ships other projects' code.
+fn check_legal(name: &str, files: &[String]) -> Result<()> {
+    let notices: &[&str] = if WITH_NOTICES.contains(&name) { &[NOTICES] } else { &[] };
+    let missing: Vec<&str> = LICENCES
+        .iter()
+        .chain(notices)
+        .copied()
+        .filter(|file| !files.iter().any(|listed| listed == &format!("package/{file}")))
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        bail!(
+            "{name}'s tarball leaves out {}: add them to its package.json's files",
+            missing.join(", ")
+        )
+    }
+}
+
 /// Where `npm-pack` leaves the tarballs and `publish.json`.
 const PACKS: &str = "target/xtask/npm-packs";
 /// The file beside the tarballs that tells the publish job what to publish, in which order.
@@ -227,8 +291,14 @@ fn npm_pack(ws: &Workspace) -> Result<()> {
     let _ = fs::remove_dir_all(&packs);
     fs::create_dir_all(&packs).with_context(|| format!("creating {}", packs.display()))?;
     let packs_dir = packs.to_str().context("the pack folder is not UTF-8")?;
+    for (_, dir) in &group.members {
+        stage_licences(&ws.root, dir)?;
+    }
+    crate::notices::wasm(ws, &ws.root.join(WASM_PACKAGE).join(NOTICES))?;
     for (name, _) in &group.members {
         ws.pnpm(&["--filter", name, "pack", "--pack-destination", packs_dir])?;
+        let tarball = packs.join(tarball_name(name, &group.version));
+        check_legal(name, &tarball_files(&ws.root, &tarball)?)?;
     }
     let sdk = packs.join(tarball_name("@laminapdf/sdk", &group.version));
     crate::package_docs::check_npm_tarball(ws, &sdk, &group.version)?;
@@ -489,6 +559,38 @@ mod tests {
         );
         let cycle = [("a".to_owned(), strings(&["b"])), ("b".to_owned(), strings(&["a"]))];
         assert!(topological(&cycle).is_err());
+    }
+
+    fn listed(files: &[&str]) -> Vec<String> {
+        files.iter().map(|file| format!("package/{file}")).collect()
+    }
+
+    #[test]
+    fn check_legal_should_accept_a_package_with_both_licences() {
+        let files = listed(&["package.json", "LICENSE-MIT", "LICENSE-APACHE"]);
+        assert!(check_legal("@laminapdf/sdk", &files).is_ok());
+    }
+
+    #[test]
+    fn check_legal_should_name_a_missing_licence() {
+        let files = listed(&["package.json", "LICENSE-MIT"]);
+        let error = check_legal("@laminapdf/sdk", &files).err().map(|e| e.to_string());
+        assert_eq!(
+            error.as_deref(),
+            Some("@laminapdf/sdk's tarball leaves out LICENSE-APACHE: add them to its package.json's files")
+        );
+    }
+
+    #[test]
+    fn check_legal_should_ask_the_wasm_package_for_its_notices() {
+        let files = listed(&["LICENSE-MIT", "LICENSE-APACHE"]);
+        assert!(check_legal("@laminapdf/wasm", &files).is_err());
+    }
+
+    #[test]
+    fn check_legal_should_not_take_a_nested_file_for_the_package_s_own() {
+        let files = listed(&["dist/LICENSE-MIT", "LICENSE-APACHE"]);
+        assert!(check_legal("@laminapdf/viewer", &files).is_err());
     }
 
     #[test]

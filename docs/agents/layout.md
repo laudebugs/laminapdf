@@ -162,7 +162,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │                        #     PDF dependencies, a path-only dev-dependency (Q2c); xtask uses its rules for which codes.json keys are groups
 ├── packages/wasm/       # @laminapdf/wasm: committed package.json + size-budgets.json, generated dist/
 │                        #   (lamina_pdf_base / lamina_pdf_text / lamina_pdf_extract / lamina_pdf_render_hayro .js, .d.ts, .wasm),
-│                        #   test/smoke.test.ts (Vitest, Node)
+│                        #   test/smoke.test.ts (Vitest, Node); about/: cargo-about's config, template and header for the
+│                        #   THIRD_PARTY_NOTICES.md that `publish npm-pack` writes
 ├── packages/render/     # @laminapdf/render: ADR 0004's web RenderBackend interface, planTile/pageToTile (the Rust
 │                        #   planner's port), RenderError
 ├── packages/test-utils/ # @laminapdf/test-utils (private, workspace-only, outside Changesets): the test helpers the

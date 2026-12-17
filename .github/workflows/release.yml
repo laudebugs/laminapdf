@@ -599,6 +599,11 @@ jobs:
           cache: true
       - name: Set up Node and pnpm
         uses: $/.github/actions/node-pnpm
+      # Same version as tools/xtask/src/doctor.rs: npm-pack writes @laminapdf/wasm's third-party notices.
+      - name: Install cargo-about
+        uses: $/.github/actions/install-tools
+        with:
+          tool: cargo-about@0.9.2
       - run: pnpm install --frozen-lockfile
       # The tarballs and publish.json (the version, its dist-tag and the order).
       - run: cargo xtask publish npm-pack

@@ -1,6 +1,8 @@
 //! Third-party notices from cargo-about (pinned in doctor.rs), offline: the CLI's archives
-//! (`cargo xtask cli-dist`) and the desktop app (`cargo xtask desktop-notices`). Each crate keeps
-//! its own `about/about.toml` (the licences it may contain) and `about/notices.hbs`.
+//! (`cargo xtask cli-dist`), the desktop app (`cargo xtask desktop-notices`) and `@laminapdf/wasm`
+//! (`cargo xtask publish npm-pack`). Each crate keeps its own `about/about.toml` (the licences it
+//! may contain) and `about/notices.hbs`; the wasm package keeps one set for its three crates in
+//! `packages/wasm/about/`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -14,10 +16,18 @@ use crate::workspace::Workspace;
 
 /// Writes `out` for the crate in `dir` with `features` on, from its `about/` files.
 pub(crate) fn generate(ws: &Workspace, dir: &Path, features: &[&str], out: &Path) -> Result<()> {
+    generate_with(ws, dir, &dir.join("about"), features, out)
+}
+
+/// Writes `out` for the crate in `dir` with `features` on, from the `about.toml` and
+/// `notices.hbs` in `about`.
+fn generate_with(ws: &Workspace, dir: &Path, about: &Path, features: &[&str], out: &Path) -> Result<()> {
     crate::doctor::require(ws, &crate::doctor::cargo_about())?;
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
     }
+    let config = about.join("about.toml").to_string_lossy().into_owned();
+    let template = about.join("notices.hbs").to_string_lossy().into_owned();
     let out_arg = out.to_string_lossy().into_owned();
     let joined = features.join(",");
     let mut args = vec![
@@ -27,13 +37,39 @@ pub(crate) fn generate(ws: &Workspace, dir: &Path, features: &[&str], out: &Path
         "--offline",
         "--fail",
         "--config",
-        "about/about.toml",
+        config.as_str(),
     ];
     if !features.is_empty() {
         args.extend(["--features", joined.as_str()]);
     }
-    args.extend(["about/notices.hbs", "--output-file", out_arg.as_str()]);
+    args.extend([template.as_str(), "--output-file", out_arg.as_str()]);
     crate::run(dir, "cargo", &args)
+}
+
+/// The crates `@laminapdf/wasm`'s modules are built from, each with the features of every module
+/// built from it (`wasm.rs`'s `MODULES`): the notices cover the widest build.
+const WASM_CRATES: [(&str, &[&str]); 3] = [
+    ("laminapdf-wasm", &["text", "extract", "reflow"]),
+    ("laminapdf-render-wasm", &[]),
+    ("laminapdf-tiff-wasm", &[]),
+];
+
+/// Writes `@laminapdf/wasm`'s `THIRD_PARTY_NOTICES.md` to `out`: the Rust crates compiled into its
+/// `.wasm` modules and their licence texts, one section per crate built, from
+/// `packages/wasm/about/`.
+pub(crate) fn wasm(ws: &Workspace, out: &Path) -> Result<()> {
+    let about = ws.root.join("packages/wasm/about");
+    let scratch = ws.root.join("target/xtask/wasm-notices");
+    // --offline needs every crate's sources, and the pack job builds no wasm crate itself.
+    ws.cargo(&["fetch", "--locked"])?;
+    let mut text = fs::read_to_string(about.join("header.md")).context("reading packages/wasm/about/header.md")?;
+    for (krate, features) in WASM_CRATES {
+        let part = scratch.join(format!("{krate}.md"));
+        generate_with(ws, &ws.root.join("crates").join(krate), &about, features, &part)?;
+        let body = fs::read_to_string(&part).with_context(|| format!("reading {}", part.display()))?;
+        write!(text, "\n## {krate}\n\n{}", body.trim_start()).context("joining the notices")?;
+    }
+    fs::write(out, text).with_context(|| format!("writing {}", out.display()))
 }
 
 /// `cargo xtask desktop-notices [--bundle]`: the desktop app's `THIRD_PARTY_NOTICES.md` in

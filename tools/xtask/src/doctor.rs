@@ -253,7 +253,7 @@ pub(crate) fn cargo_about() -> Tool {
         version_command: &["cargo", "about", "--version"],
         pin: Pin::Exact(CARGO_ABOUT_VERSION.to_owned()),
         fix: format!("cargo install cargo-about --locked --version {CARGO_ABOUT_VERSION}"),
-        optional_for: Some("cargo xtask cli-dist and desktop-notices (third-party notices)"),
+        optional_for: Some("cargo xtask cli-dist, desktop-notices and publish npm-pack (third-party notices)"),
     }
 }
 

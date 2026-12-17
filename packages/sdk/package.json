@@ -32,7 +32,9 @@
   "files": [
     "dist",
     "docs",
-    "schemas"
+    "schemas",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "exports": {
     ".": {
