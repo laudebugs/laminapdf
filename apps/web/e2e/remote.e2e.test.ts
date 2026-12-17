@@ -1,8 +1,8 @@
 // Remote files from `#url=` links, against the local remote host (remote-host.ts): a large file
 // opens after reading a small part of it with Range requests; a host without range support is read
 // whole; a host without CORS headers gets the explanation, never a proxy; the fragment's format
-// (an unencoded link refused, plain http refused by a production build, `page=`); and a change of
-// `page` alone never opens the document again.
+// (an unencoded link refused, plain http refused by a production build, `page=`); a change of
+// `page` alone never opens the document again; and a closed link reopens from the palette.
 
 import { readFileSync } from "node:fs";
 import type { Browser, Page } from "playwright";
@@ -274,6 +274,22 @@ describe(`remote files in ${BROWSER}`, () => {
   it("refuses plain http, even to localhost, in a production build", async () => {
     const watched = await load(link("http://localhost:9/doc.pdf"));
     await watched.page.getByText("This link points to an http:// address.").waitFor();
+    await clean(watched);
+  });
+
+  it("reopens a closed link from the palette's Open recent, in every browser", async () => {
+    const url = `${host.origin}/cors/ranges/hello.pdf?recent=palette`;
+    const watched = await load(link(url));
+    const { page } = watched;
+    await page.locator(".web-viewer canvas").first().waitFor();
+    await page.getByRole("button", { name: /^Close / }).click();
+    await page.getByRole("heading", { name: "Open a PDF" }).waitFor();
+    await page.getByRole("button", { name: /^Commands/ }).click();
+    await page.getByRole("dialog").getByRole("combobox").fill("open recent");
+    await page.getByRole("option", { name: /^Open recent/ }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator(".web-viewer canvas").first().waitFor();
+    expect(await page.evaluate(() => decodeURIComponent(location.hash))).toBe(`#url=${url}`);
     await clean(watched);
   });
 });

@@ -76,6 +76,11 @@ function needsPicker(entry: RecentFile, reopens = entry.hasHandle === true): boo
   return !isLink(entry) && !reopens;
 }
 
+/** The newest of `entries` that reopens without the picker: a link, or a local file with a kept handle. */
+export function newestReopenable(entries: readonly RecentFile[]): RecentFile | undefined {
+  return entries.find((entry) => !needsPicker(entry));
+}
+
 /** Where `entry` comes from: its site's host for a link, else this device. */
 function whereFrom(entry: RecentFile): string {
   if (entry.url === undefined) return message("recent.thisDevice");

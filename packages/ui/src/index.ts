@@ -402,7 +402,13 @@ export type {
   ReaderViewContent,
   ReaderViewProps,
 } from "./reader/reader-view.js";
-export { type ContinueReading, RecentList, type RecentListProps, recentMeta } from "./reader/recent-list.js";
+export {
+  type ContinueReading,
+  newestReopenable,
+  RecentList,
+  type RecentListProps,
+  recentMeta,
+} from "./reader/recent-list.js";
 export {
   type LinkProblem,
   OpenFailure,
