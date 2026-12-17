@@ -132,6 +132,34 @@ describe("watchFragment opening another link", () => {
     stop();
   });
 
+  it("drops the place the refused link asked for", async () => {
+    const reader = await holding(false);
+    const { win, go, hash } = fakeWindow(LINKED);
+    const stop = watchFragment(win, fakeEngine(reader));
+    go(`${LINKED_B}&page=40`);
+    await settled();
+    expect(hash()).toBe(LINKED);
+    stop();
+  });
+
+  it("names the document again after a change of state while the guard asked took the new link out", async () => {
+    const reader = await holding(false);
+    // While the dialog shows, the reader's state changes (a rename after Save), and the watcher's
+    // listener runs with the address naming a link the reader doesn't hold.
+    reader.setCloseGuard(async () => {
+      reader.fileRenamed();
+      await settled();
+      return false;
+    });
+    const { win, go, hash } = fakeWindow(LINKED);
+    const stop = watchFragment(win, fakeEngine(reader));
+    go(LINKED_B);
+    await settled();
+    await settled();
+    expect(hash()).toBe(LINKED);
+    stop();
+  });
+
   it("opens the new link and keeps it in the address when the guard lets the document go", async () => {
     const reader = await holding(true);
     const { win, go, hash } = fakeWindow(LINKED);

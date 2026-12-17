@@ -23,11 +23,14 @@ function heldUrl(state: ReaderState): string | undefined {
   return state.phase === "empty" ? undefined : remoteUrlOf(state.file);
 }
 
-/** Sets `win`'s fragment's `url` key to `url` (none: removed) with replaceState, adding no history entry. */
-function writeFragmentUrl(win: Window, url: string | undefined): void {
-  const fragment = parseFragment(win.location.hash);
-  if (remoteUrl(fragment, ALLOW_LOCAL_HTTP).kind === "none" && url === undefined) return;
-  const next = buildFragment(fragment, { url });
+/**
+ * Applies `updates` to `win`'s fragment (`undefined` removes a key) with replaceState, adding no
+ * history entry; a fragment they leave as it is isn't written.
+ */
+function writeFragment(win: Window, updates: Readonly<Record<string, string | undefined>>): void {
+  const current = win.location.hash.replace(/^#/, "");
+  const next = buildFragment(parseFragment(win.location.hash), updates);
+  if (next === current) return;
   const { pathname, search } = win.location;
   win.history.replaceState(
     win.history.state,
@@ -40,20 +43,24 @@ function writeFragmentUrl(win: Window, url: string | undefined): void {
 export function watchFragment(win: Window, engine: Engine): () => void {
   const { reader } = engine;
   const history = followHistory(win, engine);
-  const writeUrl = (url: string | undefined) => writeFragmentUrl(win, url);
+  /** Sets the fragment's `url` key to `url` (none: removed). */
+  const writeUrl = (url: string | undefined) => writeFragment(win, { url });
   /** After the close guard kept the document: the address names it again. */
   const kept = (closed: boolean) => {
     if (!closed) writeUrl(heldUrl(reader.getState()));
   };
   /**
    * After an open of `url` settled: when the close guard kept the document, the address names it
-   * again, unless the address has moved on to another link since.
+   * again, without the place the refused link asked for. An address that has moved on to another
+   * link since is left to its own change. One with no link is not: `forget` may have taken `url`
+   * out while the guard asked.
    */
   const keptFrom = (url: string) => {
     const held = heldUrl(reader.getState());
     if (held === url) return;
     const now = remoteUrl(parseFragment(win.location.hash), ALLOW_LOCAL_HTTP);
-    if (now.kind === "url" && now.url === url) writeUrl(held);
+    if (now.kind === "invalid" || (now.kind === "url" && now.url !== url)) return;
+    writeFragment(win, { url: held, page: undefined, nameddest: undefined });
   };
   const apply = () => {
     // Back or Forward to a place a jump left from or landed on: the view goes there itself.
