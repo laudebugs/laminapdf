@@ -7,6 +7,8 @@ import { watchFragment } from "./watch.ts";
 
 const URL_A = "https://example.com/a.pdf";
 const LINKED = `#url=${encodeURIComponent(URL_A)}`;
+const URL_B = "https://example.com/b.pdf";
+const LINKED_B = `#url=${encodeURIComponent(URL_B)}`;
 
 /** A window whose address changes by `go` (a hashchange) and records every replaceState. */
 function fakeWindow(hash: string) {
@@ -44,7 +46,7 @@ function fakeEngine(reader: ReaderController, problems: string[] = []): Engine {
     reader,
     getState: () => ({ viewer: undefined, linkProblem: undefined }),
     subscribe: () => () => undefined,
-    openRemote: () => Promise.resolve(),
+    openRemote: (url: string) => reader.open(remoteFile(url)),
     goTo: () => undefined,
     showLinkProblem: async (problem: string) => {
       if (!(await reader.requestClose())) return false;
@@ -110,6 +112,46 @@ describe("watchFragment and the close guard", () => {
     await settled();
     expect(problems).toHaveLength(1);
     expect(reader.getState().phase).toBe("empty");
+    stop();
+  });
+});
+
+describe("watchFragment opening another link", () => {
+  it("keeps the document and names it again in the address when the guard says no to the new link", async () => {
+    const reader = await holding(false);
+    const { win, go, hash } = fakeWindow(LINKED);
+    const stop = watchFragment(win, fakeEngine(reader));
+    go(LINKED_B);
+    await settled();
+    expect(reader.getState().phase).toBe("open");
+    expect(hash()).toBe(LINKED);
+    // The same link again is a change of the address, so it asks again.
+    go(LINKED_B);
+    await settled();
+    expect(hash()).toBe(LINKED);
+    stop();
+  });
+
+  it("opens the new link and keeps it in the address when the guard lets the document go", async () => {
+    const reader = await holding(true);
+    const { win, go, hash } = fakeWindow(LINKED);
+    const stop = watchFragment(win, fakeEngine(reader));
+    go(LINKED_B);
+    await settled();
+    expect(hash()).toBe(LINKED_B);
+    stop();
+  });
+
+  it("removes the link when the guard keeps a local file", async () => {
+    const reader = new ReaderController(fakePlatform(), async () => ({ pageCount: 1 }));
+    await reader.open({ name: "local.pdf", size: 0, writable: false, read: async () => new Uint8Array() });
+    reader.setCloseGuard(async () => false);
+    const { win, go, hash } = fakeWindow("");
+    const stop = watchFragment(win, fakeEngine(reader));
+    go(LINKED_B);
+    await settled();
+    expect(reader.getState().phase).toBe("open");
+    expect(hash()).toBe("");
     stop();
   });
 });

@@ -23,34 +23,48 @@ function heldUrl(state: ReaderState): string | undefined {
   return state.phase === "empty" ? undefined : remoteUrlOf(state.file);
 }
 
+/** Sets `win`'s fragment's `url` key to `url` (none: removed) with replaceState, adding no history entry. */
+function writeFragmentUrl(win: Window, url: string | undefined): void {
+  const fragment = parseFragment(win.location.hash);
+  if (remoteUrl(fragment, ALLOW_LOCAL_HTTP).kind === "none" && url === undefined) return;
+  const next = buildFragment(fragment, { url });
+  const { pathname, search } = win.location;
+  win.history.replaceState(
+    win.history.state,
+    "",
+    next === "" ? `${pathname}${search}` : `${pathname}${search}#${next}`,
+  );
+}
+
 /** Starts following `win`'s fragment for `engine`; returns the function that stops it. */
 export function watchFragment(win: Window, engine: Engine): () => void {
   const { reader } = engine;
   const history = followHistory(win, engine);
-  /** Sets the fragment's `url` key to `url` (none: removed) with replaceState, adding no history entry. */
-  const writeUrl = (url: string | undefined) => {
-    const fragment = parseFragment(win.location.hash);
-    if (remoteUrl(fragment, ALLOW_LOCAL_HTTP).kind === "none" && url === undefined) return;
-    const next = buildFragment(fragment, { url });
-    const { pathname, search } = win.location;
-    win.history.replaceState(
-      win.history.state,
-      "",
-      next === "" ? `${pathname}${search}` : `${pathname}${search}#${next}`,
-    );
-  };
+  const writeUrl = (url: string | undefined) => writeFragmentUrl(win, url);
   /** After the close guard kept the document: the address names it again. */
   const kept = (closed: boolean) => {
     if (!closed) writeUrl(heldUrl(reader.getState()));
+  };
+  /**
+   * After an open of `url` settled: when the close guard kept the document, the address names it
+   * again, unless the address has moved on to another link since.
+   */
+  const keptFrom = (url: string) => {
+    const held = heldUrl(reader.getState());
+    if (held === url) return;
+    const now = remoteUrl(parseFragment(win.location.hash), ALLOW_LOCAL_HTTP);
+    if (now.kind === "url" && now.url === url) writeUrl(held);
   };
   const apply = () => {
     // Back or Forward to a place a jump left from or landed on: the view goes there itself.
     if (history.restore()) return;
     const action = fragmentAction(parseFragment(win.location.hash), heldUrl(reader.getState()), ALLOW_LOCAL_HTTP);
     switch (action.type) {
-      case "open":
-        void engine.openRemote(action.url, action.place);
+      case "open": {
+        const { url } = action;
+        void engine.openRemote(url, action.place).then(() => keptFrom(url));
         return;
+      }
       case "close":
         void reader.requestClose().then(kept);
         return;
