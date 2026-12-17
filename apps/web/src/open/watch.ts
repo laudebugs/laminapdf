@@ -45,41 +45,40 @@ export function watchFragment(win: Window, engine: Engine): () => void {
   const history = followHistory(win, engine);
   /** Sets the fragment's `url` key to `url` (none: removed). */
   const writeUrl = (url: string | undefined) => writeFragment(win, { url });
-  /** After the close guard kept the document: the address names it again. */
-  const kept = (closed: boolean) => {
-    if (!closed) writeUrl(heldUrl(reader.getState()));
-  };
+  // Each change of the address counts; only the latest may write the address back once the close
+  // guard answers. A second change while the dialog shows (Back fires popstate and hashchange) makes
+  // the guard answer the first "stay", and that answer must not undo the second.
+  let changes = 0;
   /**
-   * After an open of `url` settled: when the close guard kept the document, the address names it
-   * again, without the place the refused link asked for. An address that has moved on to another
-   * link since is left to its own change. One with no link is not: `forget` may have taken `url`
-   * out while the guard asked.
+   * After change `change` settled: when the close guard kept the document, the address names it
+   * again, without a place the refused link asked for.
    */
-  const keptFrom = (url: string) => {
-    const held = heldUrl(reader.getState());
-    if (held === url) return;
-    const now = remoteUrl(parseFragment(win.location.hash), ALLOW_LOCAL_HTTP);
-    if (now.kind === "invalid" || (now.kind === "url" && now.url !== url)) return;
-    writeFragment(win, { url: held, page: undefined, nameddest: undefined });
+  const kept = (change: number) => {
+    if (change !== changes) return;
+    writeFragment(win, { url: heldUrl(reader.getState()), page: undefined, nameddest: undefined });
   };
   const apply = () => {
+    changes += 1;
+    const change = changes;
     // Back or Forward to a place a jump left from or landed on: the view goes there itself.
     if (history.restore()) return;
     const action = fragmentAction(parseFragment(win.location.hash), heldUrl(reader.getState()), ALLOW_LOCAL_HTTP);
     switch (action.type) {
       case "open": {
         const { url } = action;
-        void engine.openRemote(url, action.place).then(() => keptFrom(url));
+        void engine.openRemote(url, action.place).then(() => {
+          if (heldUrl(reader.getState()) !== url) kept(change);
+        });
         return;
       }
       case "close":
-        void reader.requestClose().then(kept);
+        void reader.requestClose().then((closed) => closed || kept(change));
         return;
       case "navigate":
         engine.goTo(action.place);
         return;
       case "invalid":
-        void engine.showLinkProblem(action.problem).then(kept);
+        void engine.showLinkProblem(action.problem).then((shown) => shown || kept(change));
         return;
       case "none":
         return;

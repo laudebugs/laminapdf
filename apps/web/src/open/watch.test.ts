@@ -160,6 +160,29 @@ describe("watchFragment opening another link", () => {
     stop();
   });
 
+  it("lets a second change while the dialog shows stand when the first is answered for it", async () => {
+    const reader = await holding(false);
+    // As the reader's guard does: a second ask while the dialog shows answers the first "stay".
+    let answer: ((leave: boolean) => void) | undefined;
+    reader.setCloseGuard(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer?.(false);
+          answer = resolve;
+        }),
+    );
+    const { win, go, hash } = fakeWindow(LINKED);
+    const stop = watchFragment(win, fakeEngine(reader));
+    go(LINKED_B);
+    go(`${LINKED_B}&page=2`);
+    await settled();
+    expect(hash()).toBe(`${LINKED_B}&page=2`);
+    answer?.(true);
+    await settled();
+    expect(hash()).toBe(`${LINKED_B}&page=2`);
+    stop();
+  });
+
   it("opens the new link and keeps it in the address when the guard lets the document go", async () => {
     const reader = await holding(true);
     const { win, go, hash } = fakeWindow(LINKED);
