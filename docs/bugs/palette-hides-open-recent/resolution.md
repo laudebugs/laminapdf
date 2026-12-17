@@ -1,6 +1,8 @@
 # Resolution: Open recent shows while an entry reopens without the picker
 
-The command no longer requires a capability. The web shell gives its handler only while the list holds an entry that reopens without the picker: a link in every browser, or a local file with a kept handle in Chromium. Chosen from the palette with no entry named, it opens the newest such entry other than the open document's, which would only reopen what is already open; with no other such entry, the command doesn't show. `newestReopenable` in [`recent-list.tsx`](../../../packages/ui/src/reader/recent-list.tsx) holds that rule, beside the one that marks a row "choose again". The desktop app, which keeps every file it can, is unchanged.
+The command no longer requires a capability. The web shell gives its handler only while the list holds an entry that reopens without the picker, other than the open document's: a link in every browser, or a local file with a kept handle in Chromium. The open document's entry is left out because choosing it would reopen what is already open. Chosen from the palette with no entry named, the command opens the newest such entry.
+
+`newestReopenable` in [`recent-list.tsx`](../../../packages/ui/src/reader/recent-list.tsx) finds that entry, beside the rule that marks a row "choose again". The desktop app, which keeps every file it can, is unchanged.
 
 ## Tests
 
