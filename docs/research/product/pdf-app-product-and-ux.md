@@ -27,7 +27,7 @@ The technical case for PDFium-WASM as the default renderer, behind a tile-based 
   - PDF Expert's Mac lifetime licence was repeatedly discounted to $69.97–$79.99 through 2026 ([Macworld](https://macworld.com/article/3217258/pay-once-skip-adobes-subscription-pdf-expert-for-mac-is-79-99-42-off-for-life.html)). That licence excludes AI and translation and does not carry over to iPhone or iPad ([Frontdesk Review](https://frontdeskreview.com/software/pdf-tools/pdf-expert.md)).
 - **Freemium web tools that ration tasks, not features.**
   - Smallpdf allows about two free tasks a day.
-  - iLovePDF's free limits are reported inconsistently ([codaone](https://www.codaone.ai/compare/ilovepdf-vs-smallpdf)).
+  - iLovePDF's free limits are reported inconsistently ([Capterra compare](https://capterra.com/compare/172606-173963/Smallpdf-vs-iLovePDF)).
   - Xodo Web allows **one file download a day** ([Xodo](https://xodo.com/blog/xodo-plans-explained)).
 - **Free or open-source viewers.** These include Sumatra, Okular, the browser viewers and Preview. Stirling-PDF is open-core and already charges for SSO, SAML and audit logs ([Stirling docs](https://docs.stirlingpdf.com/Paid-Offerings/)).
 

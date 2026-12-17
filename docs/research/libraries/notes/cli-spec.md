@@ -44,7 +44,7 @@ qpdf is the best model for *machine contracts* (versioned JSON with a `--json-he
 - Avoid Ghostscript's "interactive unless you pass two flags" and qpdf's "no stdin input" (lamina is bytes-in/bytes-out, so stdin is natural).
 
 ### Gaps
-- cpdf page-range keywords (`end`, `~n`, `reverse`, `portrait`, `AND` chaining) and its `-json` output schema: manual (cpdfmanual.pdf) not reachable this session — verify at https://www.coherentpdf.com/cpdfmanual/cpdfmanual.html.
+- cpdf page-range keywords (`end`, `~n`, `reverse`, `portrait`, `AND` chaining) and its `-json` output schema: manual (cpdfmanual.pdf) not reachable this session — verify at https://www.coherentpdf.com/cpdfmanual/.
 - poppler-utils (pdftotext/pdftoppm/pdfinfo) exit codes (commonly 0/1 open error/2 output error/3 permissions/99 other) — man pages on gitlab.freedesktop.org not reachable; unverified.
 - No first-hand survey data on "what users love/hate"; complaints above are inferred from the docs' own caveats.
 
