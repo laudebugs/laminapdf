@@ -22,9 +22,10 @@ fn fast_config() -> Config {
     }
 }
 
-/// A supervisor of fakes in `mode`, its spawner (which counts engines), and its events.
+/// A supervisor of fakes in `mode`, its spawner (which counts engines), and its events. An engine
+/// that crashes after `Ready` waits until `start` has returned (`FakeSpawner::held`).
 fn start(mode: Mode) -> (Supervisor, FakeSpawner, mpsc::Receiver<Event>) {
-    let spawner = FakeSpawner::new(mode);
+    let spawner = FakeSpawner::held(mode);
     let (tx, rx) = mpsc::channel();
     let tx = Mutex::new(tx);
     let supervisor = Supervisor::start(
@@ -39,7 +40,10 @@ fn start(mode: Mode) -> (Supervisor, FakeSpawner, mpsc::Receiver<Event>) {
         },
     );
     match supervisor {
-        Ok(supervisor) => (supervisor, spawner, rx),
+        Ok(supervisor) => {
+            spawner.release();
+            (supervisor, spawner, rx)
+        }
         Err(error) => panic!("the fake engine did not start: {error}"),
     }
 }
@@ -169,10 +173,32 @@ fn a_failed_engine_should_refuse_requests() {
 }
 
 #[test]
+fn a_held_engine_should_crash_only_once_released() {
+    // What keeps the crash tests from racing `start`: on a slow machine, `start` may install the
+    // engine long after `Ready`. Here it returns at once, and nothing crashes until the release.
+    let spawner = FakeSpawner::held(Mode::CrashAfterReady);
+    let (tx, crashed) = mpsc::channel();
+    let tx = Mutex::new(tx);
+    let started = Supervisor::start(
+        Box::new(spawner.clone()),
+        Arc::new(NoFiles),
+        fast_config(),
+        move |_, event| {
+            if matches!(event, Event::Crashed { .. }) {
+                let _ = lock(&tx).send(());
+            }
+        },
+    );
+    let before = crashed.recv_timeout(Duration::from_millis(200)).is_ok();
+    spawner.release();
+    let after = crashed.recv_timeout(Duration::from_secs(5)).is_ok();
+    assert_eq!((started.is_ok(), before, after), (true, false, true));
+}
+
+#[test]
 fn backoff_should_double_with_each_recent_crash() {
-    // The clock starts before the first engine does: `start` returns once that engine is ready,
-    // and its 30 ms of life has already begun, so starting the clock after `start` would miss
-    // however long the return took on a busy machine.
+    // The first engine's 30 ms of life begin once `start` has returned (`start` releases it), so
+    // a clock started before `start` measures at least the backoffs and the four lives.
     let started = Instant::now();
     let (_supervisor, _, events) = start(Mode::CrashAfterReady);
     while next_event(&events).is_some_and(|e| e != Event::Failed) {}
@@ -311,8 +337,9 @@ type Crash = (String, Option<Box<crate::crash::PanicSummary>>);
 fn crashes(mode: Mode) -> (Supervisor, mpsc::Receiver<Crash>) {
     let (tx, rx) = mpsc::channel();
     let tx = Mutex::new(tx);
+    let spawner = FakeSpawner::held(mode);
     let supervisor = Supervisor::start(
-        Box::new(FakeSpawner::new(mode)),
+        Box::new(spawner.clone()),
         Arc::new(NoFiles),
         fast_config(),
         move |_, event| {
@@ -322,7 +349,10 @@ fn crashes(mode: Mode) -> (Supervisor, mpsc::Receiver<Crash>) {
         },
     );
     match supervisor {
-        Ok(supervisor) => (supervisor, rx),
+        Ok(supervisor) => {
+            spawner.release();
+            (supervisor, rx)
+        }
         Err(error) => panic!("the fake engine did not start: {error}"),
     }
 }
