@@ -568,7 +568,7 @@ python3 tools/fixtures/sanitise.py
 
 ### `redaction/`
 
-Text files for redaction (todo E12b, E12 plan §10), written for Lamina PDF by `crates/laminapdf-ops/tests/redaction_selection.rs` (`UPDATE_GOLDEN=1` rewrites them; the test checks the committed bytes match) and licensed `MIT OR Apache-2.0`. Each page uses Helvetica without embedding it, but for `text-ink.pdf` and `text-type0.pdf`, which `crates/laminapdf-ops/tests/redaction_ink.rs` writes the same way to show each kind of font a glyph's ink is read from. Secret markers (`SECRET-<layer>-<n>`) stand for what a mark removes, and each file's `.expected.json` lists where they are.
+Text files for redaction (todo E12b, E12 plan §10), written for Lamina PDF by `crates/laminapdf-ops/tests/redaction_selection.rs` (`UPDATE_GOLDEN=1` rewrites them; the test checks the committed bytes match) and licensed `MIT OR Apache-2.0`. Each page uses Helvetica without embedding it, except in `text-ink.pdf` and `text-type0.pdf`. `crates/laminapdf-ops/tests/redaction_ink.rs` writes those two the same way, with a glyph in each kind of font whose ink is read. Secret markers (`SECRET-<layer>-<n>`) stand for what a mark removes, and each file's `.expected.json` lists where they are.
 
 | File | What it holds |
 | --- | --- |
