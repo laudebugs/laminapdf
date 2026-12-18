@@ -25,7 +25,7 @@ mod written;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laminapdf_content::{ContentObjectKind, ContentOps, ContentOwner, PageContentWriter, Removal, Tee};
-use laminapdf_cos::{Dict, Object};
+use laminapdf_cos::{Dict, ObjRef, Object};
 use laminapdf_model::{AnnotId, AnnotLink, AnnotSubtype, PageId};
 use laminapdf_text::TextExtractor;
 use serde::{Deserialize, Serialize};
@@ -396,11 +396,14 @@ fn plan(
             "a removed glyph is in marked content whose named property list holds its text",
         ));
     }
-    if taken
-        .iter()
-        .any(|&g| text.glyphs.get(g).is_some_and(|t| t.ink.is_some()))
-        && page.type3_procedures_show_text(&mut |n| work.spend(n))?
-    {
+    // Only the fonts of removed glyphs: a Type 3 font the marks leave alone keeps its
+    // procedures as they were.
+    let removes_from = |font: Option<ObjRef>| {
+        taken
+            .iter()
+            .any(|&g| text.glyphs.get(g).is_some_and(|t| t.font == font))
+    };
+    if page.type3_procedures_show_text(&removes_from, &mut |n| work.spend(n))? {
         return Err(incomplete("a Type 3 font on it has a glyph procedure that shows text"));
     }
     let read = PageRead {

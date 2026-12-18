@@ -69,10 +69,12 @@ pub struct Glyph {
     /// The glyph's box in page space.
     pub quad: Quad,
     /// The glyph's own drawing box in page space, where the font gives one per glyph: a Type 3
-    /// glyph's `d1` box, else the box its procedure draws, or, for an embedded TrueType or
-    /// OpenType program, the box around its outline's points; either can reach past
-    /// [`Glyph::quad`] (an italic overhang, an accent). `None` for other fonts, whose glyphs are
-    /// bounded by their quad here, and for a glyph with no outline.
+    /// glyph's `d1` box, else the box its procedure draws; for an embedded program (TrueType,
+    /// OpenType, Type 1 or bare CFF), the box around its outline's points; for a standard 14
+    /// font that isn't embedded, the glyph's box in its AFM metrics. It can reach past
+    /// [`Glyph::quad`] (an italic overhang, an accent). `None` for other fonts, such as a
+    /// non-embedded font outside the standard 14, whose glyphs are bounded by their quad here,
+    /// and for a glyph with no outline.
     ///
     /// Added in 0.9.0.
     pub ink: Option<Quad>,

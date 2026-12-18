@@ -238,6 +238,14 @@ impl Standard14 {
         self.metrics().widths.get(self.name_index(gid)?).copied()
     }
 
+    /// The box around the ink of `gid` (`[x_min, y_min, x_max, y_max]`, thousandths of an em),
+    /// from the AFM file; `None` for `.notdef`, IDs past the last glyph and a glyph that draws
+    /// nothing.
+    pub(crate) fn glyph_box(self, gid: GlyphId) -> Option<[i16; 4]> {
+        let ink = *self.metrics().boxes.get(self.name_index(gid)?)?;
+        (ink != [0; 4]).then_some(ink)
+    }
+
     /// The name of `gid`; `None` for `.notdef` and IDs past the last glyph.
     pub(crate) fn glyph_name(self, gid: GlyphId) -> Option<&'static str> {
         self.glyph_names().get(self.name_index(gid)?).copied()
@@ -265,12 +273,28 @@ mod tests {
     }
 
     #[test]
-    fn widths_and_names_have_one_entry_per_glyph() {
-        assert!(
-            Standard14::ALL
-                .into_iter()
-                .all(|f| f.metrics().widths.len() == f.glyph_names().len())
+    fn widths_boxes_and_names_have_one_entry_per_glyph() {
+        assert!(Standard14::ALL.into_iter().all(|f| {
+            let metrics = f.metrics();
+            metrics.widths.len() == f.glyph_names().len() && metrics.boxes.len() == f.glyph_names().len()
+        }));
+    }
+
+    #[test]
+    fn an_italic_f_reaches_past_its_advance() {
+        let font = Standard14::TimesItalic;
+        let f = font.glyph_id("f").unwrap();
+        // Times-Italic.afm: `C 102 ; WX 278 ; N f ; B -147 -207 424 678 ;`.
+        assert_eq!(
+            (font.glyph_box(f), font.glyph_width(f)),
+            (Some([-147, -207, 424, 678]), Some(278))
         );
+    }
+
+    #[test]
+    fn a_space_has_no_box() {
+        let font = Standard14::Helvetica;
+        assert_eq!(font.glyph_box(font.glyph_id("space").unwrap()), None);
     }
 
     #[test]

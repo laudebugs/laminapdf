@@ -1,6 +1,6 @@
 [package]
 name = "laminapdf-test-fixtures"
-description = "Test helpers shared by Lamina PDF's crates: the fixtures directory, hand-built classic files, a seeded PRNG, a byte-slice read for ByteSource fakes and the codes.json loader. Dev-only, never published."
+description = "Test helpers shared by Lamina PDF's crates: the fixtures directory, hand-built classic files, a seeded PRNG, a byte-slice read for ByteSource fakes, the codes.json loader and test font programs. Dev-only, never published."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
