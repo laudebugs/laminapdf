@@ -45,7 +45,7 @@ Finish #969: [E12p](../done/E12p-glyph-ink-boxes.md) fills `laminapdf_text::Glyp
 ## Acceptance criteria
 
 - [x] An italic glyph whose ink reaches past its advance into a mark is taken, and one whose ink doesn't is not, for each font kind above
-- [ ] The base WebAssembly module stays within its size budget, or the budget change is recorded
+- [x] The base WebAssembly module stays within its size budget, or the budget change is recorded (base stays within; extract and text raised, ADR 0016 amendment)
 
 ## Post-merge checks
 
