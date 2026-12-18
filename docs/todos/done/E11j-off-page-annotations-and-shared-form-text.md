@@ -31,7 +31,7 @@ Build the two sanitiser rules the owner decided on 2026-12-03: removing hidden c
 
 **Out of scope** (and which todo covers it)
 
-- The placeholder advance for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)): [E12q](../ready/E12q-strip-covered-placeholder.md) (split out of E12c)
+- The placeholder advance for covered glyphs ([#926](https://github.com/laudebugs/laminapdf/issues/926)): [E12q](../ongoing/E12q-strip-covered-placeholder.md) (split out of E12c)
 
 ## Tasks
 
