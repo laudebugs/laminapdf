@@ -40,7 +40,16 @@ runs:
         dir="$temp/dump_syms"
         mkdir -p "$dir"
         case "$file" in
-          *.zip) unzip -q -j "$temp/$file" -d "$dir" ;;
+          # The hosted Windows runners can be without unzip (actions/runner-images#15504), but carry
+          # 7-Zip. Its `e` drops the archive's folders, as unzip's -j does; the relative path keeps
+          # Git Bash's path rewriting out of the native 7z's arguments.
+          *.zip)
+            if command -v unzip > /dev/null; then
+              unzip -q -j "$temp/$file" -d "$dir"
+            else
+              (cd "$dir" && 7z e -y -bso0 -bsp0 "../$file")
+            fi
+            ;;
           *) tar -xJf "$temp/$file" -C "$dir" --strip-components 1 ;;
         esac
         exe=$(ls "$dir"/dump_syms*)

@@ -5,6 +5,9 @@
 # Mac shared ~/.install-action. Hosted VMs are used once, so it no longer does: with that HOME, a
 # tool install-action has no manifest for (cargo-dist 0.32.0) went through cargo-binstall into
 # $HOME/.cargo/bin, which is not on the PATH.
+# At least 2.90.19: from that version it unpacks a .zip with 7z when the Windows runner has no
+# `unzip` (actions/runner-images#15504). cargo-cyclonedx ships a .zip for Windows, and on 2.90.8
+# every Windows desktop build failed installing it.
 name: Install tools with install-action
 description: Run taiki-e/install-action for the given tools.
 inputs:
@@ -14,6 +17,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: taiki-e/install-action@v2.90.8
+    - uses: taiki-e/install-action@v2.91.3
       with:
         tool: ${{ inputs.tool }}

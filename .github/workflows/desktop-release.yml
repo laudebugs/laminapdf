@@ -69,6 +69,7 @@ on:
       - .github/actions/desktop-app-store/**
       - .github/actions/desktop-build/**
       - .github/actions/dump-syms/**
+      - .github/actions/install-tools/**
       - .github/actions/desktop-publish/**
       - apps/desktop/scripts/**
       - apps/desktop/src-tauri/app-store/**
