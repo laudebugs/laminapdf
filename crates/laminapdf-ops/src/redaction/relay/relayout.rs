@@ -11,10 +11,9 @@ use laminapdf_text::is_right_to_left;
 
 use super::super::geometry::{bounds, span};
 use super::layout::{self, Axes, Fate, LineGlyph, Segment, V, anchor, lay_out, segments};
-use super::overlay::OverlayBox;
+use super::overlay::{BoxLook, OverlayBox};
 use super::rewrite::shown;
 use super::{PageRead, Places, Split, Work, lines};
-use crate::annot::RedactLook;
 use crate::error::{Error, Result};
 
 /// A segment of a line as its neighbours see it: the line's direction, and the segment's start
@@ -239,7 +238,7 @@ impl<'a> Relayout<'a> {
     }
 
     /// Lays out again every line that lost glyphs.
-    pub(super) fn run(&mut self, look: &dyn Fn(usize) -> RedactLook) -> Result<()> {
+    pub(super) fn run(&mut self, look: &dyn Fn(usize) -> BoxLook) -> Result<()> {
         let lines: Vec<Vec<usize>> = self
             .lines
             .iter()
@@ -310,7 +309,7 @@ impl<'a> Relayout<'a> {
     }
 
     /// Lays out one segment that lost glyphs, and boxes its gaps.
-    fn segment(&mut self, axes: &Axes, segment: &Segment, look: &dyn Fn(usize) -> RedactLook) -> Result<()> {
+    fn segment(&mut self, axes: &Axes, segment: &Segment, look: &dyn Fn(usize) -> BoxLook) -> Result<()> {
         // Invisible text over a scan keeps its place: its gap is under the image (§3.1).
         if segment
             .glyphs
@@ -357,7 +356,7 @@ impl<'a> Relayout<'a> {
             let Some((lo, hi)) = self.up_span(axes, [gap.first]) else {
                 continue;
             };
-            let look = look(gap.first);
+            let BoxLook { mark, colour } = look(gap.first);
             self.boxes.push(OverlayBox {
                 corners: [
                     axes.at(gap.from, lo),
@@ -365,7 +364,8 @@ impl<'a> Relayout<'a> {
                     axes.at(gap.to, hi),
                     axes.at(gap.from, hi),
                 ],
-                look,
+                look: mark,
+                colour,
             });
         }
         Ok(())

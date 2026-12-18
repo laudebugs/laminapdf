@@ -104,6 +104,15 @@ impl ContentOps {
         self.blanked(id, glyphs, gone, &BTreeSet::new(), &BTreeMap::new()).err()
     }
 
+    /// Why [`ContentOps::remove_content`] would leave the text object as it is when asked to
+    /// write it again as `placed` (see [`Removal::placed`]), or `None` when it can.
+    ///
+    /// Added in 0.10.0.
+    #[must_use]
+    pub fn placed_refusal(&self, id: ContentObjectId, placed: &super::PlacedText) -> Option<NotEditable> {
+        self.placed_text(id, placed, &BTreeSet::new(), &BTreeMap::new()).err()
+    }
+
     /// The `BDC`s of `removal`'s cleared sequences, written again without the replacement
     /// text in their inline property lists.
     fn cleared_lists(&self, removal: &Removal) -> BTreeMap<usize, ContentOp> {

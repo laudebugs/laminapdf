@@ -244,7 +244,10 @@ impl Plan {
 
     /// How many things it would remove.
     fn size(&self) -> usize {
-        self.removal.objects.len() + self.removal.glyphs.len() + self.removal.operators.len()
+        self.removal.objects.len()
+            + self.removal.glyphs.len()
+            + self.removal.placed.len()
+            + self.removal.operators.len()
     }
 
     fn keep(&mut self, kind: KeptKind, object: Option<u32>, index: Option<u32>, count: usize) {
@@ -385,8 +388,15 @@ fn write_page(
     let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
     writer.write_parts(&ir, &ir.encode())?;
     if !boxes.is_empty() {
-        writer.wrap_existing()?;
-        writer.append(&crate::redaction::relay::overlay(&boxes, None))?;
+        // Content that can't be closed (it ends inside a string, say) gets no boxes: the text
+        // and its covers are gone all the same, and the gaps keep the fixed width.
+        match writer.wrap_existing() {
+            Ok(_) => {
+                writer.append(&crate::redaction::relay::overlay(&boxes, None))?;
+            }
+            Err(e) if e.must_propagate() => return Err(e.into()),
+            Err(_) => {}
+        }
     }
     if prune {
         let named = ir.resource_names();

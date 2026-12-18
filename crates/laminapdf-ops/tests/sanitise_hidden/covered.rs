@@ -67,3 +67,46 @@ fn a_cover_over_a_drawing_that_stays_keeps_the_exact_gap_and_is_listed() {
     assert_eq!(now(&after), now(&doc_before));
     assert!(content(&doc).contains("95 694 62 16 re"));
 }
+
+#[test]
+fn a_cmyk_cover_gives_way_to_a_cmyk_box() {
+    let mut doc = covered("Pay John Smith now.", "0 0 0 1 k 95 694 62 16 re f");
+    strip(&mut doc);
+    let written = content(&doc);
+    assert!(written.contains("0 0 0 1 k"), "{written}");
+    assert!(!written.contains(" rg"), "{written}");
+}
+
+#[test]
+fn text_under_an_unapplied_redaction_mark_does_not_move() {
+    // The mark over "now." stays, so the line can't move up to the gap.
+    let mark = "<< /Type /Annot /Subtype /Redact /Rect [158 696 190 710] >>";
+    let mut doc = page(
+        "BT /F1 12 Tf 72 700 Td (Pay John Smith now.) Tj ET 95 694 62 16 re f",
+        "",
+        "",
+        "6 0 R",
+        &[mark],
+    );
+    let before = glyphs(&doc);
+    let report = strip(&mut doc);
+    assert_eq!(kept(&report, KeptKind::CoveredTextWidth), 1, "{report:?}");
+    let now = |gs: &[(String, f64, f64)]| gs.iter().rev().take(4).map(|g| g.1).collect::<Vec<_>>();
+    assert_eq!(now(&glyphs(&doc)), now(&before));
+}
+
+#[test]
+fn tiny_text_after_the_line_that_inherits_spacing_keeps_the_exact_gap() {
+    // The second object inherits `2 Tc` from the first, which the relayout would write with 0.
+    let mut doc = page(
+        "BT /F1 12 Tf 2 Tc 72 700 Td (Pay John Smith now.) Tj ET 95 694 80 16 re f \
+         BT /F1 12 Tf 72 600 Td (keep) Tj /F1 0.5 Tf (x) Tj ET",
+        "",
+        "",
+        "",
+        &[],
+    );
+    let report = strip(&mut doc);
+    assert!(has(&report, RemovedKind::HiddenText, "tiny"), "{report:?}");
+    assert_eq!(kept(&report, KeptKind::CoveredTextWidth), 1, "{report:?}");
+}

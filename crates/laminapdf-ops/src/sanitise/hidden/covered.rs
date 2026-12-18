@@ -15,9 +15,8 @@ use super::super::report::KeptKind;
 use super::super::walk::Budget;
 use super::page::quad_box;
 use super::{Place, Plan};
-use crate::annot::RedactLook;
 use crate::error::{Error, Result};
-use crate::redaction::relay::{self, OverlayBox, PageRead, Places, Work};
+use crate::redaction::relay::{self, BoxLook, OverlayBox, PageRead, Places, V, Work};
 
 /// How far a glyph's box may stick out of the cover that hides it, in page points: what
 /// rounding in the content leaves.
@@ -51,10 +50,10 @@ impl<'a, 'p> Read<'a, 'p> {
     }
 }
 
-/// The covers the strip replaces, by object position, each with the look of the box that
-/// replaces it, and the cover of each glyph that goes.
+/// The covers the strip replaces, by object position, each with its colour, which fills the
+/// boxes that replace it, and the cover of each glyph that goes.
 struct Covers {
-    looks: BTreeMap<usize, RedactLook>,
+    colours: BTreeMap<usize, PaintColour>,
     of: BTreeMap<usize, usize>,
 }
 
@@ -82,7 +81,7 @@ pub(super) fn relay_covered(
         plan.keep(KeptKind::CoveredTextWidth, place.holder, place.index, objects.len());
         return Ok(Vec::new());
     };
-    take(ir, plan, relaid.removal, &covers.looks);
+    take(ir, plan, relaid.removal, &covers.colours);
     Ok(relaid.boxes)
 }
 
@@ -130,7 +129,7 @@ fn relaid(
     let Some(covers) = covers(ir, hidden, places, taken, plan, frame, budget)? else {
         return Ok(None);
     };
-    let skipped: BTreeSet<usize> = covers.looks.keys().copied().collect();
+    let skipped: BTreeSet<usize> = covers.colours.keys().copied().collect();
     let read = PageRead {
         ir,
         text: &hidden.text,
@@ -139,17 +138,16 @@ fn relaid(
         taken,
         skipped: &skipped,
     };
-    let look = |g: usize| {
-        covers
-            .of
-            .get(&g)
-            .and_then(|k| covers.looks.get(k))
-            .cloned()
-            .unwrap_or_default()
+    let look = |g: usize| BoxLook {
+        colour: covers.of.get(&g).and_then(|k| covers.colours.get(k)).copied(),
+        ..BoxLook::default()
+    };
+    let Some(annotations) = annotation_rects(doc, model_page)? else {
+        return Ok(None);
     };
     let lent = usize::try_from(budget.left()).unwrap_or(usize::MAX);
     let work = Work::limited(lent);
-    let result = relay::relay(read, relay::annotation_boxes(doc, model_page)?, &look, &work, 0);
+    let result = relay::relay(read, annotations, &look, &work, 0);
     budget.spend(lent - work.left())?;
     let relaid = match result {
         Ok(relaid) => relaid,
@@ -170,7 +168,7 @@ fn covers(
     frame: &PageFrame,
     budget: &Budget,
 ) -> Result<Option<Covers>> {
-    let mut candidates: BTreeMap<usize, (RectPt, RedactLook)> = BTreeMap::new();
+    let mut candidates: BTreeMap<usize, (RectPt, PaintColour)> = BTreeMap::new();
     for (k, object) in ir.objects().iter().enumerate() {
         budget.charge()?;
         if object.kind() != ContentObjectKind::Path
@@ -182,10 +180,8 @@ fn covers(
         let (Some(bounds), Ok(paint)) = (object.bounds(), ir.paint(object.id(), frame)) else {
             continue;
         };
-        if let Brush::Colour(colour) = paint.fill
-            && let Some(look) = look(colour)
-        {
-            candidates.insert(k, (bounds, look));
+        if let Brush::Colour(colour) = paint.fill {
+            candidates.insert(k, (bounds, colour));
         }
     }
     let mut cover_of = BTreeMap::new();
@@ -214,17 +210,17 @@ fn covers(
             return Ok(None);
         }
     }
-    let looks = candidates
+    let colours = candidates
         .into_iter()
         .filter(|(k, _)| used.contains(k))
-        .map(|(k, (_, look))| (k, look))
+        .map(|(k, (_, colour))| (k, colour))
         .collect();
-    Ok(Some(Covers { looks, of: cover_of }))
+    Ok(Some(Covers { colours, of: cover_of }))
 }
 
 /// Whether taking away cover `k` (box `bounds`) shows nothing that stays: every glyph a reader
-/// would see under it goes (white space draws nothing), and the only other drawings it meets are filled shapes drawn
-/// before it that hold it whole (a background), and the other covers.
+/// would see under it goes (white space draws nothing), and the only other drawings it meets are
+/// filled shapes drawn before it that hold it whole (a background), and the other covers.
 fn hides_only(
     ir: &ContentOps,
     hidden: &HiddenGlyphs,
@@ -235,7 +231,7 @@ fn hides_only(
 ) -> bool {
     let glyphs_go = hidden.text.glyphs.iter().enumerate().all(|(g, glyph)| {
         let [x, y] = middle(&glyph.quad);
-        glyph.invisible || glyph.text.trim().is_empty() || taken.contains(&g) || !inside(bounds, x, y)
+        glyph.invisible || white(glyph) || taken.contains(&g) || !inside(bounds, x, y)
     });
     let others_stay_whole = ir.objects().iter().enumerate().all(|(j, other)| {
         if j == k || covers.contains(&j) || other.kind() == ContentObjectKind::Text {
@@ -253,9 +249,12 @@ fn hides_only(
     glyphs_go && others_stay_whole
 }
 
-/// Whether what the relayout writes keeps every glyph a reader sees: each one it takes out is
-/// covered or white space, and no text object it writes again loses glyphs for another reason
-/// too (the exact-gap removal of tiny or low-contrast text, which the rewrite would undo).
+/// Whether what the relayout writes keeps every glyph a reader sees, where it was: each one it
+/// takes out is covered or white space; the content can write every object it rewrites (were
+/// one refused, the cover would go and the text stay); no object it rewrites loses glyphs for
+/// another reason too (the exact-gap removal of tiny or low-contrast text, which the rewrite
+/// would undo); and no object after the first it rewrites loses glyphs that way while inheriting
+/// character or word spacing, which the rewrite sets to 0 and the exact gaps were measured with.
 fn keeps_what_shows(
     ir: &ContentOps,
     hidden: &HiddenGlyphs,
@@ -265,36 +264,70 @@ fn keeps_what_shows(
     removal: &laminapdf_content::Removal,
 ) -> bool {
     let position: BTreeMap<_, usize> = ir.objects().iter().enumerate().map(|(k, o)| (o.id(), k)).collect();
-    removal.placed.iter().all(|(id, placed)| {
-        if plan.removal.objects.contains(id) {
-            return true;
-        }
-        let Some(&k) = position.get(id) else { return false };
-        let members = places.members(k);
-        let white = |g: usize| {
-            hidden
-                .text
+    let first = removal.placed.keys().filter_map(|id| position.get(id)).min().copied();
+    let spacing_kept = plan
+        .removal
+        .glyphs
+        .keys()
+        .filter(|id| !removal.placed.contains_key(id))
+        .filter(|id| first.is_some_and(|f| position.get(id).is_some_and(|&p| p > f)))
+        .filter_map(|id| ir.object(*id).and_then(laminapdf_content::ContentObject::state))
+        .all(|s| s.text.char_spacing == 0.0 && s.text.word_spacing == 0.0);
+    spacing_kept
+        && removal.placed.iter().all(|(id, placed)| {
+            if plan.removal.objects.contains(id) {
+                return true;
+            }
+            let Some(&k) = position.get(id) else { return false };
+            let members = places.members(k);
+            let dropped_ok = members.iter().enumerate().all(|(i, &g)| {
+                let kept = placed.targets.get(i).is_some_and(Option::is_some);
+                kept || taken.contains(&g) || hidden.text.glyphs.get(g).is_some_and(white)
+            });
+            let only_covered = plan
+                .removal
                 .glyphs
-                .get(g)
-                .is_some_and(|t| !t.text.is_empty() && t.text.trim().is_empty())
+                .get(id)
+                .is_none_or(|(_, gone)| members.iter().zip(gone).all(|(g, &goes)| goes == taken.contains(g)));
+            dropped_ok && only_covered && ir.placed_refusal(*id, placed).is_none()
+        })
+}
+
+/// Whether a glyph is white space, which draws nothing; a glyph without text (a font with no
+/// Unicode mapping) may draw anything.
+fn white(glyph: &laminapdf_text::Glyph) -> bool {
+    !glyph.text.is_empty() && glyph.text.trim().is_empty()
+}
+
+/// The rectangles of the page's annotations but Popups, as four corners in user space, which
+/// the text after a removed stretch can't move out from under. Unapplied redaction marks count:
+/// the strip keeps them, and applying one later must find the text it was drawn over. Read
+/// without the duplicate-name check, which the strip has no use for. `None` for an annotation
+/// given as a direct dictionary or a `/Rect` that can't be read, which can't be placed.
+fn annotation_rects(doc: &laminapdf_model::Document, page: &laminapdf_model::Page<'_>) -> Result<Option<Vec<[V; 4]>>> {
+    let mut out = Vec::new();
+    for link in doc.annotation_links(page)? {
+        if link.subtype == laminapdf_model::AnnotSubtype::Popup {
+            continue;
+        }
+        let Some(object) = link.id.as_lamina_id().obj_ref() else {
+            return Ok(None);
         };
-        let dropped_ok = members.iter().enumerate().all(|(i, &g)| {
-            let kept = placed.targets.get(i).is_some_and(Option::is_some);
-            kept || taken.contains(&g) || white(g)
-        });
-        let only_covered = plan
-            .removal
-            .glyphs
-            .get(id)
-            .is_none_or(|(_, gone)| members.iter().zip(gone).all(|(g, &goes)| goes == taken.contains(g)));
-        dropped_ok && only_covered
-    })
+        let Some(rect) = crate::annot::object_dict(doc, object)?.and_then(|d| d.get("Rect").cloned()) else {
+            continue;
+        };
+        let Some(r) = crate::annot::geom::rect_of(&rect) else {
+            return Ok(None);
+        };
+        out.push([[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]);
+    }
+    Ok(Some(out))
 }
 
 /// Moves the relayout's rewrite into the plan: each text object it writes again leaves the
 /// exact-gap removal (one the plan deletes whole stays deleted), the replacement text around a
 /// removed glyph goes, and the covers are deleted.
-fn take(ir: &ContentOps, plan: &mut Plan, removal: laminapdf_content::Removal, covers: &BTreeMap<usize, RedactLook>) {
+fn take(ir: &ContentOps, plan: &mut Plan, removal: laminapdf_content::Removal, covers: &BTreeMap<usize, PaintColour>) {
     for (id, placed) in removal.placed {
         if plan.removal.objects.contains(&id) {
             continue;
@@ -309,29 +342,6 @@ fn take(ir: &ContentOps, plan: &mut Plan, removal: laminapdf_content::Removal, c
         plan.removal.objects.insert(object.id());
         plan.dropped.extend(ir.object_resource_names(object.id()));
     }
-}
-
-/// The look of the box that replaces a cover painted in `colour`: the same colour, as RGB
-/// (CMYK converted the naive way, which is near enough for a box); `None` for a colour space
-/// this doesn't know.
-fn look(colour: PaintColour) -> Option<RedactLook> {
-    let byte = |v: f64| {
-        // In range after the clamp, so the cast neither truncates nor wraps.
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to 0..=255"
-        )]
-        let b = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        b
-    };
-    let (r, g, b) = match colour {
-        PaintColour::Gray(v) => (v, v, v),
-        PaintColour::Rgb(r, g, b) => (r, g, b),
-        PaintColour::Cmyk(c, m, y, k) => ((1.0 - c) * (1.0 - k), (1.0 - m) * (1.0 - k), (1.0 - y) * (1.0 - k)),
-        _ => return None,
-    };
-    Some(RedactLook::new(crate::outline::Rgb::new(byte(r), byte(g), byte(b))))
 }
 
 /// The middle of a glyph's quad.

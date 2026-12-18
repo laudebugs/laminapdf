@@ -1,5 +1,5 @@
 //! Laying a page's lines out again once some of their glyphs go (E12 plan §3.2): what applying
-//! redactions and the hidden-content strip's covered text (E12q) share. Each removed stretch
+//! redactions and the hidden-content strip's covered text share. Each removed stretch
 //! becomes a 2 em gap, the rest of its line moves with nothing taken from the removed text, and
 //! the page's content is written again to match; what can't move safely refuses with
 //! `redaction-incomplete`, which the strip takes as its cue to keep the exact gap instead.
@@ -15,10 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use laminapdf_content::{ContentObjectKind, ContentOps, Removal, ShownGlyph};
 use laminapdf_model::PageFrame;
 
-use crate::annot::RedactLook;
 use crate::error::{Error, Result};
 pub(crate) use layout::V;
-pub(crate) use overlay::{OverlayBox, overlay};
+pub(crate) use overlay::{BoxLook, OverlayBox, overlay};
 use relayout::Relayout;
 #[cfg(laminapdf_unstable_redaction)]
 pub(crate) use relayout::rect;
@@ -58,7 +57,7 @@ pub(crate) struct Relaid {
 pub(crate) fn relay(
     read: PageRead<'_>,
     annotations: Vec<[V; 4]>,
-    look: &dyn Fn(usize) -> RedactLook,
+    look: &dyn Fn(usize) -> BoxLook,
     work: &Work,
     index: usize,
 ) -> Result<Relaid> {
@@ -81,27 +80,6 @@ pub(crate) fn relay(
         boxes: relayout.boxes,
         bands: relayout.bands,
     })
-}
-
-/// The rectangles of the page's annotations other than redaction marks and Popups, as four
-/// corners in user space, which can't move with a line: a link or a note placed on the text after a removed stretch was placed
-/// where that text was.
-pub(crate) fn annotation_boxes(
-    doc: &laminapdf_model::Document,
-    page: &laminapdf_model::Page<'_>,
-) -> Result<Vec<[V; 4]>> {
-    Ok(doc
-        .annotations(page)?
-        .into_iter()
-        .filter(|a| {
-            !matches!(
-                a.subtype,
-                laminapdf_model::AnnotSubtype::Redact | laminapdf_model::AnnotSubtype::Popup
-            )
-        })
-        .filter_map(|a| a.rect)
-        .map(|r| [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]])
-        .collect())
 }
 
 /// The work one apply or strip may do: every glyph read, every line laid out and every neighbour

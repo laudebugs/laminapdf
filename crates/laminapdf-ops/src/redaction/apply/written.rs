@@ -53,6 +53,7 @@ pub(super) fn area_boxes(
                         to_user((x0, y0)),
                     ],
                     look: mark.look.clone(),
+                    colour: None,
                 });
             }
         } else {
@@ -65,6 +66,7 @@ pub(super) fn area_boxes(
                 out.push(OverlayBox {
                     corners: quad.map(to_user),
                     look: mark.look.clone(),
+                    colour: None,
                 });
             }
         }

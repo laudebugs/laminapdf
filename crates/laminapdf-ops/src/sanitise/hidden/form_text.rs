@@ -648,14 +648,14 @@ fn plan_form(
             .iter()
             .map(|r| place.item(RemovedKind::HiddenText, None, r))
             .collect();
+        // A form's text isn't laid out again, so covered text leaves a gap as wide as it was,
+        // in its own object or before the next one, which the producer placed after it.
+        covered_gaps += usize::from(reasons.contains("covered"));
         if text.everywhere.iter().all(|g| *g) {
             delete(&mut plan, &first, id, items, place, &mut staying);
         } else {
             match encoders.encoded(doc, &text.glyphs, &used)? {
                 Some(shown) if first.glyph_refusal(id, &shown, &text.everywhere).is_none() => {
-                    // A form's text isn't laid out again (E12q), so covered text's gap keeps
-                    // its width.
-                    covered_gaps += usize::from(reasons.contains("covered"));
                     plan.removal.glyphs.insert(id, (shown, text.everywhere.clone()));
                     plan.items.insert(id, items);
                     // The sweep reads only each glyph's operator, not its number on a page.

@@ -290,7 +290,7 @@ fn redact_page(
             doc,
             resources: page.resources(),
         };
-        let mut annotations = relay::annotation_boxes(doc, &page)?;
+        let mut annotations = annotation_boxes(doc, &page)?;
         annotations.extend(copied.clips);
         let planned = plan(&context, read, marks, language, annotations, work, index)?;
         (planned, page.cos().clone(), page.id().clone())
@@ -327,6 +327,19 @@ fn redact_page(
     let mut originals = copied.originals;
     originals.extend(streams.difference(&now));
     Ok(PageDone { id, originals })
+}
+
+/// The rectangles of the page's annotations other than redaction marks and Popups, as four
+/// corners in user space: a link or a note placed on the text after a removed stretch was placed
+/// where that text was.
+fn annotation_boxes(doc: &laminapdf_model::Document, page: &laminapdf_model::Page<'_>) -> Result<Vec<[V; 4]>> {
+    Ok(doc
+        .annotations(page)?
+        .into_iter()
+        .filter(|a| !matches!(a.subtype, AnnotSubtype::Redact | AnnotSubtype::Popup))
+        .filter_map(|a| a.rect)
+        .map(|r| [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]])
+        .collect())
 }
 
 /// A page's removal, planned: the IR to edit, what it removes, and the overlay's boxes.
@@ -398,7 +411,10 @@ fn plan(
         taken: &taken,
         skipped: &BTreeSet::new(),
     };
-    let look = |g: usize| look_of(&text, g, marks, &quads);
+    let look = |g: usize| relay::BoxLook {
+        mark: look_of(&text, g, marks, &quads),
+        colour: None,
+    };
     let relay::Relaid {
         removal,
         mut boxes,
