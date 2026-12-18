@@ -175,21 +175,19 @@ fn a_failed_engine_should_refuse_requests() {
 #[test]
 fn a_held_engine_should_crash_only_once_released() {
     // What keeps the crash tests from racing `start`: on a slow machine, `start` may install the
-    // engine long after `Ready`. Here it returns at once, and nothing crashes until the release.
+    // engine long after `Ready`. Here nothing crashes until the release, even held past the
+    // heartbeat timeout, since a held engine beats while it waits.
+    let config = fast_config();
+    let held_for = config.heartbeat_timeout * 2;
     let spawner = FakeSpawner::held(Mode::CrashAfterReady);
     let (tx, crashed) = mpsc::channel();
     let tx = Mutex::new(tx);
-    let started = Supervisor::start(
-        Box::new(spawner.clone()),
-        Arc::new(NoFiles),
-        fast_config(),
-        move |_, event| {
-            if matches!(event, Event::Crashed { .. }) {
-                let _ = lock(&tx).send(());
-            }
-        },
-    );
-    let before = crashed.recv_timeout(Duration::from_millis(200)).is_ok();
+    let started = Supervisor::start(Box::new(spawner.clone()), Arc::new(NoFiles), config, move |_, event| {
+        if matches!(event, Event::Crashed { .. }) {
+            let _ = lock(&tx).send(());
+        }
+    });
+    let before = crashed.recv_timeout(held_for).is_ok();
     spawner.release();
     let after = crashed.recv_timeout(Duration::from_secs(5)).is_ok();
     assert_eq!((started.is_ok(), before, after), (true, false, true));

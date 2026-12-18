@@ -10,7 +10,7 @@
 
 use std::io::{self, PipeReader, PipeWriter};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -64,9 +64,10 @@ impl FakeSpawner {
     }
 
     /// Fakes in `mode` whose crash after `Ready` ([`Mode::CrashAfterReady`],
-    /// [`Mode::PanicAfterReady`]) waits for [`release`](Self::release). A test releases them once
-    /// `Supervisor::start` has returned, so the first engine dies installed however slow the
-    /// machine, and the crash is never the start's failure.
+    /// [`Mode::PanicAfterReady`]) waits for [`release`](Self::release), beating meanwhile so the
+    /// watchdog leaves it alone. A test releases them once `Supervisor::start` has returned, so the
+    /// first engine dies installed however slow the machine, and the crash is never the start's
+    /// failure.
     pub fn held(mode: Mode) -> Self {
         Self::with_gate(mode, false)
     }
@@ -143,12 +144,17 @@ fn send_with(out: &SharedOut, msg: &FromEngine, payload: &[u8]) -> bool {
     lock(out).as_mut().is_some_and(|w| write_frame(w, msg, payload).is_ok())
 }
 
-/// Waits until `gate` is open.
-fn pass(gate: &Gate) {
+/// Waits until `gate` is open, beating every 20 ms as a healthy engine does, so the supervisor's
+/// watchdog has no reason to kill a held engine however long the test holds it.
+fn pass(gate: &Gate, out: &SharedOut) {
     let (open, opened) = &**gate;
-    let _open = opened
-        .wait_while(lock(open), |open| !*open)
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut is_open = lock(open);
+    while !*is_open {
+        send(out, &FromEngine::Heartbeat);
+        is_open = opened
+            .wait_timeout(is_open, Duration::from_millis(20))
+            .map_or_else(|poisoned| poisoned.into_inner().0, |(guard, _)| guard);
+    }
 }
 
 /// Speaks the protocol: `Ready`, then one answer per request.
@@ -173,13 +179,13 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut, gat
             return;
         }
         Mode::CrashAfterReady => {
-            pass(gate);
+            pass(gate, out);
             thread::sleep(Duration::from_millis(30));
             lock(out).take();
             return;
         }
         Mode::PanicAfterReady => {
-            pass(gate);
+            pass(gate, out);
             thread::sleep(Duration::from_millis(30));
             send(out, &FromEngine::Panic(Box::new(fake_panic())));
             lock(out).take();
