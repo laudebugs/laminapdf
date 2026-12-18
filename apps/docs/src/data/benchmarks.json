@@ -246,38 +246,38 @@
   "sizes": {
     "js": [
       {
-        "budgetGzip": 20000,
-        "gzip": 19243,
-        "minified": 91610,
+        "budgetGzip": 36600,
+        "gzip": 36065,
+        "minified": 163400,
         "name": "@laminapdf/sdk"
       },
       {
-        "budgetGzip": 5000,
-        "gzip": 4726,
-        "minified": 11984,
+        "budgetGzip": 5750,
+        "gzip": 5684,
+        "minified": 14314,
         "name": "@laminapdf/sdk/worker"
       },
       {
-        "budgetGzip": 20000,
-        "gzip": 19177,
-        "minified": 86451,
+        "budgetGzip": 33900,
+        "gzip": 33880,
+        "minified": 155774,
         "name": "@laminapdf/sdk/worker/entry"
       }
     ],
     "modules": [
       {
-        "brotli": 318226,
-        "budgetGzip": 410000,
-        "gzip": 400002,
+        "brotli": 1061893,
+        "budgetGzip": 1469450,
+        "gzip": 1469414,
         "name": "base",
-        "raw": 1112040
+        "raw": 4846390
       },
       {
-        "brotli": 518978,
-        "budgetGzip": 690000,
-        "gzip": 668117,
+        "brotli": 1869622,
+        "budgetGzip": 2635000,
+        "gzip": 2634831,
         "name": "extract",
-        "raw": 1953521
+        "raw": 8754370
       },
       {
         "brotli": 1653584,
@@ -287,31 +287,38 @@
         "raw": 4646932
       },
       {
-        "brotli": 1392353,
+        "brotli": 1405227,
         "budgetGzip": 1855000,
-        "gzip": 1781692,
+        "gzip": 1800042,
         "name": "render_hayro",
-        "raw": 5333130
+        "raw": 5376264
       },
       {
-        "brotli": 875457,
-        "budgetGzip": 1200000,
-        "gzip": 1153024,
+        "brotli": 2179165,
+        "budgetGzip": 3071500,
+        "gzip": 3071266,
         "name": "text",
-        "raw": 3533873
+        "raw": 9987261
+      },
+      {
+        "brotli": 55908,
+        "budgetGzip": 70000,
+        "gzip": 65463,
+        "name": "tiff",
+        "raw": 166561
       }
     ],
     "run": {
-      "commit": "40c417956c98c418dba7e7e1f881a9e7e5db0efd",
-      "date": "2026-11-08",
+      "commit": "8f37d594ce1b8489b900bcb12f27d9d88e585728",
+      "date": "2026-12-17",
       "machine": {
-        "cores": 8,
-        "cpu": "Apple M1 Pro",
-        "loadAverage": 8.17,
-        "memoryBytes": 17179869184,
-        "os": "macOS 27.0.1"
+        "cores": 4,
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "loadAverage": 1.75,
+        "memoryBytes": 16868503552,
+        "os": "Linux 6.18.44-fc-v2771"
       },
-      "version": "0.2.0-alpha.3"
+      "version": "0.9.0"
     }
   },
   "version": 1
