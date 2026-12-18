@@ -2941,7 +2941,7 @@ const EN = {
   "sanitise.kept.near-page-edge": "Content at the page’s edge",
   "sanitise.kept.blended-text": "Text under a blend",
   "sanitise.kept.alternate-text-kept": "Replacement text that couldn’t be cleared",
-  "sanitise.kept.covered-text-width": "Covered text whose gap keeps its width",
+  "sanitise.kept.covered-text-width": "Covered text removed, but its gap keeps its width",
   "sanitise.report.title": "Sanitise report",
   "sanitise.report.when": "{time} · not saved yet",
   "sanitise.report.close": "Close the report",
