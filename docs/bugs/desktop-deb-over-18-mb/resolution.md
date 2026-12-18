@@ -14,4 +14,4 @@ The `sizes` messages and the job summary now take the figure from `BUDGET`, so t
 
 ## Left for later
 
-Shrinking the engine, chiefly by keeping the ops' JSON wire forms out of it, is [#915](https://github.com/laudebugs/laminapdf/issues/915). Without that, the budget will need to rise again as the engine grows.
+Shrinking the engine, chiefly by keeping the ops' JSON wire forms out of it, is [#915](https://github.com/laudebugs/laminapdf/issues/915). Without that, the budget will need to rise again as the engine grows. The nightly failed for eight nights in a row without an issue being filed. Unlike the main nightly, the Desktop release files no issue when it fails, and it should.

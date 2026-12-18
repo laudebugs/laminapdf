@@ -126,7 +126,7 @@ fn run_plan(ws: &Workspace) -> Result<()> {
 /// The desktop plan's installer budget (§4: under 20 MB per platform; 15 MB until the owner raised it
 /// to 16 MB on 2026-11-15 for the engine's on-computer minidump reader, to 17 MB on 2026-12-01 as
 /// the engine kept growing, to 18 MB on 2026-12-02 for content editing in the engine, #938, and to
-/// 20 MB on 2026-12-18 when both Linux `.deb`s passed 18 MB), and where it warns (90 %).
+/// 20 MB on 2026-12-18 when Edit mode in the desktop app took both Linux `.deb`s past 18 MB), and where it warns (90 %).
 const BUDGET: u64 = 20_000_000;
 const WARN: u64 = 18_000_000;
 /// [`BUDGET`] as the messages name it.
