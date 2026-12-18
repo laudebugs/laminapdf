@@ -439,7 +439,7 @@ jobs:
           cache-bin: false
       # Versions come from package.json and .nvmrc.
       - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -490,7 +490,7 @@ jobs:
         uses: $/.github/actions/install-tools
         with:
           tool: cargo-nextest@0.9.150
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false

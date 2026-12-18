@@ -198,7 +198,7 @@ jobs:
           # branch has none until the change that adds it merges.
           if [ -d apps/web/worker ]; then cp -R apps/web/worker "$WORK/worker"; fi
       - if: steps.secrets.outputs.enabled == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: ${{ runner.temp }}/web-preview/.nvmrc
       - name: Download the preview build
