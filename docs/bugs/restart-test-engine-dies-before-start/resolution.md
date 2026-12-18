@@ -16,7 +16,7 @@ Four tests still started a `Mode::CrashAfterReady` engine through the tests' `st
 
 The fake now has a held spawner, `FakeSpawner::held`, whose engines in `CrashAfterReady` and `PanicAfterReady` wait for `release()` before their 30 ms begin. While they wait they send a heartbeat every 20 ms, as a healthy engine does, so the supervisor's watchdog doesn't kill them first. The tests' `start` and `crashes` helpers release the held engine once `Supervisor::start` has returned, so the first engine always dies only after the supervisor has installed it, however slow the machine. Later engines, started by restarts, find the gate open. The supervisor is unchanged, and `FakeSpawner::new`, which the desktop app's tests use, keeps the old behaviour.
 
-`a_held_engine_should_crash_only_once_released` checks the guarantee: no crash while held for twice the heartbeat timeout after `start` returns, then a crash once released. Without the heartbeats it fails: the watchdog kills the held engine. The gate removes the race by construction, which matters because it never showed here: under 16 busy processes, the four tests passed 40 runs of 40 both before and after the change.
+`a_held_engine_should_crash_only_once_released` checks the guarantee: no crash while held for twice the heartbeat timeout after `start` returns, then a crash once released. Without the heartbeats it fails: the watchdog kills the held engine. The gate removes the race by construction, so the fix doesn't rest on seeing it fail, which it never did here: under 16 busy processes, the four tests passed 40 runs of 40 both before and after the change.
 
 ## Left for later
 
