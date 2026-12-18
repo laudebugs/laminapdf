@@ -34,8 +34,8 @@ pub(super) struct Composite {
 #[derive(Debug)]
 pub(super) struct Outlines {
     program: Program,
-    /// A `CIDFontType2`'s `/CIDToGIDMap` as a stream's glyph per CID; `None` is the identity,
-    /// or a `CIDFontType0`'s charset ([`Program::cid_glyph`]).
+    /// The glyph of each CID: a `CIDFontType2`'s `/CIDToGIDMap` stream, or a CID-keyed CFF's
+    /// charset ([`Program::cid_keyed_glyphs`]), read once at load; `None` is the identity.
     gids: Option<Vec<u16>>,
 }
 
@@ -117,8 +117,11 @@ impl Composite {
                     Some(object) if truetype && matches!(&*object, Object::Stream(_)) => reader.stream(&object)?,
                     _ => None,
                 };
-                let gids: Option<Vec<u16>> =
-                    map.map(|map| map.as_chunks::<2>().0.iter().map(|p| u16::from_be_bytes(*p)).collect());
+                let gids: Option<Vec<u16>> = if truetype {
+                    map.map(|map| map.as_chunks::<2>().0.iter().map(|p| u16::from_be_bytes(*p)).collect())
+                } else {
+                    program.cid_keyed_glyphs()
+                };
                 let by_glyph = program.sfnt().filter(|_| truetype).map(glyph_text).unwrap_or_default();
                 let text = match &gids {
                     Some(gids) => gids
@@ -149,8 +152,12 @@ impl Composite {
     /// The box around the outline of the glyph a CID draws, thousandths of text space.
     pub(super) fn ink(&self, code: Code) -> Option<[f64; 4]> {
         let outlines = self.outlines.as_ref()?;
-        let gid = outlines.program.cid_glyph(self.cid(code), outlines.gids.as_deref())?;
-        outlines.program.ink(gid)
+        let cid = self.cid(code);
+        let gid = match &outlines.gids {
+            Some(gids) => u32::from(*gids.get(usize::try_from(cid).ok()?)?),
+            None => cid,
+        };
+        outlines.program.ink(skrifa::GlyphId::new(gid))
     }
 
     pub(super) fn cid(&self, code: Code) -> u32 {

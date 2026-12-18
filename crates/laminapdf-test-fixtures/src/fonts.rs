@@ -1,6 +1,8 @@
 //! Font programs for tests: a Type 1 program written from rectangles, and a table read out of
 //! an sfnt (the `CFF ` table of an OpenType font is a bare CFF program).
 
+use std::fmt::Write as _;
+
 /// One glyph of [`type1_program`]: its name, advance width and the rectangle it fills,
 /// `[x_min, y_min, x_max, y_max]`, all in thousandths of an em.
 pub struct Type1Glyph<'a> {
@@ -14,14 +16,24 @@ pub struct Type1Glyph<'a> {
 
 /// A Type 1 font program as a PDF's `/FontFile` holds it (Adobe Type 1 Font Format, chapters
 /// 2, 6 and 7): the clear-text part, then the `eexec`-encrypted private part in binary, and no
-/// trailer of zeros. Its glyphs are `glyphs`, each one rectangle, with `/StandardEncoding`.
+/// trailer of zeros. Its glyphs are `glyphs`, each one rectangle. Its built-in encoding is
+/// `/StandardEncoding` when `encoding` is empty, else just `encoding`'s codes and names.
 /// Returns the program and its `/Length1` and `/Length2`.
 #[must_use]
-pub fn type1_program(name: &str, glyphs: &[Type1Glyph<'_>]) -> (Vec<u8>, usize, usize) {
+pub fn type1_program(name: &str, glyphs: &[Type1Glyph<'_>], encoding: &[(u8, &str)]) -> (Vec<u8>, usize, usize) {
+    let encoding = if encoding.is_empty() {
+        "/Encoding StandardEncoding def".to_owned()
+    } else {
+        let entries = encoding.iter().fold(String::new(), |mut entries, (code, name)| {
+            let _ = writeln!(entries, "dup {code} /{name} put");
+            entries
+        });
+        format!("/Encoding 256 array\n0 1 255 {{1 index exch /.notdef put}} for\n{entries}readonly def")
+    };
     let clear = format!(
         "%!PS-AdobeFont-1.0: {name} 001.000\n11 dict begin\n/FontName /{name} def\n/FontType 1 def\n\
          /PaintType 0 def\n/FontMatrix [0.001 0 0 0.001 0 0] readonly def\n/FontBBox {{-500 -500 1500 1500}} readonly def\n\
-         /Encoding StandardEncoding def\ncurrentdict end\ncurrentfile eexec\n"
+         {encoding}\ncurrentdict end\ncurrentfile eexec\n"
     );
     // `lenIV -1`: the charstrings are written unencrypted, which the format allows.
     let mut private = b"dup /Private 8 dict dup begin\n/RD {string currentfile exch readstring pop} executeonly def\n\

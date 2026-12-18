@@ -8,7 +8,6 @@ use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::DrawSettings;
 use skrifa::raw::model::pen::ControlBoundsPen;
 use skrifa::raw::ps::cff::CffFontRef;
-use skrifa::raw::ps::string::Sid;
 use skrifa::raw::ps::type1::Type1Font;
 use skrifa::raw::types::Tag;
 use skrifa::{FontRef, GlyphId, MetadataProvider};
@@ -46,11 +45,17 @@ impl Program {
     /// pairing Table 124 doesn't list, or a Type 1 program read-fonts can't parse.
     pub(super) fn new(key: &str, subtype: &[u8], bytes: Vec<u8>) -> Option<Self> {
         match (key, subtype) {
-            ("FontFile2", _) | ("FontFile3", b"OpenType") => Some(Self::Sfnt(bytes.into())),
+            _ if Self::gives_text(key, subtype) => Some(Self::Sfnt(bytes.into())),
             ("FontFile3", b"Type1C" | b"CIDFontType0C") => Some(Self::Cff(bytes.into())),
             ("FontFile", _) => Type1Font::new(&bytes).ok().map(|font| Self::Type1(Box::new(font))),
             _ => None,
         }
+    }
+
+    /// Whether the program found under `key` with `subtype` (as for [`Program::new`]) is a
+    /// TrueType or OpenType one, whose `cmap` can give its glyphs' text.
+    pub(super) fn gives_text(key: &str, subtype: &[u8]) -> bool {
+        matches!((key, subtype), ("FontFile2", _) | ("FontFile3", b"OpenType"))
     }
 
     /// The bytes of a TrueType or OpenType program, whose `cmap` says what text its glyphs
@@ -63,13 +68,16 @@ impl Program {
     }
 
     /// The glyph each of a simple font's 256 codes draws, from its glyph name (`names`, by
-    /// code, from the font's encoding):
+    /// code, from the font's encoding; `stated`, by code, whether the font names that glyph
+    /// itself, by a named base encoding or `/Differences`):
     /// - in an sfnt, through the name's Unicode value in the `cmap`, else the code in the
     ///   symbol range (`U+F0xx`) or as a character;
-    /// - in a CFF or Type 1 program, the glyph of that name, else the one the program's own
-    ///   encoding gives the code (§9.6.5.1: a symbolic font's built-in encoding).
-    pub(super) fn simple_glyphs(&self, names: &[Option<Box<str>>]) -> Vec<Option<GlyphId>> {
+    /// - in a CFF or Type 1 program, the glyph of a stated name; for any other code, the one
+    ///   the program's own encoding gives it, the implicit base encoding of an embedded
+    ///   program (§9.6.5.1), else the glyph of the name the font's default gave it.
+    pub(super) fn simple_glyphs(&self, names: &[Option<Box<str>>], stated: &[bool]) -> Vec<Option<GlyphId>> {
         let name = |code: u8| names.get(usize::from(code)).and_then(|n| n.as_deref());
+        let is_stated = |code: u8| stated.get(usize::from(code)).copied().unwrap_or(false);
         match self {
             Self::Sfnt(bytes) => {
                 let Ok(font) = FontRef::new(bytes) else {
@@ -106,9 +114,12 @@ impl Program {
                 let encoding = font.encoding();
                 (0..=255u8)
                     .map(|code| {
-                        name(code)
-                            .and_then(|n| by_name.get(n.as_bytes()).copied())
-                            .or_else(|| encoding.as_ref()?.map(code))
+                        postscript_glyph(
+                            name(code).filter(|_| is_stated(code)),
+                            name(code),
+                            |n| by_name.get(n.as_bytes()).copied(),
+                            encoding.as_ref().and_then(|e| e.map(code)),
+                        )
                     })
                     .collect()
             }
@@ -117,39 +128,44 @@ impl Program {
                 let encoding = font.encoding();
                 (0..=255u8)
                     .map(|code| {
-                        name(code)
-                            .and_then(|n| by_name.get(n).copied())
-                            .or_else(|| encoding.as_ref()?.map(code))
+                        postscript_glyph(
+                            name(code).filter(|_| is_stated(code)),
+                            name(code),
+                            |n| by_name.get(n).copied(),
+                            encoding.as_ref().and_then(|e| e.map(code)),
+                        )
                     })
                     .collect()
             }
         }
     }
 
-    /// The glyph a CIDFont shows for `cid` (§9.7.4.2): through `/CIDToGIDMap` (`map`, `None`
-    /// for the identity) in a `CIDFontType2`; in a `CIDFontType0`, through the CFF's charset
-    /// when its Top DICT is CID-keyed, else the CID itself.
-    pub(super) fn cid_glyph(&self, cid: u32, map: Option<&[u16]>) -> Option<GlyphId> {
-        if let Some(map) = map {
-            let gid = *map.get(usize::try_from(cid).ok()?)?;
-            return Some(GlyphId::new(u32::from(gid)));
-        }
+    /// For a CFF program whose Top DICT is CID-keyed (bare, or an OpenType program's `CFF `
+    /// table), the glyph of each CID through its charset (§9.7.4.2), CIDs it lacks at 0
+    /// (`.notdef`); `None` for any other program, whose CIDs are its glyph IDs.
+    pub(super) fn cid_keyed_glyphs(&self) -> Option<Vec<u16>> {
         let cff = match self {
             Self::Cff(bytes) => Some(&bytes[..]),
-            // An OpenType program's CFF table, if it has outlines of that kind.
             Self::Sfnt(bytes) => FontRef::new(bytes)
                 .ok()
                 .and_then(|font| font.table_data(Tag::new(b"CFF ")))
                 .map(|data| data.as_bytes()),
             Self::Type1(_) => None,
         };
-        let keyed = cff
-            .and_then(|data| CffFontRef::new(data, 0, None).ok())
-            .filter(CffFontRef::is_cid);
-        match keyed {
-            Some(font) => font.charset()?.glyph_id(Sid::new(u16::try_from(cid).ok()?)).ok(),
-            None => Some(GlyphId::new(cid)),
+        let font = CffFontRef::new(cff?, 0, None).ok().filter(CffFontRef::is_cid)?;
+        let mut gids = Vec::new();
+        for (gid, cid) in font.charset()?.iter() {
+            let (Ok(gid), cid) = (u16::try_from(gid.to_u32()), usize::from(cid.to_u16())) else {
+                continue;
+            };
+            if gids.len() <= cid {
+                gids.resize(cid + 1, 0);
+            }
+            if let Some(slot) = gids.get_mut(cid) {
+                *slot = gid;
+            }
         }
+        Some(gids)
     }
 
     /// The box around `gid`'s outline in thousandths of an em (`[x_min, y_min, x_max,
@@ -181,5 +197,21 @@ impl Program {
         }
         let bounds = pen.bounding_box()?;
         Some([bounds.x_min, bounds.y_min, bounds.x_max, bounds.y_max].map(f64::from))
+    }
+}
+
+/// The glyph a code draws in a CFF or Type 1 program: the one the font names (`stated`), else
+/// the one the program's own encoding gives the code (`builtin`), else the one named by the
+/// font's default encoding (`default`). `.notdef` from the program's encoding counts as none.
+fn postscript_glyph(
+    stated: Option<&str>,
+    default: Option<&str>,
+    by_name: impl Fn(&str) -> Option<GlyphId>,
+    builtin: Option<GlyphId>,
+) -> Option<GlyphId> {
+    let builtin = builtin.filter(|gid| *gid != GlyphId::NOTDEF);
+    match stated {
+        Some(name) => by_name(name).or(builtin),
+        None => builtin.or_else(|| by_name(default?)),
     }
 }

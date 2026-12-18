@@ -168,6 +168,7 @@ fn a_type1_glyph_has_the_box_of_its_outline() {
             advance: 300,
             ink: [-100, -200, 500, 700],
         }],
+        &[],
     );
     let page = simple_font_page(
         b"BT /F1 10 Tf 20 50 Td (f) Tj ET",
@@ -195,4 +196,84 @@ fn a_standard_14_glyph_has_its_afm_box() {
     // Times-Italic.afm: `N f ; B -147 -207 424 678`, at 10 points from (20, 50), in page
     // space, which runs down from the top of the 200-point page.
     assert_same_box(boxes(&glyphs[0]).0, [18.53, 143.22, 24.24, 152.07]);
+}
+
+/// A Type 1 program whose own encoding puts `f` at code 65, where `/StandardEncoding` has `A`,
+/// shown as code 65 at 10 points from (20, 50); the font dictionary's encoding entries are
+/// `encoding`. Returns the glyph's ink box.
+fn code_65_ink(encoding: &str) -> [f64; 4] {
+    let (program, length1, length2) = type1_program(
+        "Test",
+        &[
+            Type1Glyph {
+                name: "A",
+                advance: 600,
+                ink: [0, 0, 600, 700],
+            },
+            Type1Glyph {
+                name: "f",
+                advance: 300,
+                ink: [-100, -200, 500, 700],
+            },
+        ],
+        &[(65, "f")],
+    );
+    let page = simple_font_page(
+        b"BT /F1 10 Tf 20 50 Td (A) Tj ET",
+        &format!("/Subtype /Type1 /BaseFont /Test {encoding} /FirstChar 65 /LastChar 65 /Widths [300]"),
+        "/FontFile 7 0 R",
+        Some((&format!("/Length1 {length1} /Length2 {length2} /Length3 0"), &program)),
+    );
+    boxes(&pages_text(page).swap_remove(0).glyphs[0]).0
+}
+
+/// With no `/Encoding`, a code's glyph is the one the program's own encoding gives it, the
+/// implicit base encoding of an embedded program (ISO 32000-2 §9.6.5.1), not the
+/// `/StandardEncoding` name the text is read by.
+#[test]
+fn a_type1_code_the_font_doesnt_name_takes_the_programs_own_glyph() {
+    assert_same_box(code_65_ink(""), [19.0, 143.0, 25.0, 152.0]);
+}
+
+/// A named base encoding names the glyph itself, so its name picks the glyph.
+#[test]
+fn a_type1_code_a_named_encoding_names_takes_that_glyph() {
+    assert_same_box(code_65_ink("/Encoding /WinAnsiEncoding"), [20.0, 143.0, 26.0, 150.0]);
+}
+
+/// A CID-keyed CFF (Noto Sans SC, as the builder subsets it): the CID finds its glyph through
+/// the charset, so the ink is the size of the character's own outline in the original font.
+#[test]
+fn a_cid_keyed_cff_glyph_has_the_box_of_its_outline() {
+    use skrifa::instance::{LocationRef, Size};
+    use skrifa::outline::DrawSettings;
+    use skrifa::raw::model::pen::ControlBoundsPen;
+    use skrifa::{FontRef, MetadataProvider};
+
+    let bytes = fixture("fonts/NotoSansSC-Regular.otf");
+    let font = FontRef::new(&bytes).expect("font");
+    let mut pen = ControlBoundsPen::new();
+    let gid = font.charmap().map('中').expect("中 is in the subset");
+    font.outline_glyphs()
+        .get(gid)
+        .expect("outline")
+        .draw(
+            DrawSettings::unhinted(Size::new(100.0), LocationRef::default()),
+            &mut pen,
+        )
+        .expect("draws");
+    let outline = pen.bounding_box().expect("ink");
+
+    let mut pdf = common::TestPdf::new();
+    let key = pdf.add_font(common::font("NotoSansSC-Regular.otf")).expect("font");
+    pdf.line(key, 100.0, "中").expect("line");
+    let (bytes, _, _) = pdf.finish().expect("pdf");
+    let (ink, _) = boxes(&pages_text(bytes).swap_remove(0).glyphs[0]);
+    let size = |b: [f64; 4]| [b[2] - b[0], b[3] - b[1]];
+    let expected = [outline.x_max - outline.x_min, outline.y_max - outline.y_min].map(f64::from);
+    let found = size(ink);
+    assert!(
+        found.iter().zip(&expected).all(|(a, b)| (a - b).abs() < 0.01),
+        "{found:?} != {expected:?}"
+    );
 }

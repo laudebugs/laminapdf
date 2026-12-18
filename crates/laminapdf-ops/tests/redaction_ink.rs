@@ -35,6 +35,7 @@ fn ink_simple() -> Vec<u8> {
             advance: 300,
             ink: [-200, -100, 500, 700],
         }],
+        &[],
     );
     let otf = fixture("fonts/NotoSans-Regular.otf");
     let noto = Font::from_bytes(otf.clone()).unwrap();

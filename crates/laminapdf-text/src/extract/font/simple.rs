@@ -121,23 +121,27 @@ impl Simple {
             .map(Standard14::builtin_encoding)
             .or((!symbolic && !type3).then_some(Encoding::Standard));
         reader.issues.font |= declared.malformed;
-        let base = match &declared.base {
+        let named_base = match &declared.base {
             Some(name) => named(name, reader),
             None => None,
-        }
-        .or(builtin);
+        };
+        let base = named_base.or(builtin);
         let differences = declared.differences;
         let mut glyph_names: Vec<Option<Box<str>>> = (0..=255u8)
             .map(|code| base.and_then(|e| e.glyph_name(code)).map(Into::into))
             .collect();
+        // Which codes the font names a glyph for itself, by a named base encoding or
+        // `/Differences`; any other code's name comes from an implicit base encoding, which for
+        // an embedded program is the program's own (§9.6.5.1).
+        let mut stated = vec![named_base.is_some(); 256];
         if let Some(differences) = differences {
-            apply_differences(reader, &differences, &mut glyph_names);
+            apply_differences(reader, &differences, &mut glyph_names, &mut stated);
         }
 
         let (widths, widths_known) = Self::widths(reader, dict, descriptor.as_ref(), &glyph_names, standard, type3)?;
         let gids = program
             .as_ref()
-            .map(|p| p.simple_glyphs(&glyph_names))
+            .map(|p| p.simple_glyphs(&glyph_names, &stated))
             .unwrap_or_default();
         let by_glyph = program
             .as_ref()
@@ -331,7 +335,7 @@ impl Simple {
 }
 
 /// `/Differences [code /name /name … code /name …]` (§9.6.5.1).
-fn apply_differences(reader: &mut Reader<'_>, differences: &Object, names: &mut [Option<Box<str>>]) {
+fn apply_differences(reader: &mut Reader<'_>, differences: &Object, names: &mut [Option<Box<str>>], set: &mut [bool]) {
     let Some(items) = differences.as_array() else {
         reader.issues.font = true;
         return;
@@ -344,6 +348,9 @@ fn apply_differences(reader: &mut Reader<'_>, differences: &Object, names: &mut 
                 if let Some(c) = code {
                     if let (Some(slot), Ok(name)) = (names.get_mut(c), std::str::from_utf8(&name.0)) {
                         *slot = Some(name.into());
+                        if let Some(set) = set.get_mut(c) {
+                            *set = true;
+                        }
                     }
                     code = Some(c + 1);
                 } else {

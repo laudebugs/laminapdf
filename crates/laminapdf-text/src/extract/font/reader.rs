@@ -108,19 +108,30 @@ impl Reader<'_> {
     }
 
     /// The embedded font program of a descriptor: the first of `/FontFile`, `/FontFile2`
-    /// and `/FontFile3` it has, if [`Program`] reads that kind.
+    /// and `/FontFile3` that [`Program`] reads. A TrueType or OpenType program also gives
+    /// glyphs their text, so one that can't be decoded is a font issue, as before; a Type 1
+    /// or bare CFF program gives only ink boxes, which a glyph can go without, so one that
+    /// can't be decoded or parsed is passed over quietly.
     pub(super) fn program(&mut self, descriptor: Option<&Dict>) -> Result<Option<Program>> {
         let Some(descriptor) = descriptor else { return Ok(None) };
         for key in ["FontFile", "FontFile2", "FontFile3"] {
             let Some(object) = self.get(descriptor, key)? else {
                 continue;
             };
-            let subtype = match &*object {
-                Object::Stream(stream) => self.name(&stream.dict, "Subtype")?,
-                _ => Vec::new(),
+            let Object::Stream(stream) = &*object else { continue };
+            let subtype = self.name(&stream.dict, "Subtype")?;
+            let bytes = if Program::gives_text(key, &subtype) {
+                self.stream(&object)?
+            } else {
+                match self.doc.decode_stream(stream) {
+                    Ok(bytes) => Some(bytes),
+                    Err(e) if e.must_propagate() => return Err(e),
+                    Err(_) => None,
+                }
             };
-            let Some(bytes) = self.stream(&object)? else { continue };
-            return Ok(Program::new(key, &subtype, bytes));
+            if let Some(program) = bytes.and_then(|bytes| Program::new(key, &subtype, bytes)) {
+                return Ok(Some(program));
+            }
         }
         Ok(None)
     }
