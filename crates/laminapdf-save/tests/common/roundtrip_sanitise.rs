@@ -1,15 +1,17 @@
 //! The sanitiser's cases: every file of `fixtures/sanitise/` sanitised whole, and the files
-//! with hidden content stripped of that alone, which must look as they did.
+//! with hidden content stripped of that alone, which must look as they did, but where a cover
+//! over hidden text gave way to a box over the gap it left.
 #![allow(
     unreachable_pub,
     reason = "shared by the tests and the `roundtrip` example, as `tests/common` helpers are"
 )]
 #![allow(clippy::unwrap_used, reason = "test support: a panic is a test failure")]
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use laminapdf_cos::OpenOptions;
-use laminapdf_ops::{Document, Op, Origin, Sanitise, StripHiddenContent};
+use laminapdf_ops::{Document, KeptKind, Op, Origin, RemovedKind, Sanitise, SanitiseReport, StripHiddenContent};
 use laminapdf_save::{Save, SaveMode, SaveOptions};
 use serde_json::json;
 
@@ -28,7 +30,8 @@ const FIXTURES: [&str; 9] = [
     "xfa-static",
 ];
 
-/// The ones that hide content: what a viewer shows of them doesn't change when it goes.
+/// The ones that hide content: what a viewer shows of them doesn't change when it goes, but where
+/// a cover over hidden text gives way to a box over its gap.
 const HIDING: [&str; 2] = ["hidden-everything", "only-hidden"];
 
 /// The ones with comments to see, which a whole sanitise takes: those outputs look different.
@@ -46,12 +49,16 @@ pub fn sanitised(root: &Path, suite: &mut Suite) {
         let source = format!("sanitise/{name}.pdf");
         let path = root.join("fixtures").join(&source);
         let mut doc = Document::open(std::fs::read(&path).unwrap(), OpenOptions::default()).unwrap();
-        if let Err(e) = doc.apply_all(Origin::Local, [op]) {
-            suite
-                .failures
-                .push(format!("{id}: lamina refused the edit: {}", e.code()));
-            continue;
-        }
+        let applied = match doc.apply_all(Origin::Local, [op]) {
+            Ok(applied) => applied,
+            Err(e) => {
+                suite
+                    .failures
+                    .push(format!("{id}: lamina refused the edit: {}", e.code()));
+                continue;
+            }
+        };
+        let redrawn = applied.sanitised.as_ref().map(redrawn).unwrap_or_default();
         let (pages, rotations, info, _) = facts(&doc);
         let mut output = Vec::new();
         let options = SaveOptions::new().with_mode(SaveMode::FullRewrite);
@@ -86,7 +93,27 @@ pub fn sanitised(root: &Path, suite: &mut Suite) {
             "direct_info": matches!(reopened.trailer().get("Info"), Some(laminapdf_cos::Object::Dict(_))),
             "invalidated": 0,
             "looks_like": (case == "hidden" || !COMMENTED.contains(&name)).then_some(&path),
+            "redrawn": redrawn,
         }));
         suite.outputs.push((file, output));
     }
+}
+
+/// The pages (0-based) where covered text went with its cover, which a box as wide as the gap
+/// the text left replaces: those look different by design. A page that kept the cover (and
+/// lists `covered-text-width`) looks as it did.
+fn redrawn(report: &SanitiseReport) -> Vec<u32> {
+    let kept: BTreeSet<u32> = report
+        .hidden_kept
+        .iter()
+        .filter(|k| k.kind == KeptKind::CoveredTextWidth)
+        .filter_map(|k| k.index)
+        .collect();
+    let covered: BTreeSet<u32> = report
+        .hidden_content
+        .iter()
+        .filter(|r| r.kind == RemovedKind::HiddenText && r.subtype.as_deref() == Some("covered"))
+        .filter_map(|r| r.index)
+        .collect();
+    covered.difference(&kept).copied().collect()
 }

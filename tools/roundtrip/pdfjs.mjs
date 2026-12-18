@@ -204,12 +204,16 @@ async function drawn(doc, index) {
   return context.getImageData(0, 0, width, height).data;
 }
 
-/** The pages of `doc` that don't look like those of the file at `path`, each with its share of differing pixels. */
-async function unlike(doc, path) {
+/**
+ * The pages of `doc` that don't look like those of the file at `path`, each with its share of differing pixels,
+ * but for the 0-based pages in `redrawn`, which look different by design.
+ */
+async function unlike(doc, path, redrawn) {
   const task = pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)), verbosity: 0 });
   const source = await task.promise;
   const found = [];
   for (let i = 1; i <= doc.numPages; i++) {
+    if (redrawn.includes(i - 1)) continue;
     const [got, want] = [await drawn(doc, i), await drawn(source, i)];
     let differing = got.length === want.length ? 0 : got.length / 4;
     for (let p = 0; p < Math.min(got.length, want.length); p += 4) {
@@ -323,7 +327,7 @@ for (const c of cases) {
       want.phrases = c.phrases;
     }
     if ((c.looks_like ?? null) !== null) {
-      got.unlike = await unlike(doc, c.looks_like);
+      got.unlike = await unlike(doc, c.looks_like, c.redrawn ?? []);
       want.unlike = [];
     }
     if (JSON.stringify(got) !== JSON.stringify(want)) {
