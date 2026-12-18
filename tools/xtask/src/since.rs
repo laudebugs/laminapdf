@@ -142,7 +142,7 @@ pub(crate) fn missing(doc: &Value) -> Vec<Missing> {
 
 /// The items only the redaction `cfg` may build (E12 plan §7): until the op is made public,
 /// no published crate's documentation may name them.
-const GATED: [&str; 2] = ["ApplyRedactions", "PlacedText"];
+const GATED: [&str; 1] = ["ApplyRedactions"];
 
 /// The first gated item a crate's rustdoc JSON names, if any.
 pub(crate) fn gated(doc: &Value) -> Option<&'static str> {

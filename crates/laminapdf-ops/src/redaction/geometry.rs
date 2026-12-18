@@ -140,7 +140,6 @@ pub(crate) fn flat(q: &Quad) -> bool {
 }
 
 /// The least and the greatest of `values`, `None` when there are none or one isn't finite.
-#[cfg(laminapdf_unstable_redaction)]
 pub(crate) fn span(values: impl IntoIterator<Item = f64>) -> Option<(f64, f64)> {
     let (lo, hi) = values
         .into_iter()

@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12q` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12c](../done/E12c-apply-content-removal.md) |
+| Depends on | [E12c](./E12c-apply-content-removal.md) |
 | ADRs | Follows [0022](../../decisions/0022-content-stream-editing.md) |
 | Branch | `feat/e12q-strip-covered-placeholder` |
 | PR title | `feat(sanitise): covered text leaves a fixed gap` |
-| Size | M (200–400) |
-| PR | — |
+| Size | L (400–800): grown from M when the owner decided the cover goes too |
+| PR | [#1161](https://github.com/laudebugs/laminapdf/pull/1161) |
 
 ## Goal
 
@@ -28,20 +28,21 @@
 
 - Ungate the placement primitive and the layout, keeping `ApplyRedactions` gated
 - Covered glyphs through the layout in `sanitise/hidden/page.rs`; the other flags keep `blanked`'s exact gap
+- The cover replaced by a box over each gap, where it is a plain filled shape over nothing that stays (the owner's call, 2026-12-18: a box as wide as the text tells its width too); elsewhere the exact gap, listed as `covered-text-width`
 
 **Out of scope** (and which todo covers it)
 
-- Ungating the op: [E12o](E12o-ungate-and-sdk.md)
+- Ungating the op: [E12o](../ready/E12o-ungate-and-sdk.md)
 
 ## Tasks
 
-- [ ] Ungate the primitive and the layout, and drop `PlacedText` from `GATED` in `tools/xtask/src/since.rs` once it is public
-- [ ] Covered text through it
-- [ ] Width-pair test: two files whose covered name differs in width strip to the same content
+- [x] Ungate the primitive and the layout, and drop `PlacedText` from `GATED` in `tools/xtask/src/since.rs` once it is public
+- [x] Covered text through it, the cover replaced or the exact gap listed
+- [x] Width-pair test: two files whose covered name differs in width strip to the same content
 
 ## Acceptance criteria
 
-- [ ] Covered text's width can't be read from what the strip leaves; the other kinds keep their places
+- [x] Covered text's width can't be read from what the strip leaves, or the report says it can; the other kinds keep their places
 
 ## Post-merge checks
 
@@ -61,8 +62,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
-- [ ] Work PR opened from a fresh worktree; **PR** field filled in
+- [x] Claimed: a small claim PR moved this file `ready/` → `ongoing/` on `main` (Status `ongoing`, links updated) before work started
+- [x] Work PR opened from a fresh worktree; **PR** field filled in
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked, board regenerated

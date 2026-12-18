@@ -1,6 +1,6 @@
-//! Redaction's text rewrite (E12 plan §3.2), behind `cfg(laminapdf_unstable_redaction)` until
-//! redaction is complete: a text object written again with every glyph it keeps drawn at an absolute place of the
-//! caller's choosing (its own `Tm`), and nothing that moved the pen kept (no `Td`, `TD`, `T*`,
+//! Redaction's text rewrite (E12 plan §3.2), which applying redactions and the hidden-content
+//! strip's covered text both use: a text object written again with every glyph it keeps drawn at
+//! an absolute place of the caller's choosing (its own `Tm`), and nothing that moved the pen kept (no `Td`, `TD`, `T*`,
 //! `TJ` number, `Tc` or `Tw`), so no number left in the object can encode the width of what
 //! went.
 
@@ -16,7 +16,7 @@ use crate::operator::Operator;
 
 /// How a text object is written again for a redaction ([`Removal::placed`](super::Removal)).
 ///
-/// Added in 0.9.0.
+/// Added in 0.10.0.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct PlacedText {
@@ -32,7 +32,7 @@ pub struct PlacedText {
 impl PlacedText {
     /// The glyphs `glyphs`, each drawn at its target or taken out.
     ///
-    /// Added in 0.9.0.
+    /// Added in 0.10.0.
     #[must_use]
     pub const fn new(glyphs: Vec<ShownGlyph>, targets: Vec<Option<[f64; 2]>>) -> Self {
         Self { glyphs, targets }
@@ -40,7 +40,7 @@ impl PlacedText {
 
     /// Every show operator of the object goes.
     ///
-    /// Added in 0.9.0.
+    /// Added in 0.10.0.
     #[must_use]
     pub const fn emptied() -> Self {
         Self {
@@ -63,7 +63,7 @@ impl ContentOps {
     /// [`NotEditable::ContentUnreadable`] when the object isn't a recorded text object, or its
     /// show operators' codes don't match `glyphs`.
     ///
-    /// Added in 0.9.0.
+    /// Added in 0.10.0.
     pub fn natural_advances(&self, id: ContentObjectId, glyphs: &[ShownGlyph]) -> Result<Vec<[f64; 2]>, NotEditable> {
         let object = self.object(id).ok_or(NotEditable::ContentUnreadable)?;
         if object.kind != ContentObjectKind::Text {

@@ -9,13 +9,11 @@ use laminapdf_content::ContentOps;
 use laminapdf_model::PointPt;
 use laminapdf_text::is_right_to_left;
 
-use super::super::Selector;
-use super::super::geometry::{bounds, overlaps, span};
+use super::super::geometry::{bounds, span};
 use super::layout::{self, Axes, Fate, LineGlyph, Segment, V, anchor, lay_out, segments};
-use super::overlay::OverlayBox;
-use super::written::shown;
-use super::{MarkQuad, Places, Split, Work, lines};
-use crate::annot::Redact;
+use super::overlay::{BoxLook, OverlayBox};
+use super::rewrite::shown;
+use super::{PageRead, Places, Split, Work, lines};
 use crate::error::{Error, Result};
 
 /// A segment of a line as its neighbours see it: the line's direction, and the segment's start
@@ -51,7 +49,7 @@ const OVERLAP: f64 = 0.5;
 pub(super) struct Relayout<'a> {
     ir: &'a ContentOps,
     text: &'a laminapdf_text::PageText,
-    selector: &'a Selector,
+    frame: &'a laminapdf_model::PageFrame,
     places: &'a Places,
     taken: &'a BTreeSet<usize>,
     work: &'a Work,
@@ -83,19 +81,8 @@ pub(super) struct Relayout<'a> {
 }
 
 /// The page-space box of an IR object's bounds.
-pub(super) fn rect(b: &laminapdf_model::RectPt) -> [f64; 4] {
+pub(crate) fn rect(b: &laminapdf_model::RectPt) -> [f64; 4] {
     [b.x0.get(), b.y0.get(), b.x1.get(), b.y1.get()]
-}
-
-/// What a page's layout reads: its IR, its text and selection, where each glyph is, and what
-/// the marks take.
-#[derive(Clone, Copy)]
-pub(super) struct PageRead<'a> {
-    pub(super) ir: &'a ContentOps,
-    pub(super) text: &'a laminapdf_text::PageText,
-    pub(super) selector: &'a Selector,
-    pub(super) places: &'a Places,
-    pub(super) taken: &'a BTreeSet<usize>,
 }
 
 impl<'a> Relayout<'a> {
@@ -105,18 +92,24 @@ impl<'a> Relayout<'a> {
         let PageRead {
             ir,
             text,
-            selector,
+            frame,
             places,
             taken,
+            skipped,
         } = read;
-        let objects = ir.objects().iter().filter_map(|o| Some((o.kind(), rect(&o.bounds()?))));
+        let objects = ir
+            .objects()
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| !skipped.contains(k))
+            .filter_map(|(_, o)| Some((o.kind(), rect(&o.bounds()?))));
         let images = objects
             .clone()
             .filter(|(kind, _)| *kind == laminapdf_content::ContentObjectKind::Image)
             .map(|(_, r)| r)
             .collect();
         let to_user = |x: f64, y: f64| {
-            let u = selector.frame.to_user_space(PointPt::from_points(x, y));
+            let u = frame.to_user_space(PointPt::from_points(x, y));
             [u.x, u.y]
         };
         let mut drawings: Vec<[V; 4]> = objects
@@ -137,7 +130,7 @@ impl<'a> Relayout<'a> {
         let mut relayout = Self {
             ir,
             text,
-            selector,
+            frame,
             places,
             taken,
             work,
@@ -173,7 +166,7 @@ impl<'a> Relayout<'a> {
 
     /// A page-space point in the page's default user space.
     fn user(&self, p: &PointPt) -> V {
-        let u = self.selector.frame.to_user_space(PointPt::new(p.x, p.y));
+        let u = self.frame.to_user_space(PointPt::new(p.x, p.y));
         [u.x, u.y]
     }
 
@@ -245,7 +238,7 @@ impl<'a> Relayout<'a> {
     }
 
     /// Lays out again every line that lost glyphs.
-    pub(super) fn run(&mut self, marks: &[Redact], quads: &[MarkQuad]) -> Result<()> {
+    pub(super) fn run(&mut self, look: &dyn Fn(usize) -> BoxLook) -> Result<()> {
         let lines: Vec<Vec<usize>> = self
             .lines
             .iter()
@@ -261,7 +254,7 @@ impl<'a> Relayout<'a> {
             let axes = Axes::of(&glyphs).ok_or_else(|| self.incomplete("a line under a mark can't be measured"))?;
             for segment in segments(&axes, glyphs) {
                 if segment.lost() {
-                    self.segment(&axes, &segment, marks, quads)?;
+                    self.segment(&axes, &segment, look)?;
                 }
             }
         }
@@ -316,7 +309,7 @@ impl<'a> Relayout<'a> {
     }
 
     /// Lays out one segment that lost glyphs, and boxes its gaps.
-    fn segment(&mut self, axes: &Axes, segment: &Segment, marks: &[Redact], quads: &[MarkQuad]) -> Result<()> {
+    fn segment(&mut self, axes: &Axes, segment: &Segment, look: &dyn Fn(usize) -> BoxLook) -> Result<()> {
         // Invisible text over a scan keeps its place: its gap is under the image (§3.1).
         if segment
             .glyphs
@@ -363,7 +356,7 @@ impl<'a> Relayout<'a> {
             let Some((lo, hi)) = self.up_span(axes, [gap.first]) else {
                 continue;
             };
-            let look = self.look_of(gap.first, marks, quads);
+            let BoxLook { mark, colour } = look(gap.first);
             self.boxes.push(OverlayBox {
                 corners: [
                     axes.at(gap.from, lo),
@@ -371,24 +364,11 @@ impl<'a> Relayout<'a> {
                     axes.at(gap.to, hi),
                     axes.at(gap.from, hi),
                 ],
-                look,
+                look: mark,
+                colour,
             });
         }
         Ok(())
-    }
-
-    /// The look of the mark that took glyph `g`: the first whose quads meet it, else the page's
-    /// first mark's.
-    fn look_of(&self, g: usize, marks: &[Redact], quads: &[MarkQuad]) -> crate::annot::RedactLook {
-        let page_quad = self.text.glyphs.get(g).map(|t| t.quad.map(|p| (p.x.get(), p.y.get())));
-        let mark = page_quad
-            .and_then(|q| quads.iter().find(|m| overlaps(&m.quad, &q)))
-            .map_or(0, |m| m.mark);
-        marks
-            .get(mark)
-            .or_else(|| marks.first())
-            .map(|m| m.look.clone())
-            .unwrap_or_default()
     }
 
     /// The segments of the lines just above and below `segment` that overlap it along its line,
@@ -431,7 +411,7 @@ impl<'a> Relayout<'a> {
             axes.at(-far, high),
         ];
         let page = corners.map(|[x, y]| {
-            let p = self.selector.frame.to_page(laminapdf_model::UserSpacePoint::new(x, y));
+            let p = self.frame.to_page(laminapdf_model::UserSpacePoint::new(x, y));
             (p.x.get(), p.y.get())
         });
         if let Some(band) = bounds(page.iter().copied()) {
