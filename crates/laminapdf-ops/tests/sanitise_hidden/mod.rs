@@ -10,6 +10,7 @@ use laminapdf_text::TextExtractor;
 
 use super::{file, sanitise, snapshot};
 
+mod covered;
 mod off_page;
 mod places;
 mod review1;
@@ -190,24 +191,6 @@ fn a_white_run_between_two_black_ones_goes_and_the_one_after_stays_in_place() {
             "{a:?} was {k:?}"
         );
     }
-}
-
-#[test]
-fn covered_words_inside_one_show_go_and_the_rest_of_the_line_keeps_its_place() {
-    let mut doc = page(
-        "BT /F1 12 Tf 72 700 Td (Pay John Smith now.) Tj ET 95 694 62 16 re f",
-        "",
-        "",
-        "",
-        &[],
-    );
-    let before = glyphs(&doc);
-    let report = strip(&mut doc);
-    assert!(has(&report, RemovedKind::HiddenText, "covered"));
-    let after = glyphs(&doc);
-    assert_eq!(after.iter().map(|g| g.0.as_str()).collect::<String>(), "Pay   now.");
-    let now = |gs: &[(String, f64, f64)]| gs.iter().rev().take(4).map(|g| g.1).collect::<Vec<_>>();
-    assert_eq!(now(&after), now(&before));
 }
 
 #[test]

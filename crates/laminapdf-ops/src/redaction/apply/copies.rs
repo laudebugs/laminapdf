@@ -25,8 +25,8 @@ use laminapdf_model::{BlendMode, Kind, LaminaPdfId, Matrix, PageFrame, UserSpace
 
 use super::super::SelectionWarning;
 use super::super::geometry::{overlaps, rect_quad};
-use super::layout::V;
-use super::{MarkQuad, Read, Work, lines, mark_quads, read};
+use super::super::relay::{V, lines};
+use super::{MarkQuad, Read, Work, mark_quads, read};
 use crate::annot::{Redact, RedactArea};
 use crate::error::{Error, Result};
 
@@ -119,7 +119,7 @@ pub(super) fn reached(
                 if let Some(b) = object.bounds()
                     && quads
                         .iter()
-                        .any(|m| overlaps(&rect_quad(super::relayout::rect(&b)), &m.quad))
+                        .any(|m| overlaps(&rect_quad(super::super::relay::rect(&b)), &m.quad))
                 {
                     forms.insert(index);
                 }
@@ -559,8 +559,8 @@ fn inside_box(frame: &PageFrame, bounds: Option<laminapdf_model::RectPt>, form: 
         return false;
     }
     let page = frame.rect_to_page(&form.bbox.transformed(to_user));
-    let [bx0, by0, bx1, by1] = super::relayout::rect(&page);
-    let [x0, y0, x1, y1] = super::relayout::rect(&bounds);
+    let [bx0, by0, bx1, by1] = super::super::relay::rect(&page);
+    let [x0, y0, x1, y1] = super::super::relay::rect(&bounds);
     x0 >= bx0 && y0 >= by0 && x1 <= bx1 && y1 <= by1
 }
 

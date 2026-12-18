@@ -16,6 +16,7 @@ use super::super::walk::Budget;
 use super::alternates::replacement_text;
 use super::{Layers, Place, Plan, delete, kind_name, marked_states, within, xobject_state};
 use crate::error::Result;
+use crate::redaction::relay::OverlayBox;
 
 /// Counts the operators the interpreter runs, nested forms included, for the budget.
 #[derive(Default)]
@@ -398,7 +399,7 @@ fn direct_fonts_plain(
 }
 
 /// The smallest rectangle around a glyph's quad.
-fn quad_box(quad: &laminapdf_text::Quad) -> RectPt {
+pub(super) fn quad_box(quad: &laminapdf_text::Quad) -> RectPt {
     let xs = quad.iter().map(|p| p.x.get());
     let ys = quad.iter().map(|p| p.y.get());
     RectPt::new(
@@ -466,19 +467,22 @@ fn read(
     Ok(Some((ir, hidden)))
 }
 
-/// A page as planned: its IR (recorded) and what the writer needs of the page.
+/// A page as planned: its IR (recorded), what the writer needs of the page, and the boxes to
+/// draw over the gaps covered text leaves.
 pub(super) struct Planned {
     pub(super) ir: ContentOps,
     pub(super) page: laminapdf_cos::Page,
     pub(super) id: laminapdf_model::PageId,
+    pub(super) boxes: Vec<OverlayBox>,
 }
 
 impl Planned {
-    fn new(ir: ContentOps, page: &laminapdf_model::Page<'_>) -> Self {
+    fn new(ir: ContentOps, page: &laminapdf_model::Page<'_>, boxes: Vec<OverlayBox>) -> Self {
         Self {
             ir,
             page: page.cos().clone(),
             id: page.id().clone(),
+            boxes,
         }
     }
 }
@@ -591,7 +595,10 @@ pub(super) fn plan_page(
     super::alternates::named_lists(doc, &ir, resources, &mut plan, place, clearable)?;
     tally.kept_text(&plan, &ir, &text, &owner);
     tally.list(&mut plan, place);
-    Ok((plan, Some(Planned::new(ir, &page))))
+    // Last, once the sweep and the tally have read the exact-gap removal it replaces.
+    let read = super::covered::Read::new(doc, &page, &ir, &hidden, &frame);
+    let boxes = super::covered::relay_covered(read, &mut plan, place, budget)?;
+    Ok((plan, Some(Planned::new(ir, &page, boxes))))
 }
 
 /// Plans the removal of what an off layer holds outside every object: a text show outside a

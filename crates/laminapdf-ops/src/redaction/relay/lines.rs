@@ -10,11 +10,11 @@ const BASELINE_SLACK: f64 = 0.4;
 
 /// A glyph as the grouping reads it: its origin, the direction it writes in and its size.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Placed {
-    pub(super) origin: V,
+pub(crate) struct Placed {
+    pub(crate) origin: V,
     /// How far it moved the pen (a vector); zero for a glyph with no advance.
-    pub(super) advance: V,
-    pub(super) size: f64,
+    pub(crate) advance: V,
+    pub(crate) size: f64,
 }
 
 /// The glyphs grouped into visual lines: by writing direction (to a thousandth), then by
@@ -25,7 +25,7 @@ pub(super) struct Placed {
 /// a heading lends no slack. A glyph with no advance takes the direction of the glyph before it
 /// in content order. Each line lists its glyphs in content order; the lines come in the order of
 /// their first glyph. Sorting makes the work `n log n` in the number of glyphs.
-pub(super) fn visual_lines(glyphs: &[Placed]) -> Vec<Vec<usize>> {
+pub(crate) fn visual_lines(glyphs: &[Placed]) -> Vec<Vec<usize>> {
     let mut direction = [1.0, 0.0];
     let mut keyed: Vec<((i64, i64), f64, usize)> = Vec::with_capacity(glyphs.len());
     for (index, glyph) in glyphs.iter().enumerate() {

@@ -11,7 +11,7 @@
 //! edge when a neighbour ends there, else its middle (centred, or not known).
 
 /// A point or a vector.
-pub(super) type V = [f64; 2];
+pub(crate) type V = [f64; 2];
 
 /// What happens to a glyph of a line that lost some.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

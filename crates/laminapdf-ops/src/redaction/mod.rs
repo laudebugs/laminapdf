@@ -10,6 +10,7 @@
 #[cfg(laminapdf_unstable_redaction)]
 mod apply;
 mod geometry;
+pub(crate) mod relay;
 mod select;
 mod terms;
 

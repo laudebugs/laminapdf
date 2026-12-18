@@ -309,6 +309,7 @@ const KEPT_KINDS: ReadonlySet<string> = new Set([
   "near-page-edge",
   "blended-text",
   "alternate-text-kept",
+  "covered-text-width",
 ]);
 
 /** Something hidden that stayed, in words: "Invisible text, 2 runs · page 1". */

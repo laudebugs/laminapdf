@@ -81,7 +81,6 @@ pub(super) struct Spacing {
 
 impl Spacing {
     /// The spacing a text state sets.
-    #[cfg(laminapdf_unstable_redaction)]
     pub(super) const fn of(text: &crate::state::TextState) -> Self {
         Self {
             size: text.font_size,

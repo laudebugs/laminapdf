@@ -34,6 +34,7 @@ use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
 use laminapdf_model::{OptionalContent, PageId, Visibility};
 
 mod alternates;
+mod covered;
 mod form_text;
 mod layers;
 mod page;
@@ -350,7 +351,12 @@ fn write_page(
     after: &mut Aftermath,
     budget: &Budget,
 ) -> Result<Option<PageId>> {
-    let page::Planned { mut ir, page, id } = planned;
+    let page::Planned {
+        mut ir,
+        page,
+        id,
+        boxes,
+    } = planned;
     let place = u32::try_from(index).ok();
     after.originals.append(&mut plan.originals);
     if plan.removal.is_empty() && plan.cleared_lists.is_empty() {
@@ -378,6 +384,10 @@ fn write_page(
     let prune = !crate::content::borrows_page_resources(doc, &page);
     let mut writer = PageContentWriter::new(doc.cos_mut().edit(), &page)?;
     writer.write_parts(&ir, &ir.encode())?;
+    if !boxes.is_empty() {
+        writer.wrap_existing()?;
+        writer.append(&crate::redaction::relay::overlay(&boxes, None))?;
+    }
     if prune {
         let named = ir.resource_names();
         plan.dropped.retain(|n| !named.contains(n));
@@ -441,7 +451,7 @@ fn strip_pages(
     after: &mut Aftermath,
     budget: &Budget,
 ) -> Result<BTreeSet<usize>> {
-    type Key = (Option<u32>, Option<u32>);
+    type Key = (KeptKind, Option<u32>, Option<u32>);
     let count = page_list(doc)?.len();
     let mut settled = BTreeSet::new();
     let mut unparsable = BTreeSet::new();
@@ -461,14 +471,16 @@ fn strip_pages(
                 out
             };
             for (index, mut plan, planned) in planned {
+                // What a pass lists about what it removed holds after the pass that removed it;
+                // the rest is what the last pass still finds.
                 let (carried, kept): (Vec<KeptItem>, Vec<KeptItem>) = std::mem::take(&mut plan.kept)
                     .into_iter()
-                    .partition(|k| k.kind == KeptKind::AlternateTextKept);
+                    .partition(|k| matches!(k.kind, KeptKind::AlternateTextKept | KeptKind::CoveredTextWidth));
                 for item in carried {
                     let slot = alternates
                         .entry(index)
                         .or_default()
-                        .entry((item.object, item.index))
+                        .entry((item.kind, item.object, item.index))
                         .or_insert_with(|| item.clone());
                     slot.count = slot.count.max(item.count);
                 }

@@ -1192,8 +1192,9 @@ export type KeptItem = KeptItemJs;
  * Why hidden content stayed: `"invisible-text"` (an OCR layer), `"clipped-text"`,
  * `"redaction-mark"`, `"hidden-text-in-form"`, `"undecided-layer"`, `"layer-in-use"`,
  * `"not-removable"`, `"unreadable-content"`, `"form-field"`, `"covered-by-annotation"`,
- * `"near-page-edge"`, `"blended-text"` or `"alternate-text-kept"` (replacement text the sanitise
- * couldn't clear, which could carry what it removed).
+ * `"near-page-edge"`, `"blended-text"`, `"alternate-text-kept"` (replacement text the sanitise
+ * couldn't clear, which could carry what it removed) or `"covered-text-width"` (covered text that
+ * went but left a gap as wide as it was, since its line couldn't be laid out again).
  *
  * @since 0.7.0
  */

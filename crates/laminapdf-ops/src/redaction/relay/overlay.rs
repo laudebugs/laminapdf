@@ -11,9 +11,9 @@ use crate::annot::RedactLook;
 /// A box to fill: its corners in the page's default user space, in order around it, and the
 /// look of the mark it comes from.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct OverlayBox {
-    pub(super) corners: [V; 4],
-    pub(super) look: RedactLook,
+pub(crate) struct OverlayBox {
+    pub(crate) corners: [V; 4],
+    pub(crate) look: RedactLook,
 }
 
 /// How many decimal places the overlay's numbers keep.
@@ -53,7 +53,7 @@ const CHARACTER: f64 = 0.55;
 
 /// The overlay stream for `boxes`, `font` naming Helvetica in the page's resources when any box
 /// has overlay text. Empty when there is nothing to draw.
-pub(super) fn overlay(boxes: &[OverlayBox], font: Option<&Name>) -> Vec<u8> {
+pub(crate) fn overlay(boxes: &[OverlayBox], font: Option<&Name>) -> Vec<u8> {
     if boxes.is_empty() {
         return Vec::new();
     }

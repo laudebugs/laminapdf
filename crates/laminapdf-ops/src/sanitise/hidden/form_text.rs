@@ -21,7 +21,7 @@ use laminapdf_extract::{ExtractError, HiddenGlyphs};
 use laminapdf_model::Visibility;
 use laminapdf_syntax::CancelToken;
 
-use super::super::report::{RemovedKind, SanitiseReport};
+use super::super::report::{KeptKind, RemovedKind, SanitiseReport};
 use super::super::walk::{self, Budget};
 use super::alternates::{self, Aftermath};
 use super::page;
@@ -621,6 +621,7 @@ fn plan_form(
     let Some(first) = with_states(form, states, number, 0) else {
         return Ok((None, true));
     };
+    let mut covered_gaps = 0;
     for object in form.ir.objects() {
         budget.charge()?;
         let id = object.id();
@@ -652,6 +653,9 @@ fn plan_form(
         } else {
             match encoders.encoded(doc, &text.glyphs, &used)? {
                 Some(shown) if first.glyph_refusal(id, &shown, &text.everywhere).is_none() => {
+                    // A form's text isn't laid out again (E12q), so covered text's gap keeps
+                    // its width.
+                    covered_gaps += usize::from(reasons.contains("covered"));
                     plan.removal.glyphs.insert(id, (shown, text.everywhere.clone()));
                     plan.items.insert(id, items);
                     // The sweep reads only each glyph's operator, not its number on a page.
@@ -667,6 +671,7 @@ fn plan_form(
     }
     // What stays is listed by the pages that hide it.
     plan.kept.clear();
+    plan.keep(KeptKind::CoveredTextWidth, place.holder, place.index, covered_gaps);
     if plan.removal.is_empty() {
         let kept = keeps(form, &plan);
         return Ok((None, kept));

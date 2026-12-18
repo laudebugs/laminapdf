@@ -137,6 +137,8 @@ The test that pins it: two fixtures that differ only in the redacted name's leng
 
 **The hidden-content strip ([#926](https://github.com/laudebugs/laminapdf/issues/926)).** Covered text is a failed redaction, the case this attack targets. So [E12q](../../todos/ongoing/E12q-strip-covered-placeholder.md) (split out of E12c) makes `StripHiddenContent` use the same placeholder for covered glyphs and keep the exact advance for off-layer, low-contrast and tiny text, where layout matters more than width.
 
+*As built (E12q, closes #926).* The line layout and the text rewrite moved out from behind the `cfg` into `redaction/relay/`, which both ops call; `ApplyRedactions` stays gated. The strip takes the covered glyphs of the page's own text objects through it once the page is planned. On 2026-12-18 the owner decided that the cover goes too: a box left as wide as the covered text would tell its width as well as the gap did. So when each cover is a path filled in a device colour, drawn after the text, over nothing that stays but a filled shape drawn before it that holds it whole, the strip deletes it and draws a box of its colour over each 2 em gap, as applying draws a mark's. Otherwise, or where the relayout refuses the line, the text goes with the exact gap and the page lists `covered-text-width`. Covered text inside a form keeps the exact gap, listed the same way.
+
 ### 3.3 The draw graph: copy on write and pruning (E12g)
 
 Removal happens in copies, and the originals must then become unreachable, or the full rewrite keeps them.

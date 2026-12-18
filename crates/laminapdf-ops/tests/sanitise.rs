@@ -259,9 +259,8 @@ fn the_page_text_and_the_internal_link_stay() {
     let d = doc.disclosure().unwrap();
     let links: Vec<&str> = d.annotations.iter().map(|a| a.subtype.as_str()).collect();
     assert_eq!(links, ["Link", "Link", "Widget", "Widget"]);
-    let page = doc.pages().unwrap();
-    let contents = page.get(0).unwrap().contents().unwrap();
-    assert_eq!(contents.len(), 1);
+    let text = hidden::lines(&doc);
+    assert!(text[0].iter().any(|l| l == "LAMINA-SENTINEL-7f3a"), "{text:?}");
     assert!(d.fields.iter().any(|f| f.name == "amount"));
 }
 

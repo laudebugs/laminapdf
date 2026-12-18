@@ -154,6 +154,11 @@ pub enum KeptKind {
     /// that the strip couldn't clear: a named property list shared through the resources, or a
     /// structure element of a form's content. `object` is the form or page.
     AlternateTextKept,
+    /// Covered text (a box painted over it, as a failed redaction leaves) that went but left a
+    /// gap as wide as it was, since its line couldn't be laid out again with the fixed 2 em gap
+    /// a redaction leaves: the gap's width can tell the text. `count` text objects on page
+    /// `index`.
+    CoveredTextWidth,
 }
 
 /// Something hidden that a sanitise kept, and why.

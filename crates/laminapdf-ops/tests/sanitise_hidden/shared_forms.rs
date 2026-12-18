@@ -231,6 +231,16 @@ fn covered_text_goes_only_when_every_page_covers_it() {
 }
 
 #[test]
+fn a_covered_word_inside_a_form_keeps_its_gap_and_is_listed() {
+    let line = "BT /F1 12 Tf 72 700 Td (Pay secret now) Tj ET";
+    let covered = "/Fm Do 0 g 95.5 694 34 16 re f";
+    let mut doc = drawing(&[(covered, ""), (covered, "")], &form("", line), &[]);
+    let report = strip(&mut doc);
+    assert!(has(&report, RemovedKind::HiddenText, "covered"), "{report:?}");
+    assert_eq!(kept(&report, KeptKind::CoveredTextWidth), 1, "{report:?}");
+}
+
+#[test]
 fn replacement_text_around_a_drawing_of_an_edited_form_goes() {
     let page = "/Span << /ActualText (secret) >> BDC /Fm Do EMC";
     let mut doc = drawing(&[(page, "")], &form("", WHITE), &[]);
