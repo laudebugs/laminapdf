@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | ID | `E12t` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [full-editor §E12](../../plans/full-editor.md#e12-redaction) |
 | Round / milestone | Editor phase 6 (E11–E17) — M9 Advanced |
-| Depends on | [E12p](../done/E12p-glyph-ink-boxes.md) |
+| Depends on | [E12p](./E12p-glyph-ink-boxes.md) |
 | ADRs | Follows [0022](../../decisions/0022-content-stream-editing.md), [0027](../../decisions/0027-coordinates-units-and-page-indexing.md) |
 | Branch | `feat/e12t-ink-boxes-std14-and-cff` |
 | PR title | `feat(text): ink boxes for the standard 14 and CFF programs` |
 | Size | M (200–400) |
-| PR | — |
+| PR | [#1162](https://github.com/laudebugs/laminapdf/pull/1162) |
 
 ## Goal
 
@@ -37,14 +37,14 @@ Finish #969: [E12p](../done/E12p-glyph-ink-boxes.md) fills `laminapdf_text::Glyp
 
 ## Tasks
 
-- [ ] AFM boxes for the standard 14
-- [ ] Programs the extractor doesn't read yet
-- [ ] A selection test per font kind where only the ink meets a mark (embedded TrueType too, moved from E12p)
-- [ ] `text-type0.pdf` and its apply test
+- [x] AFM boxes for the standard 14 (`tools/std14-gen` keeps each glyph's `B` box; `Standard14::glyph_box`)
+- [x] Programs the extractor doesn't read yet (`extract/font/program.rs`: read-fonts' Type 1 and CFF readers, already in the graph under skrifa; a `CIDFontType0` with an OpenType program is read too, through its CFF's charset)
+- [x] A selection test per font kind where only the ink meets a mark (embedded TrueType too, moved from E12p): `crates/laminapdf-ops/tests/redaction_ink.rs` over `text-ink.pdf` and `text-type0.pdf`; the extraction side in `crates/laminapdf-text/tests/ink.rs`
+- [x] `text-type0.pdf` and its apply test
 
 ## Acceptance criteria
 
-- [ ] An italic glyph whose ink reaches past its advance into a mark is taken, and one whose ink doesn't is not, for each font kind above
+- [x] An italic glyph whose ink reaches past its advance into a mark is taken, and one whose ink doesn't is not, for each font kind above
 - [ ] The base WebAssembly module stays within its size budget, or the budget change is recorded
 
 ## Post-merge checks
@@ -65,8 +65,8 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit
-- [ ] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code
+- [x] Claimed: the work PR, opened from a fresh worktree, moved this file `ready/` → `ongoing/` in its first commit
+- [x] The change follows the guidelines that apply to it: [maintainability](../../guidelines/maintainability.md) for code
 - [ ] `/code-review` process followed (findings and fixes recorded in commit messages; second review if > 6 findings)
 - [ ] CI green
-- [ ] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked
+- [x] This file moved `ongoing/` → `done/` in the work PR (Status `done`), links to it updated, plan to-dos ticked
