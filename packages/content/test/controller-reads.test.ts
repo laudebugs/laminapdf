@@ -60,6 +60,10 @@ async function world() {
   const reads = { added: [] as number[], drawn: [] as number[], urgent: [] as string[] };
   /** What the file drew on each page: nothing until a test says otherwise. */
   const drawn = new Map<number, PageObject[]>();
+  /** A read of what the file drew answers only once this does. */
+  const gate: { drawn?: Promise<void> } = {};
+  /** The lines of each page's own text: none until a test says otherwise. */
+  const lines = new Map<number, unknown[]>();
   const engine = {
     getState: () => ({
       pages: Array.from({ length: PAGES }, (_, page) => ({ id: `p${page}`, width: 612, height: 792 })),
@@ -74,9 +78,10 @@ async function world() {
     contentObjects: async (page: number, options?: ContentRead) => {
       reads.drawn.push(page);
       if (options?.urgent === true) reads.urgent.push(`drawn ${page}`);
+      await gate.drawn;
       return drawn.get(page) ?? [];
     },
-    textRuns: async () => [],
+    textRuns: async (page: number) => lines.get(page) ?? [],
     editInTextCopy: async () => undefined,
   };
   vi.stubGlobal("document", {
@@ -183,7 +188,21 @@ async function world() {
   };
   /** The history empties, as when the worker restarts and loses the edits. */
   const empty = () => follow(EMPTY);
-  return { controller, viewer, reads, objects, drawn, step, scrollTo, show, press, empty, reorderListeners };
+  return {
+    controller,
+    viewer,
+    reads,
+    objects,
+    drawn,
+    gate,
+    lines,
+    step,
+    scrollTo,
+    show,
+    press,
+    empty,
+    reorderListeners,
+  };
 }
 
 /** Everything queued has run. */
@@ -409,5 +428,51 @@ describe("a page scrolled far away", () => {
     await scrollTo(0);
 
     expect(controller.itemsOn(20)).toEqual([]);
+  });
+});
+
+describe("a press on a page still being read", () => {
+  it("doesn't take the line a double-click picked there once the read answers", async () => {
+    const { controller, objects, drawn, gate, lines, press } = await world();
+    objects.set(5, []);
+    drawn.set(5, [FILE_RECTANGLE]);
+    lines.set(5, [
+      {
+        run: { object: { ordinal: 0, hash: "v0" }, start: 0, end: 4 },
+        text: "line",
+        bounds: [200, 300, 400, 500],
+        fontName: "Helvetica",
+        fontSize: 12,
+        line: 0,
+      },
+    ]);
+    let answer = () => {};
+    gate.drawn = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+
+    press(5);
+    expect(await controller.text.doubleClick(5, { x: 306, y: 396 })).toBe(true);
+    answer();
+    await settled();
+
+    expect(controller.getState()).toMatchObject({ textTyping: { text: "line" }, picked: undefined });
+  });
+
+  it("selects nothing once the person has chosen a tool since", async () => {
+    const { controller, objects, drawn, gate, press } = await world();
+    objects.set(5, []);
+    drawn.set(5, [FILE_RECTANGLE]);
+    let answer = () => {};
+    gate.drawn = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+
+    press(5);
+    controller.useTool("edit-text");
+    answer();
+    await settled();
+
+    expect(controller.getState()).toMatchObject({ tool: "edit-text", picked: undefined });
   });
 });

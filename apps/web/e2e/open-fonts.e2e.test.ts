@@ -76,27 +76,33 @@ async function edit(
 /** The Paragraph inspector, for the lines of the page's own text. */
 const inspectorOf = (page: Page) => page.locator(".paper-content-inspector");
 
-/** Double-clicks the first line, again until the page's text has been read and the line is picked. */
+/** The box typed into for the first line. */
+const firstLineBox = (page: Page) => page.getByRole("textbox", { name: "Text on page 1, line 1, edit text" });
+
+/**
+ * Double-clicks the first line, once, and waits for its box: the double-click reads the page's
+ * text itself. A second try would be aimed while the inspector narrows the page, and could pick
+ * the line below.
+ */
 async function pickFirstLine(page: Page): Promise<void> {
-  const heading = inspectorOf(page).getByRole("heading", { name: "Paragraph" });
-  await expect
-    .poll(
-      async () => {
-        // The inspector, once open, narrows the page: where the line stands is read each time.
-        const box = await page.locator(PAGE).boundingBox();
-        if (box === null) throw new Error("page 1 isn't shown");
-        const scale = box.width / WIDTH;
-        await page.mouse.dblclick(box.x + FIRST_LINE.x * scale, box.y + FIRST_LINE.y * scale);
-        return heading.isVisible();
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+  // The switch to Edit moves the page, and until it ends the pointer meets nothing on it.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    const ending = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
+    await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
+  });
+  const box = await page.locator(PAGE).boundingBox();
+  if (box === null) throw new Error("page 1 isn't shown");
+  const scale = box.width / WIDTH;
+  await page.mouse.dblclick(box.x + FIRST_LINE.x * scale, box.y + FIRST_LINE.y * scale);
+  await firstLineBox(page).waitFor({ timeout: 30_000 });
 }
 
 /** Types `text` over the picked line and saves it with Enter. */
 async function retype(page: Page, text: string): Promise<void> {
-  const box = page.getByRole("textbox", { name: "Text on page 1, line 1, edit text" });
+  const box = firstLineBox(page);
   if (!(await box.isVisible())) await inspectorOf(page).getByRole("button", { name: "Edit text" }).click();
   await box.fill(text);
   await box.press("Enter");

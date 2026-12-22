@@ -327,6 +327,9 @@ export class ContentController {
       enqueue: (work) => this.#enqueue(work),
       changed: () => this.#textChanged(),
       clearOthers: () => {
+        // A line was picked (a double-click's, say): a press still waiting for a read is out of date,
+        // and what it would select drops the line and what was typed into it.
+        this.#asked += 1;
         this.#originals.clear();
         if (this.#state.selected !== undefined) this.#set({ selected: undefined });
       },
@@ -1787,13 +1790,16 @@ export class ContentController {
     // A page not read yet, or marked old: read it, then select what the press was on. The person
     // waits on these reads, so they don't wait for the page's tiles.
     if (!this.#items.has(page) || this.#stale.has(page)) {
+      const mine = this.#asked;
       void this.#refresh([page], URGENT_READ).then(async () => {
+        if (mine !== this.#asked) return;
         const found = this.#hit(page, point);
         if (found !== undefined) {
           this.select(page, found.id);
           return;
         }
         await this.#originals.read([page], URGENT_READ);
+        if (mine !== this.#asked) return;
         const original = hitOriginal(this.#originals.on(page), point);
         if (original !== undefined) this.#originals.choose(page, [original]);
       });
@@ -1804,7 +1810,9 @@ export class ContentController {
       this.select(0);
       if (this.#originals.has(page)) return this.#originals.down(page, point, event.shiftKey, event.altKey);
       // What the file drew is old: read it, then pick what the press was on.
+      const mine = this.#asked;
       void this.#originals.read([page], URGENT_READ).then(() => {
+        if (mine !== this.#asked) return;
         const original = hitOriginal(this.#originals.on(page), point, event.altKey);
         if (original !== undefined) this.#originals.choose(page, [original]);
       });
