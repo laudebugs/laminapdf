@@ -21,7 +21,7 @@ use laminapdf_extract::{ExtractError, HiddenGlyphs};
 use laminapdf_model::Visibility;
 use laminapdf_syntax::CancelToken;
 
-use super::super::report::{RemovedKind, SanitiseReport};
+use super::super::report::{KeptKind, RemovedKind, SanitiseReport};
 use super::super::walk::{self, Budget};
 use super::alternates::{self, Aftermath};
 use super::page;
@@ -621,6 +621,7 @@ fn plan_form(
     let Some(first) = with_states(form, states, number, 0) else {
         return Ok((None, true));
     };
+    let mut covered_gaps = 0;
     for object in form.ir.objects() {
         budget.charge()?;
         let id = object.id();
@@ -647,6 +648,9 @@ fn plan_form(
             .iter()
             .map(|r| place.item(RemovedKind::HiddenText, None, r))
             .collect();
+        // A form's text isn't laid out again, so covered text leaves a gap as wide as it was,
+        // in its own object or before the next one, which the producer placed after it.
+        covered_gaps += usize::from(reasons.contains("covered"));
         if text.everywhere.iter().all(|g| *g) {
             delete(&mut plan, &first, id, items, place, &mut staying);
         } else {
@@ -667,6 +671,7 @@ fn plan_form(
     }
     // What stays is listed by the pages that hide it.
     plan.kept.clear();
+    plan.keep(KeptKind::CoveredTextWidth, place.holder, place.index, covered_gaps);
     if plan.removal.is_empty() {
         let kept = keeps(form, &plan);
         return Ok((None, kept));

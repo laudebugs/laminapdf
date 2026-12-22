@@ -13,6 +13,7 @@ import {
   type CommandId,
   type ContinueReading,
   message,
+  newestReopenable,
   type Platform,
   type ReaderController,
   type ReaderState,
@@ -207,6 +208,26 @@ function useDocumentRow(engine: Engine, entries: readonly RecentFile[]): Documen
   return { originId: rowOf(entries, open ?? lastClosed, knownId), lastClosed, know };
 }
 
+/**
+ * `file.open-recent`, only while an entry other than the open document's (`held`) reopens without
+ * the picker: a link in every browser, a kept handle in Chromium. From the palette, with no entry
+ * named, it opens the newest such entry; an id the list lacks opens nothing.
+ */
+function openRecentAction(
+  entries: readonly RecentFile[],
+  held: RecentFile["id"] | undefined,
+  open: (entry: RecentFile) => void,
+): Recent["actions"] {
+  const newest = newestReopenable(entries.filter((entry) => entry.id !== held));
+  if (newest === undefined) return {};
+  return {
+    "file.open-recent": (id) => {
+      const entry = id === undefined ? newest : entries.find((e) => e.id === id);
+      if (entry !== undefined) open(entry);
+    },
+  };
+}
+
 /** Reopens `entry`: a link through its address, a local file from its kept handle or the picker. */
 async function reopen(entry: RecentFile, platform: Platform, reader: ReaderController) {
   // The address watcher opens it, asking first when a document with changes is open.
@@ -319,11 +340,8 @@ export function useRecent(
     actions: {
       "file.clear-recent": () => void clear(false).catch(reportError),
       "file.clear-reading-positions": forgetWithToast,
-      "file.open-recent": (id) => {
-        // From the palette, with no entry named: the newest. An id the list lacks opens nothing.
-        const entry = id === undefined ? entries[0] : entries.find((e) => e.id === id);
-        if (entry !== undefined) open(entry);
-      },
+      // The open document's own entry would reopen what is already open: nothing to do.
+      ...openRecentAction(entries, state.phase === "empty" ? undefined : originId, open),
     },
   };
 }

@@ -113,7 +113,8 @@ function fileOpenCommands(): AnyCommand[] {
       title: title("file.open-recent"),
       group: "file",
       icon: "clock",
-      requires: "canReopenRecent",
+      // No capability: a link reopens by its address in every browser. The shell gives the
+      // handler while its list holds an entry that reopens without the picker.
       home: ["home", "file-menu"],
     }),
     delegated({ id: "file.clear-recent", title: title("file.clear-recent"), group: "file", home: ["home"] }),

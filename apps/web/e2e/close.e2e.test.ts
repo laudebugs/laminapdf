@@ -3,7 +3,8 @@
 // with focus on its heading, "Closed {name}" said, the window title back to the app's name and the
 // file first in Recent. A document with unsaved changes asks first on every route, the address
 // included: taking `#url=` out of it shows the unsaved-changes dialog, Cancel keeps the document
-// and puts the link back in the address, and Don't save closes. Closing switches the whole window in
+// and puts the link back in the address, and Don't save closes. A new link the dialog keeps out
+// (Cancel) leaves the address naming the open document, so choosing the link again asks again. Closing switches the whole window in
 // one frame: the top bar and the canvas change together, and the home screen, opaque over what it
 // covers, lands in its place without a jump.
 
@@ -83,6 +84,7 @@ describe(`closing a document in ${BROWSER}`, () => {
       "links-and-outlines.pdf",
       readFileSync(new URL("../../../fixtures/golden/links-and-outlines.pdf", import.meta.url)),
     );
+    host.add("hello.pdf", readFileSync(new URL("hello.pdf", CORPUS)));
   });
 
   afterAll(async () => {
@@ -229,6 +231,32 @@ describe(`closing a document in ${BROWSER}`, () => {
     await ask.getByRole("button", { name: "Don't save" }).click();
     await home(page, "links-and-outlines.pdf");
     expect(await page.evaluate(() => location.hash)).toBe("");
+    await page.close();
+  });
+
+  it("keeps the open document's link in the address when Cancel keeps a new link out", async () => {
+    const url = `${host.origin}/cors/ranges/links-and-outlines.pdf`;
+    const other = `#url=${encodeURIComponent(`${host.origin}/cors/ranges/hello.pdf`)}`;
+    const watched = await load(browser, origin, `/#url=${encodeURIComponent(url)}`, undefined, {
+      ignoreHTTPSErrors: true,
+      home: false,
+      viewport: { width: 1280, height: 800 },
+    });
+    const { page } = watched;
+    await stuck(watched, "opening the #url= link", () => page.locator(".web-viewer canvas").first().waitFor());
+    await fromMore(page, "Rotate page right", "Pages");
+    await recorded(page);
+    const ask = page.getByRole("alertdialog", { name: "Save changes to links-and-outlines.pdf?" });
+    for (let time = 0; time < 2; time += 1) {
+      await page.evaluate((hash) => {
+        location.hash = hash;
+      }, other);
+      await stuck(watched, "asking before the new link opens", () =>
+        ask.getByRole("button", { name: "Cancel" }).click(),
+      );
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#url=${encodeURIComponent(url)}`);
+    }
+    expect(await page.locator(".paper-top-bar-save-state").textContent()).toBe("1 unsaved change");
     await page.close();
   });
 });

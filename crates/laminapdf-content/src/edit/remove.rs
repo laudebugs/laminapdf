@@ -47,8 +47,7 @@ pub struct Removal {
     /// Objects after the first of them that inherit character or word spacing set it again
     /// themselves, since a rewritten object leaves both at 0.
     ///
-    /// Added in 0.9.0.
-    #[cfg(laminapdf_unstable_redaction)]
+    /// Added in 0.10.0.
     pub placed: BTreeMap<ContentObjectId, super::PlacedText>,
 }
 
@@ -71,18 +70,8 @@ impl Removal {
             && self.sequences.is_empty()
             && self.operators.is_empty()
             && self.cleared.is_empty()
-            && placed_empty(self)
+            && self.placed.is_empty()
     }
-}
-
-#[cfg(laminapdf_unstable_redaction)]
-fn placed_empty(removal: &Removal) -> bool {
-    removal.placed.is_empty()
-}
-
-#[cfg(not(laminapdf_unstable_redaction))]
-const fn placed_empty(_: &Removal) -> bool {
-    true
 }
 
 /// Whether the keyword paints the current path (§8.5.3).
@@ -113,6 +102,15 @@ impl ContentOps {
     #[must_use]
     pub fn glyph_refusal(&self, id: ContentObjectId, glyphs: &[ShownGlyph], gone: &[bool]) -> Option<NotEditable> {
         self.blanked(id, glyphs, gone, &BTreeSet::new(), &BTreeMap::new()).err()
+    }
+
+    /// Why [`ContentOps::remove_content`] would leave the text object as it is when asked to
+    /// write it again as `placed` (see [`Removal::placed`]), or `None` when it can.
+    ///
+    /// Added in 0.10.0.
+    #[must_use]
+    pub fn placed_refusal(&self, id: ContentObjectId, placed: &super::PlacedText) -> Option<NotEditable> {
+        self.placed_text(id, placed, &BTreeSet::new(), &BTreeMap::new()).err()
     }
 
     /// The `BDC`s of `removal`'s cleared sequences, written again without the replacement
@@ -294,7 +292,6 @@ impl ContentOps {
 /// A redaction's edits (`removal.placed`): each placed text object written again, or listed in
 /// `refused` with the reason, and the objects after them that set their character and word
 /// spacing again. `marked` is the marked-content operators that go and those written again.
-#[cfg(laminapdf_unstable_redaction)]
 fn redaction_splices(
     ir: &ContentOps,
     removal: &Removal,
@@ -340,16 +337,6 @@ fn redaction_splices(
             });
         }
     }
-}
-
-#[cfg(not(laminapdf_unstable_redaction))]
-const fn redaction_splices(
-    _: &ContentOps,
-    _: &Removal,
-    _: (&BTreeSet<usize>, &BTreeMap<usize, ContentOp>),
-    _: &mut Vec<Splice>,
-    _: &mut Vec<(ContentObjectId, NotEditable)>,
-) {
 }
 
 #[cfg(test)]

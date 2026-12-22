@@ -1,0 +1,21 @@
+# cargo-about (pinned in tools/xtask/src/doctor.rs): the third-party notices @laminapdf/wasm ships
+# for the Rust crates compiled into its .wasm modules, written by `cargo xtask publish npm-pack`
+# (#1138). The same licences deny.toml allows; cargo-deny is the check, this only lists what the
+# modules contain.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+]
+# Only what ships in the modules: no dev- or build-only dependencies, and only the WebAssembly target.
+ignore-dev-dependencies = true
+ignore-build-dependencies = true
+targets = ["wasm32-unknown-unknown"]

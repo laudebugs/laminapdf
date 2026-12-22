@@ -3,17 +3,29 @@
 //! and writing its `/OverlayText` in Helvetica, once or (`/Repeat`) across the box. Another
 //! tool's `/RO` form is never drawn: it can hold anything.
 
+use laminapdf_content::PaintColour;
 use laminapdf_syntax::{Name, Object, PdfString};
 
 use super::layout::V;
 use crate::annot::RedactLook;
 
-/// A box to fill: its corners in the page's default user space, in order around it, and the
-/// look of the mark it comes from.
+/// A box to fill: its corners in the page's default user space, in order around it, and how
+/// it is filled.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct OverlayBox {
-    pub(super) corners: [V; 4],
-    pub(super) look: RedactLook,
+pub(crate) struct OverlayBox {
+    pub(crate) corners: [V; 4],
+    pub(crate) look: RedactLook,
+    /// A colour filling it in place of `look`'s: a cover's own, in its own colour space, for
+    /// the hidden-content strip, so a gray or CMYK page gains no RGB.
+    pub(crate) colour: Option<PaintColour>,
+}
+
+/// How a box over a gap is filled: the look of the mark that took the gap's first glyph, or the
+/// cover the strip replaces there, with its colour.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct BoxLook {
+    pub(crate) mark: RedactLook,
+    pub(crate) colour: Option<PaintColour>,
 }
 
 /// How many decimal places the overlay's numbers keep.
@@ -53,15 +65,13 @@ const CHARACTER: f64 = 0.55;
 
 /// The overlay stream for `boxes`, `font` naming Helvetica in the page's resources when any box
 /// has overlay text. Empty when there is nothing to draw.
-pub(super) fn overlay(boxes: &[OverlayBox], font: Option<&Name>) -> Vec<u8> {
+pub(crate) fn overlay(boxes: &[OverlayBox], font: Option<&Name>) -> Vec<u8> {
     if boxes.is_empty() {
         return Vec::new();
     }
     let mut out = b"/Artifact BMC\nq\n".to_vec();
     for b in boxes {
-        let channel = |v: u8| n(f64::from(v) / 255.0);
-        let fill = b.look.fill;
-        line(&mut out, &[channel(fill.r), channel(fill.g), channel(fill.b)], "rg");
+        fill(&mut out, b);
         path(&mut out, &b.corners);
         line(&mut out, &[], "f");
         if let (Some(text), Some(font)) = (b.look.overlay_text.as_deref(), font) {
@@ -70,6 +80,20 @@ pub(super) fn overlay(boxes: &[OverlayBox], font: Option<&Name>) -> Vec<u8> {
     }
     out.extend_from_slice(b"Q\nEMC\n");
     out
+}
+
+/// Sets the box's fill colour: its own colour when it has one, else its look's RGB.
+fn fill(out: &mut Vec<u8>, overlay_box: &OverlayBox) {
+    match overlay_box.colour {
+        Some(PaintColour::Gray(g)) => line(out, &[n(g)], "g"),
+        Some(PaintColour::Rgb(r, g, bl)) => line(out, &[n(r), n(g), n(bl)], "rg"),
+        Some(PaintColour::Cmyk(c, m, y, k)) => line(out, &[n(c), n(m), n(y), n(k)], "k"),
+        _ => {
+            let channel = |v: u8| n(f64::from(v) / 255.0);
+            let fill = overlay_box.look.fill;
+            line(out, &[channel(fill.r), channel(fill.g), channel(fill.b)], "rg");
+        }
+    }
 }
 
 /// The box's outline as a closed path.
@@ -147,6 +171,7 @@ mod tests {
         let boxes = [OverlayBox {
             corners: [[10.0, 20.0], [30.0, 20.0], [30.0, 32.0], [10.0, 32.0]],
             look: look(None, false),
+            colour: None,
         }];
         let bytes = String::from_utf8(overlay(&boxes, None)).unwrap_or_default();
         assert_eq!(
@@ -160,12 +185,24 @@ mod tests {
         let boxes = [OverlayBox {
             corners: [[0.0, 0.0], [200.0, 0.0], [200.0, 10.0], [0.0, 10.0]],
             look: look(Some("Redacted é"), true),
+            colour: None,
         }];
         let font = Name::new("Ft1");
         let bytes = String::from_utf8(overlay(&boxes, Some(&font))).unwrap_or_default();
         assert!(bytes.contains("1 g\nBT\n/Ft1 7 Tf\n"), "{bytes}");
         assert!(bytes.contains("(Redacted ? Redacted ?"), "{bytes}");
         assert!(bytes.contains("W n\n"), "{bytes}");
+    }
+
+    #[test]
+    fn a_box_of_its_own_colour_keeps_that_colour_space() {
+        let boxes = [OverlayBox {
+            corners: [[10.0, 20.0], [30.0, 20.0], [30.0, 32.0], [10.0, 32.0]],
+            look: look(None, false),
+            colour: Some(PaintColour::Cmyk(0.0, 0.0, 0.0, 1.0)),
+        }];
+        let bytes = String::from_utf8(overlay(&boxes, None)).unwrap_or_default();
+        assert!(bytes.contains("q\n0 0 0 1 k\n10 20 m\n"), "{bytes}");
     }
 
     #[test]

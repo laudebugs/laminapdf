@@ -10,7 +10,7 @@
 
 use std::io::{self, PipeReader, PipeWriter};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -46,20 +46,45 @@ pub enum Mode {
 /// The password of the fake's encrypted documents.
 pub const PASSWORD: &str = "secret";
 
+/// Whether engines that crash after `Ready` may begin to: shared by a spawner's clones.
+type Gate = Arc<(Mutex<bool>, Condvar)>;
+
 /// Starts fake engines in one [`Mode`] and counts them.
 #[derive(Debug, Clone)]
 pub struct FakeSpawner {
     mode: Mode,
     spawns: Arc<AtomicU32>,
+    gate: Gate,
 }
 
 impl FakeSpawner {
     /// Fakes in `mode`.
     pub fn new(mode: Mode) -> Self {
+        Self::with_gate(mode, true)
+    }
+
+    /// Fakes in `mode` whose crash after `Ready` ([`Mode::CrashAfterReady`],
+    /// [`Mode::PanicAfterReady`]) waits for [`release`](Self::release), beating meanwhile so the
+    /// watchdog leaves it alone. A test releases them once `Supervisor::start` has returned, so the
+    /// first engine dies installed however slow the machine, and the crash is never the start's
+    /// failure.
+    pub fn held(mode: Mode) -> Self {
+        Self::with_gate(mode, false)
+    }
+
+    fn with_gate(mode: Mode, open: bool) -> Self {
         Self {
             mode,
             spawns: Arc::new(AtomicU32::new(0)),
+            gate: Arc::new((Mutex::new(open), Condvar::new())),
         }
+    }
+
+    /// Lets held engines crash, now and from then on.
+    pub fn release(&self) {
+        let (open, opened) = &*self.gate;
+        *lock(open) = true;
+        opened.notify_all();
     }
 
     /// How many engines it has started; shared by its clones.
@@ -98,7 +123,8 @@ impl Spawner for FakeSpawner {
         let out: SharedOut = Arc::new(Mutex::new(Some(stdout_w)));
         let mode = self.mode;
         let engine_out = Arc::clone(&out);
-        thread::spawn(move || fake_engine(mode, pid, stdin_r, &engine_out));
+        let gate = Arc::clone(&self.gate);
+        thread::spawn(move || fake_engine(mode, pid, stdin_r, &engine_out, &gate));
         Ok(Spawned {
             stdin: Box::new(stdin_w),
             stdout: Box::new(stdout_r),
@@ -118,8 +144,21 @@ fn send_with(out: &SharedOut, msg: &FromEngine, payload: &[u8]) -> bool {
     lock(out).as_mut().is_some_and(|w| write_frame(w, msg, payload).is_ok())
 }
 
+/// Waits until `gate` is open, beating every 20 ms as a healthy engine does, so the supervisor's
+/// watchdog has no reason to kill a held engine however long the test holds it.
+fn pass(gate: &Gate, out: &SharedOut) {
+    let (open, opened) = &**gate;
+    let mut is_open = lock(open);
+    while !*is_open {
+        send(out, &FromEngine::Heartbeat);
+        is_open = opened
+            .wait_timeout(is_open, Duration::from_millis(20))
+            .map_or_else(|poisoned| poisoned.into_inner().0, |(guard, _)| guard);
+    }
+}
+
 /// Speaks the protocol: `Ready`, then one answer per request.
-fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
+fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut, gate: &Gate) {
     if !matches!(
         read_frame::<_, ToEngine>(&mut stdin, MAX_FRAME),
         Ok((ToEngine::Hello { .. }, _))
@@ -140,11 +179,13 @@ fn fake_engine(mode: Mode, pid: u32, mut stdin: PipeReader, out: &SharedOut) {
             return;
         }
         Mode::CrashAfterReady => {
+            pass(gate, out);
             thread::sleep(Duration::from_millis(30));
             lock(out).take();
             return;
         }
         Mode::PanicAfterReady => {
+            pass(gate, out);
             thread::sleep(Duration::from_millis(30));
             send(out, &FromEngine::Panic(Box::new(fake_panic())));
             lock(out).take();
