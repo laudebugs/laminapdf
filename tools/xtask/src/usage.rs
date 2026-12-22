@@ -251,7 +251,7 @@ tasks:
   scaling           nightly: release-mode #[ignore]d tests (scaling ratios); one retry, reported as flaky
   bench [--quick] [--history <dir> [--runner <label>] [--record]]
                     nightly: criterion benches; with --history, flag >10% regressions (never fails)
-  pdf-runtimes [node|chromium|firefox|webkit|deno|bun|workerd]… [--suites <name,…>] [--label <name>] [--history <dir> --runner <label> --record]
+  pdf-runtimes [node|chromium|firefox|webkit|deno|bun|workerd]… [--suites <name,…>] [--skip-suites <name,…>] [--label <name>] [--history <dir> --runner <label> --record]
                     @laminapdf/sdk's example suite in each runtime (default: all; needs `wasm` first;
                     installs the Playwright browsers it runs): byte-identical to the goldens, with
                     the timings and WebAssembly memory against pdf-library §4 in the job summary;

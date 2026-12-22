@@ -22,7 +22,7 @@
 #   pdf-runtimes  @laminapdf/sdk's example suite in Node, Chromium, Firefox, WebKit, Deno, Bun and
 #                 workerd, its timings and WebAssembly memory recorded in the benchmark history
 #                 (`cargo xtask pdf-runtimes --record`; todo B6c); never a regression issue;
-#                 over the `wasm` job's build, made once on Linux for both legs
+#                 over the `wasm` job's build, made once on Linux for every leg
 #   links         every external URL in the tracked Markdown answers, with retries, a per-host
 #                 rate limit and an allowlist (`cargo xtask docs-links --external`; todo X3c)
 #   render-diff   every page (the first 20 per file) of the external corpus by laminapdf-render's
@@ -524,8 +524,9 @@ jobs:
       flaky: ${{ steps.runtimes.outputs.flaky }}
     # WebKit on macOS (closest to Safari); every other runtime on Linux, Firefox in a leg of its own:
     # with Chromium's and Firefox's web e2e suites (about 20 minutes each) in one leg, it ran past
-    # its 60 minutes and Deno, Bun and workerd never ran. Each leg records its timings under its
-    # group; bench-history retries a push another leg beat.
+    # its 60 minutes and Deno, Bun and workerd never ran. WebKit has two legs for the same limit:
+    # the reader's e2e suite alone takes 35 minutes or more there. Each leg records its timings
+    # under its group; bench-history retries a push another leg beat.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -547,6 +548,13 @@ jobs:
           - name: WebKit
             group: webkit
             runtimes: webkit
+            suite_args: --skip-suites web
+            runner: macos-15
+            label: github-hosted/macos-15-arm64
+          - name: WebKit, the reader
+            group: webkit-reader
+            runtimes: webkit
+            suite_args: --suites web
             runner: macos-15
             label: github-hosted/macos-15-arm64
     permissions:
@@ -592,14 +600,15 @@ jobs:
           RUNTIMES: ${{ matrix.runtimes }}
           LABEL: ${{ matrix.label }}
           GROUP: ${{ matrix.group }}
+          SUITE_ARGS: ${{ matrix.suite_args }}
         run: |
-          # shellcheck disable=SC2086 # one argument per runtime
+          # shellcheck disable=SC2086 # one argument per runtime and per suite flag
           # --label keeps the two groups' files apart when the proof job downloads both:
           # runtimes-<group>.json and measurements-<group>.json.
           if [ "$RECORD" = true ]; then
-            cargo xtask pdf-runtimes $RUNTIMES --label "$GROUP" --history "$HISTORY" --runner "$LABEL" --record
+            cargo xtask pdf-runtimes $RUNTIMES $SUITE_ARGS --label "$GROUP" --history "$HISTORY" --runner "$LABEL" --record
           else
-            cargo xtask pdf-runtimes $RUNTIMES --label "$GROUP"
+            cargo xtask pdf-runtimes $RUNTIMES $SUITE_ARGS --label "$GROUP"
           fi
       # Also after a failed run: the runtimes that passed were recorded (the action does nothing
       # when no record was added).
