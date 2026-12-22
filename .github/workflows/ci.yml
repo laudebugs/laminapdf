@@ -318,8 +318,9 @@ jobs:
     # take 22 to 25 minutes on a good run and hit the old 30 minute limit on a slow runner (every
     # test they had run passing, on a change that only touched lockfiles), so they get 40.
     # WebKit then took 41 minutes, and Edit mode's cost test (a 30-page scroll, twice) took it past
-    # 45 with every test passing, so it gets 55.
-    timeout-minutes: ${{ matrix.group == 'webkit' && 55 || matrix.group == 'servers' && 30 || 40 }}
+    # 45 with every test passing, so it got 55. The reader's suite alone then passed 35 minutes,
+    # and a leg that runs every suite was cancelled at 55, so it gets 75.
+    timeout-minutes: ${{ matrix.group == 'webkit' && 75 || matrix.group == 'servers' && 30 || 40 }}
     strategy:
       fail-fast: false
       matrix:

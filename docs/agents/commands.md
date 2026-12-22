@@ -66,7 +66,7 @@ cargo xtask wasm             # build the wasm32 crates with the `wasm-release` p
                              #   (tsc, typecheck, Vitest in Node (`node` and `small-memory` projects) and Vite, publint, attw --pack)
 cargo xtask size             # raw/gzip/brotli of each module, min+gzip glue and @laminapdf/sdk's JS; fails above packages/wasm/size-budgets.json
                              #   (ADR 0016 §6), writes target/size-report.json, twiggy diff on > 5 % growth
-cargo xtask pdf-runtimes [node|chromium|firefox|webkit|deno|bun|workerd]… [--suites <name,…>] [--label <name>]  # @laminapdf/sdk's example suite per runtime (default
+cargo xtask pdf-runtimes [node|chromium|firefox|webkit|deno|bun|workerd]… [--suites <name,…>] [--skip-suites <name,…>] [--label <name>]  # @laminapdf/sdk's example suite per runtime (default
                              #   all; after `wasm`): byte-identical to the goldens; hello, invoice, invoice-from-json and report timings and WebAssembly memory
                              #   vs pdf-library §4 in the job summary (recorded, not asserted); `node` is the one on PATH;
                              #   Deno, Bun, wrangler and Playwright are dev deps (`playwright install` runs first); a browser

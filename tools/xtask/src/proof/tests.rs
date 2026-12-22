@@ -133,6 +133,12 @@ fn everything_else(root: &Path, night: &Night) {
         "target/xtask/pdf-runtimes/runtimes-webkit.json",
         &json!({"passed": ["webkit"], "failed": []}),
     );
+    // WebKit's second leg: the runtime is listed once.
+    write(
+        root,
+        "target/xtask/pdf-runtimes/runtimes-webkit-reader.json",
+        &json!({"passed": ["webkit"], "failed": []}),
+    );
 }
 
 fn run_info() -> Run {

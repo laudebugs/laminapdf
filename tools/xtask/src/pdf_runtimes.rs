@@ -50,7 +50,7 @@ const HELLO_TARGET_MS: f64 = 5.0;
 const REPORT_TARGET_MS: f64 = 500.0;
 const WORKER_MEMORY_TARGET_BYTES: f64 = 64.0 * 1024.0 * 1024.0;
 
-const USAGE: &str = "usage: cargo xtask pdf-runtimes [node|chromium|firefox|webkit|deno|bun|workerd]… [--suites <name,…>] [--label <name>] [--history <dir> --runner <label> --record]";
+const USAGE: &str = "usage: cargo xtask pdf-runtimes [node|chromium|firefox|webkit|deno|bun|workerd]… [--suites <name,…>] [--skip-suites <name,…>] [--label <name>] [--history <dir> --runner <label> --record]";
 
 /// What `cargo xtask pdf-runtimes` was asked to do; the default runs every runtime, recording nothing.
 #[derive(Debug, PartialEq, Eq)]
@@ -77,14 +77,14 @@ fn all_suites() -> Vec<&'static str> {
     crate::changes::suites::SUITES.iter().map(|s| s.name).collect()
 }
 
-/// The suites `list` names (comma-separated), in [`all_suites`]' order.
+/// The suites `list` names for `--suites` or `--skip-suites` (comma-separated), in [`all_suites`]' order.
 fn parse_suites(list: &str) -> Result<Vec<&'static str>> {
     let mut asked = Vec::new();
     for name in list.split(',').filter(|n| !n.is_empty()) {
         asked.push(crate::changes::suites::by_name(name)?.name);
     }
     if asked.is_empty() {
-        bail!("--suites names no suite; {USAGE}");
+        bail!("the list of suites {list:?} names no suite; {USAGE}");
     }
     Ok(all_suites().into_iter().filter(|s| asked.contains(s)).collect())
 }
@@ -107,6 +107,7 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Args> {
         ..Args::default()
     };
     let mut record = false;
+    let mut skipped = Vec::new();
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -114,6 +115,7 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Args> {
             "--history" => parsed.history = Some(rest.next().context(USAGE)?.clone()),
             "--runner" => parsed.runner = Some(rest.next().context(USAGE)?.clone()),
             "--suites" => parsed.suites = parse_suites(rest.next().context(USAGE)?)?,
+            "--skip-suites" => skipped = parse_suites(rest.next().context(USAGE)?)?,
             "--label" => {
                 let label = rest.next().context(USAGE)?;
                 // Not starting with '-', so `--label --record` can't take the flag as the label.
@@ -143,6 +145,8 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Args> {
     if parsed.runtimes.is_empty() {
         parsed.runtimes = RUNTIMES.to_vec();
     }
+    // Applied last, so it holds whichever side of `--suites` it was given on.
+    parsed.suites.retain(|suite| !skipped.contains(suite));
     Ok(parsed)
 }
 
@@ -330,8 +334,9 @@ const PACKAGE_LIMIT: Duration = Duration::from_mins(10);
 
 /// How long an e2e suite may run: the slowest took 12.5 minutes (the reader's, in `WebKit`) until
 /// the editor's specs were added; on 2026-11-28 it ran past 20 minutes on a macOS runner with its
-/// tests passing, was stopped and run again, and the job's limit cancelled it.
-const E2E_LIMIT: Duration = Duration::from_mins(35);
+/// tests passing, was stopped and run again, and the job's limit cancelled it. On 2026-12-18 it
+/// was stopped the same way at 35 minutes, with 59 of its 66 files passed.
+const E2E_LIMIT: Duration = Duration::from_mins(45);
 
 /// Runs `pnpm <args>` as a suite (a runtime's examples, a package's browser tests, an e2e suite),
 /// stopped with every process it started, a browser included, once it runs past `limit`; returns
@@ -761,6 +766,34 @@ mod tests {
                 .suites,
             ["examples", "ui", "site"]
         );
+    }
+
+    #[test]
+    fn parse_args_should_drop_the_suites_to_skip_from_the_ones_it_runs() {
+        let run = |line: &[&str]| parse_args(&args(line)).unwrap().suites;
+        assert_eq!(run(&["--suites", "web,ui", "--skip-suites", "web"]), ["ui"]);
+        assert_eq!(run(&["--skip-suites", "web", "--suites", "web,ui"]), ["ui"]);
+        assert!(!run(&["--skip-suites", "web"]).contains(&"web"));
+        assert!(parse_args(&args(&["--skip-suites", "gallery"])).is_err());
+    }
+
+    #[test]
+    fn the_nightlys_webkit_legs_should_run_every_suite_once_between_them() {
+        // Each leg of the nightly's matrix that runs WebKit gives its suites in `suite_args:`.
+        const NIGHTLY: &str = include_str!("../../../.github/workflows/nightly.yml");
+        let mut run: Vec<&str> = NIGHTLY
+            .split("\n          - name: ")
+            .filter(|leg| leg.lines().any(|l| l.trim() == "runtimes: webkit"))
+            .flat_map(|leg| {
+                let line = leg.lines().find_map(|l| l.trim().strip_prefix("suite_args: "));
+                let words: Vec<String> = line.unwrap().split(' ').map(str::to_owned).collect();
+                parse_args(&words).unwrap().suites
+            })
+            .collect();
+        run.sort_unstable();
+        let mut every = all_suites();
+        every.sort_unstable();
+        assert_eq!(run, every);
     }
 
     #[test]
