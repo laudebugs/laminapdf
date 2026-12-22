@@ -10,7 +10,7 @@ import { cursorCheck } from "@laminapdf/test-utils/cursors";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
-import { chooseFile, clean, fromMore, load, started, WITHOUT_PICKER } from "./reader.ts";
+import { chooseFile, clean, fromMore, load, settled, started, WITHOUT_PICKER } from "./reader.ts";
 
 const origin = inject("origin");
 const TAGGED = new URL("../../../fixtures/golden/tagged-report.pdf", import.meta.url);
@@ -20,6 +20,8 @@ const LOCKED = new URL("../../../fixtures/encrypted/r4-aes-128-user.pdf", import
 
 /** The controls in `state` whose cursor breaks the rule; fails if the state shows too few to mean much. */
 async function wrong(page: Page, state: string, least: number): Promise<string[]> {
+  // Switching modes runs a view transition, under which the pointer meets none of the controls.
+  await settled(page);
   const { checked, problems } = await page.evaluate(cursorCheck, DRAG_HANDLES);
   expect(checked, `controls on screen in ${state}`).toBeGreaterThanOrEqual(least);
   return problems.map((p) => `${state}: ${p.element} shows ${p.cursor}, not ${p.expected}`);

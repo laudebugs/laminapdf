@@ -359,10 +359,12 @@ export async function clean(watched: Watched): Promise<void> {
 /** Corpus file `name`'s bytes, as an array a page can take. */
 export const bytes = (name: string): number[] => [...readFileSync(new URL(name, CORPUS))];
 
-/** axe's serious and critical violations on the page now, as `id: targets`, without the rules `off`. */
-export async function serious(page: Page, off: readonly string[] = []): Promise<string[]> {
-  // Overlays fade in: axe measures contrast once the page's finite animations have ended (a
-  // cancelled one rejects, and counts as ended).
+/**
+ * Waits for the page's finite animations to end, a view transition's included (a cancelled one
+ * rejects, and counts as ended): until then an overlay is faint and a view transition takes every
+ * hit on the page. Two frames first, as an animation may start a frame after what caused it.
+ */
+export async function settled(page: Page): Promise<void> {
   await page.evaluate(async () => {
     for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
     const ending = document
@@ -370,6 +372,12 @@ export async function serious(page: Page, off: readonly string[] = []): Promise<
       .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
     await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
   });
+}
+
+/** axe's serious and critical violations on the page now, as `id: targets`, without the rules `off`. */
+export async function serious(page: Page, off: readonly string[] = []): Promise<string[]> {
+  // Overlays fade in: axe measures contrast once they have.
+  await settled(page);
   await page.evaluate(axe.source);
   return page.evaluate(async (off) => {
     /** How much of a node's markup a failure shows: enough to tell which node it is. */
