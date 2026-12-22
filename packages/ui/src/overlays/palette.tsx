@@ -125,7 +125,18 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
       <Modal className="paper-palette-frame">
         <AriaDialog className="paper-palette" aria-label={label} ref={markModal}>
           <LayerScope dismiss={() => onOpenChange(false)}>
-            <Autocomplete inputValue={query} onInputChange={onQueryChange}>
+            <Autocomplete
+              // A new autocomplete, and so a new list, for each step: the active row belongs to the
+              // list it was in, so the choices open with none and ↓ starts at the first. React Aria
+              // also sets aria-activedescendant 500 ms after typing (useAutocomplete's
+              // delayNextActiveDescendant), and an old step's pending timer would name a row that has
+              // gone. Remounting cancels it, and the input's autoFocus keeps focus in it. A command's
+              // arguments page needs no key of its own: with no list, React Aria sets no
+              // aria-activedescendant, and the page leads only to closing the palette.
+              key={props.choosing?.title ?? ""}
+              inputValue={query}
+              onInputChange={onQueryChange}
+            >
               <TextField aria-label={label} className="paper-palette-field" autoFocus>
                 <Icon name="find" size={18} />
                 {props.choosing === undefined ? null : (
@@ -152,9 +163,6 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
               </TextField>
               {props.page ?? (
                 <ListBox
-                  // A new list for each step: the active row belongs to the list it was in, so the
-                  // choices open with none, and ↓ starts at the first.
-                  key={props.choosing?.title ?? ""}
                   className="paper-palette-list"
                   aria-label={props.choosing?.title ?? label}
                   // ↓ on the last row comes back to the first, and ↑ on the first goes to the last.
