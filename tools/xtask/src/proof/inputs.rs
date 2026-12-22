@@ -2,7 +2,7 @@
 //! (`--from`). Each returns `Ok(None)` when its file is missing and an error when the file is
 //! there but unreadable; the caller turns both into a `null` section.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -303,6 +303,11 @@ pub(super) fn runtimes(root: &Path) -> Result<Option<Runtimes>> {
         all.failed.extend(results.failed);
     }
     if let Some(all) = &mut merged {
+        // A runtime may run in more than one job (WebKit's two legs): it is listed once, and
+        // passed only if none of them failed.
+        let mut seen = BTreeSet::new();
+        all.failed.retain(|r| seen.insert(r.clone()));
+        all.passed.retain(|r| seen.insert(r.clone()));
         all.missing = pdf_runtimes::RUNTIMES
             .iter()
             .filter(|r| !all.passed.iter().chain(&all.failed).any(|n| n == *r))
