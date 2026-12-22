@@ -70,6 +70,12 @@ function setup(viewer = new FakeViewer({ currentPage: 2 })) {
   return { app, registry, viewer, reader, calls };
 }
 
+/**
+ * Waits a little longer than React Aria's autocomplete does after typing before it sets the
+ * input's aria-activedescendant (500 ms), so a screen reader's announcement of the letter isn't cut off.
+ */
+const pastActiveRowDelay = () => new Promise((resolve) => setTimeout(resolve, 600));
+
 const palette = () => document.querySelector(".paper-palette") as HTMLElement | null;
 const rows = () => [...document.querySelectorAll(".paper-palette-row")] as HTMLElement[];
 const page = () => document.querySelector("main") as HTMLElement;
@@ -376,12 +382,26 @@ describe("RegistryPalette", () => {
     expect(root.getAttribute("data-palette")).toBe("plum");
   });
 
+  it("names no row of the earlier list as active once a command's choices open", async () => {
+    const { app } = setup();
+    renderIn(app);
+    await search("Mode");
+    await userEvent.keyboard("{Enter}");
+    await pastActiveRowDelay();
+    // The choices open with no active row (↓ starts at the first), so the input names none.
+    const input = document.querySelector(".paper-palette-input");
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute("aria-activedescendant"), "the input still names a row").toBeNull();
+  });
+
   it("passes axe with a command's choices open", async () => {
     const { app } = setup();
     renderIn(app);
     await search("Mode");
     await userEvent.keyboard("{Enter}");
     await settled();
+    // Past React Aria's delayed aria-activedescendant, which could name a row that has gone.
+    await pastActiveRowDelay();
     const { violations } = await axe.run(document.body, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
       rules: { "label-content-name-mismatch": { enabled: false } },
