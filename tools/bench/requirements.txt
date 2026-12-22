@@ -7,6 +7,6 @@ RapidFuzz==3.14.6
 fuzzysearch==0.8.1
 beautifulsoup4==4.15.0
 soupsieve==4.0.1
-pypdf==6.21.4
+pypdf==7.2.0
 greenlet==3.5.6
 pyee==14.0.0
