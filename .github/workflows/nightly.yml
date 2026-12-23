@@ -389,7 +389,7 @@ jobs:
           # `check maintainability` compares its record files with main's merge base.
           fetch-depth: 0
       # No `toolchain` input: installs exactly what rust-toolchain.toml pins.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -484,7 +484,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -835,7 +835,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -984,7 +984,7 @@ jobs:
           # main: the next night rebuilds only Lamina PDF's crates.
           cache: true
       # pdf.js: xtask installs tools/roundtrip's pinned pdfjs-dist with npm when it is missing.
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
