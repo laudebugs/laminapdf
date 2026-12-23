@@ -105,7 +105,7 @@ hayro-jbig2 = { version = "=0.3.1", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
 # PDFium bindings for laminapdf-render-pdfium (ADR 0004 §3): loaded at runtime, never linked at build
 # time; `thread_safe` serialises every FFI call. MIT OR Apache-2.0 (libloading: ISC).
-pdfium-render = { version = "=0.9.6", default-features = false, features = ["pdfium_7881", "thread_safe"] }
+pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_7881", "thread_safe"] }
 
 # Shaping, bidi and line breaking (laminapdf-text, B4b; ADR 0005 §6). HarfRust: HarfBuzz's shaping
 # algorithm in Rust. Pinned to 0.8.0, the last release on read-fonts 0.39 (skrifa 0.42's, see
@@ -151,7 +151,7 @@ zeroize = { version = "1.9.1", default-features = false, features = ["std"] }
 region = "4.0.1"
 # Lossless WebP for the desktop reader's tiles (ADR 0008 §4; D1a measured it): pure Rust. MIT OR
 # Apache-2.0 (dependencies byteorder-lite: Unlicense OR MIT; quick-error: MIT OR Apache-2.0).
-image-webp = "=0.2.4"
+image-webp = "=0.2.5"
 # The engine process's sandbox (laminapdf-desktop-sandbox, D2c; ADR 0008 §5). libc: the raw calls
 # (setrlimit, prctl, sandbox_init, the selftest's fork/execve/clone3). MIT OR Apache-2.0
 libc = "0.2.191"
@@ -184,7 +184,7 @@ serde_path_to_error = "0.1.20"
 # The desktop reader's shell (ADR 0008): Tauri 2.12, pinned (its config schema, IPC and permission
 # model change between minors). MIT OR Apache-2.0; its own dependencies add MPL-2.0 crates with
 # per-crate exceptions in deny.toml (ADR 0019). App crates only (apps/*/src-tauri).
-tauri = "=2.12.5"
+tauri = "=2.12.7"
 tauri-build = "=2.7.6"
 # Rust-side plugins only: no permission of theirs reaches the webview (ADR 0008 §6). Each a release
 # at least two weeks old when added. MIT OR Apache-2.0.
@@ -267,7 +267,7 @@ clap_complete = { version = "4.6.11", default-features = false }
 clap_mangen = { version = "0.3.3", default-features = false }
 indicatif = { version = "0.18.6", default-features = false }
 # `laminapdf mcp` (L4c, ADR 0031 §9): the MCP SDK, pinned (MCP revises often), and the runtime it needs.
-rmcp = { version = "=3.11.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync", "time"] }
 # JSON Schema 2020-12 validation, for xtask (`gen codes` validates fixtures/codes.json against
 # fixtures/codes.schema.json) and tests (errors against the generated laminapdf.error/1 schema):
