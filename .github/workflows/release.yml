@@ -167,7 +167,7 @@ jobs:
         with:
           ref: ${{ needs.guard.outputs.ref }}
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -208,7 +208,7 @@ jobs:
         with:
           ref: ${{ needs.guard.outputs.ref }}
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -232,7 +232,7 @@ jobs:
         with:
           ref: ${{ needs.guard.outputs.ref }}
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -269,7 +269,7 @@ jobs:
         with:
           ref: ${{ needs.guard.outputs.ref }}
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           # Restores main's cache; a tag run never saves one.
           cache: true
@@ -280,7 +280,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.150,cargo-deny@0.20.2
       - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -305,13 +305,13 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
           cache-key: ${{ runner.os }}-${{ runner.arch }}
           cache-bin: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: qpdf and a Python venv with pypdfium2
@@ -338,7 +338,7 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -364,7 +364,7 @@ jobs:
         with:
           ref: ${{ needs.guard.outputs.ref }}
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -634,7 +634,7 @@ jobs:
         with:
           name: release-npm-packs
           path: packs/
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       # Trusted publishing needs npm 11.5.1 or later, newer than the npm some Node releases bundle.

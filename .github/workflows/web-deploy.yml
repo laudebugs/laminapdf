@@ -87,7 +87,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -198,7 +198,7 @@ jobs:
           # branch has none until the change that adds it merges.
           if [ -d apps/web/worker ]; then cp -R apps/web/worker "$WORK/worker"; fi
       - if: steps.secrets.outputs.enabled == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: ${{ runner.temp }}/web-preview/.nvmrc
       - name: Download the preview build
@@ -363,7 +363,7 @@ jobs:
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           setup: apps/web/DEPLOY.md
       - if: steps.secrets.outputs.enabled == 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
@@ -458,7 +458,7 @@ jobs:
             echo "::error::$TAG is on $GITHUB_SHA, which isn't a commit of main"
             exit 1
           fi
-      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: true
           cache-save-if: false
