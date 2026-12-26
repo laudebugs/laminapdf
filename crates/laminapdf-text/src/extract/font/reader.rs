@@ -6,6 +6,7 @@ use laminapdf_cos::{Document, Result, absent_if_malformed};
 use laminapdf_syntax::{Dict, Object};
 
 use super::Issues;
+use super::program::Program;
 
 /// Reads entries, resolving references; a malformed object reads as absent and is noted, and
 /// any other error ends the load ([`absent_if_malformed`]).
@@ -106,17 +107,30 @@ impl Reader<'_> {
         Ok((out, flawed))
     }
 
-    /// The embedded font program of a descriptor, if TrueType or OpenType (skrifa reads
-    /// those; bare CFF and Type 1 programs are not read).
-    pub(super) fn program(&mut self, descriptor: Option<&Dict>) -> Result<Option<Vec<u8>>> {
+    /// The embedded font program of a descriptor: the first of `/FontFile`, `/FontFile2`
+    /// and `/FontFile3` that [`Program`] reads. A TrueType or OpenType program also gives
+    /// glyphs their text, so one that can't be decoded is a font issue, as before; a Type 1
+    /// or bare CFF program gives only ink boxes, which a glyph can go without, so one that
+    /// can't be decoded or parsed is passed over quietly.
+    pub(super) fn program(&mut self, descriptor: Option<&Dict>) -> Result<Option<Program>> {
         let Some(descriptor) = descriptor else { return Ok(None) };
-        for key in ["FontFile2", "FontFile3"] {
-            if let Some(object) = self.get(descriptor, key)? {
-                let open_type = key == "FontFile2"
-                    || matches!(&*object, Object::Stream(s) if s.dict.get("Subtype").is_some_and(|n| matches!(n, Object::Name(n) if n.0 == b"OpenType")));
-                if open_type {
-                    return self.stream(&object);
+        for key in ["FontFile", "FontFile2", "FontFile3"] {
+            let Some(object) = self.get(descriptor, key)? else {
+                continue;
+            };
+            let Object::Stream(stream) = &*object else { continue };
+            let subtype = self.name(&stream.dict, "Subtype")?;
+            let bytes = if Program::gives_text(key, &subtype) {
+                self.stream(&object)?
+            } else {
+                match self.doc.decode_stream(stream) {
+                    Ok(bytes) => Some(bytes),
+                    Err(e) if e.must_propagate() => return Err(e),
+                    Err(_) => None,
                 }
+            };
+            if let Some(program) = bytes.and_then(|bytes| Program::new(key, &subtype, bytes)) {
+                return Ok(Some(program));
             }
         }
         Ok(None)

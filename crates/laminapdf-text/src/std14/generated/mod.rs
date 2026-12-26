@@ -17,8 +17,8 @@ pub(crate) mod metrics;
 pub(crate) const NONE: u16 = u16::MAX;
 
 /// What the AFM file of one standard 14 font says (Adobe's AFM specification, version 4.1):
-/// the header values in glyph space units (thousandths of an em; y grows upwards) and the
-/// advance width of every glyph.
+/// the header values in glyph space units (thousandths of an em; y grows upwards), and the
+/// advance width and ink box of every glyph.
 ///
 /// Read it with [`Standard14::metrics`](crate::Standard14::metrics).
 ///
@@ -53,6 +53,9 @@ pub struct AfmMetrics {
     pub(crate) names: &'static [&'static str],
     /// The advance width (`WX`) of each glyph in `names`.
     pub(crate) widths: &'static [u16],
+    /// The box around the ink (`B`, `[llx, lly, urx, ury]`) of each glyph in `names`; all 0
+    /// for a glyph that draws nothing.
+    pub(crate) boxes: &'static [[i16; 4]],
 }
 
 impl std::fmt::Debug for AfmMetrics {

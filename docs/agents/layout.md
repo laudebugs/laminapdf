@@ -65,8 +65,9 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   ├── laminapdf-text/  #   core: fonts for generation: loading (skrifa), glyph usage, subsetting (subsetter),
 │                        #     Type 0 embedding with /W and ToUnicode; shaping (HarfRust), bidi and line
 │                        #     breaking (ICU4X), greedy layout over styled spans, shaped runs as TJ arrays; the standard 14 (AFM
-│                        #     metrics), simple-font encodings, the AGL; text extraction (fonts, CMaps,
-│                        #     ToUnicode → Unicode per glyph)
+│                        #     metrics and glyph boxes), simple-font encodings, the AGL; text extraction (fonts, CMaps,
+│                        #     ToUnicode → Unicode per glyph; each glyph's ink box from its program, extract/font/program.rs:
+│                        #     TrueType and OpenType through skrifa, bare CFF and Type 1 through read-fonts' PostScript readers)
 │   ├── laminapdf-build/ #   core: the builder over the overlay: pages and boxes, paths, colour (device, ICC),
 │                        #     opacity/blend ExtGStates, clipping, images (JPEG, PNG + SMask, RGBA), text runs and
 │                        #     boxes, links, destinations, outlines, page labels, Info + XMP, tagged PDF, PDF/UA-1 and
@@ -158,7 +159,8 @@ Every crate, package, app and tool, with what each file of note holds. The root 
 │   ├── laminapdf-render-wasm/  # edge: wasm-bindgen bindings of the hayro adapter (flat numbers and bytes), built by
 │                        #     `cargo xtask wasm` as lamina_pdf_render_hayro into @laminapdf/wasm (C2c)
 │   └── laminapdf-test-fixtures/  # dev, unpublished: the Rust test helpers that crates share (fixtures_dir, fixture, corpus,
-│                        #     json, classic/classic_with_root/stream_body, Rng, read_at, the codes.json loader); no Lamina
+│                        #     json, classic/classic_with_root/stream_body, Rng, read_at, the codes.json loader, fonts::type1_program
+│                        #     and fonts::sfnt_table for test font programs); no Lamina
 │                        #     PDF dependencies, a path-only dev-dependency (Q2c); xtask uses its rules for which codes.json keys are groups
 ├── packages/wasm/       # @laminapdf/wasm: committed package.json + size-budgets.json, generated dist/
 │                        #   (lamina_pdf_base / lamina_pdf_text / lamina_pdf_extract / lamina_pdf_render_hayro .js, .d.ts, .wasm),

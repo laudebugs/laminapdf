@@ -31,13 +31,13 @@ Fill `laminapdf_text::Glyph::ink` for TrueType, CFF and Type 1 glyphs, not only 
 **Out of scope** (and which todo covers it)
 
 - Type 3 glyphs: done in E12b
-- The standard 14 fonts not embedded (AFM `B` boxes), and programs the extractor doesn't read yet (Type 1 `/FontFile`, bare CFF `/FontFile3`, CIDFontType0): [E12t](../ready/E12t-ink-boxes-std14-and-cff.md)
+- The standard 14 fonts not embedded (AFM `B` boxes), and programs the extractor doesn't read yet (Type 1 `/FontFile`, bare CFF `/FontFile3`, CIDFontType0): [E12t](../done/E12t-ink-boxes-std14-and-cff.md)
 
 ## Tasks
 
 - [x] skrifa bounds for embedded programs (`outline_box` in `extract/font/simple.rs`; Type 0 reads them when a glyph is shown, since an identity map has a glyph for every CID)
 - [x] A test per font kind where the ink reaches past the advance box (`extract_fonts.rs`)
-- [x] AFM boxes for the standard 14, and the From-E12c `text-type0.pdf` fixture with its apply test: moved to [E12t](../ready/E12t-ink-boxes-std14-and-cff.md)
+- [x] AFM boxes for the standard 14, and the From-E12c `text-type0.pdf` fixture with its apply test: moved to [E12t](../done/E12t-ink-boxes-std14-and-cff.md)
 
 ## Acceptance criteria
 

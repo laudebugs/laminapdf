@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use laminapdf_content::{ContentIter, ContentOps, Lexed};
-use laminapdf_cos::{Dict, Object, tolerant};
+use laminapdf_cos::{Dict, ObjRef, Object, tolerant};
 
 use crate::error::Result;
 
@@ -68,14 +68,23 @@ impl Page<'_> {
         Ok(false)
     }
 
-    /// Whether a Type 3 font of the page has a glyph procedure that shows text or draws an
-    /// `XObject`: removing a glyph from the page leaves its procedure in the font, so what that
-    /// draws stays in the file until fonts are cut. `step` is charged per operator read.
-    pub(super) fn type3_procedures_show_text(&self, step: &mut dyn FnMut(usize) -> Result<()>) -> Result<bool> {
+    /// Whether a Type 3 font of the page that `takes` picks has a glyph procedure that shows
+    /// text or draws an `XObject`: removing a glyph from the page leaves its procedure in the
+    /// font, so what that draws stays in the file until fonts are cut. `takes` is asked with
+    /// each font's object (`None` for a direct dictionary): whether a removed glyph is in it.
+    /// `step` is charged per operator read.
+    pub(super) fn type3_procedures_show_text(
+        &self,
+        takes: &dyn Fn(Option<ObjRef>) -> bool,
+        step: &mut dyn FnMut(usize) -> Result<()>,
+    ) -> Result<bool> {
         let Some(fonts) = self.category("Font")? else {
             return Ok(false);
         };
         for (_, value) in fonts.iter() {
+            if !takes(value.as_ref()) {
+                continue;
+            }
             let Some(font) = self.dict(value)? else { continue };
             if font.get_name("Subtype") != Some(b"Type3".as_slice()) {
                 continue;

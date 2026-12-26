@@ -179,8 +179,21 @@ struct Afm {
     descender: Option<i32>,
     std_hw: i32,
     std_vw: i32,
-    /// (code, name, width), in file order; code −1 is unencoded.
-    glyphs: Vec<(i32, String, i32)>,
+    /// The character metrics, in file order.
+    glyphs: Vec<Glyph>,
+}
+
+/// One `C … ; WX … ; N … ; B … ;` line of an AFM file's character metrics.
+struct Glyph {
+    /// `C`, the code in the built-in encoding; −1 is unencoded.
+    code: i32,
+    /// `N`, the glyph name.
+    name: String,
+    /// `WX`, the advance width.
+    width: i32,
+    /// `B`, the box around the glyph's ink: `[llx, lly, urx, ury]`, all 0 for a glyph that
+    /// draws nothing.
+    bbox: [i32; 4],
 }
 
 fn parse_afm(text: &str) -> Result<Afm> {
@@ -201,19 +214,26 @@ fn parse_afm(text: &str) -> Result<Afm> {
             let mut code = None;
             let mut name = None;
             let mut width = None;
+            let mut bbox = None;
             for field in line.split(';').map(str::trim) {
                 let (key, value) = field.split_once(' ').unwrap_or((field, ""));
                 match key {
                     "C" => code = Some(value.trim().parse::<i32>()?),
                     "WX" => width = Some(value.trim().parse::<i32>()?),
                     "N" => name = Some(value.trim().to_owned()),
+                    "B" => bbox = Some(four_numbers(value)?),
                     _ => {}
                 }
             }
-            let (Some(code), Some(name), Some(width)) = (code, name, width) else {
+            let (Some(code), Some(name), Some(width), Some(bbox)) = (code, name, width, bbox) else {
                 bail!("incomplete character metrics line {line:?}");
             };
-            glyphs.push((code, name, width));
+            glyphs.push(Glyph {
+                code,
+                name,
+                width,
+                bbox,
+            });
             continue;
         }
         let (key, value) = line.split_once(' ').unwrap_or((line, ""));
@@ -230,10 +250,6 @@ fn parse_afm(text: &str) -> Result<Afm> {
             .transpose()
             .map_err(Into::into)
     };
-    let bbox: Vec<i32> = get("FontBBox")?
-        .split_whitespace()
-        .map(str::parse)
-        .collect::<Result<_, _>>()?;
     Ok(Afm {
         copyright,
         font_name: get("FontName")?.to_owned(),
@@ -241,7 +257,7 @@ fn parse_afm(text: &str) -> Result<Afm> {
         weight: get("Weight")?.to_owned(),
         italic_angle: get("ItalicAngle")?.to_owned(),
         is_fixed_pitch: get("IsFixedPitch")? == "true",
-        bbox: bbox.try_into().map_err(|_| anyhow!("FontBBox needs four numbers"))?,
+        bbox: four_numbers(get("FontBBox")?)?,
         cap_height: int("CapHeight")?,
         x_height: int("XHeight")?,
         ascender: int("Ascender")?,
@@ -250,6 +266,12 @@ fn parse_afm(text: &str) -> Result<Afm> {
         std_vw: int("StdVW")?.ok_or_else(|| anyhow!("no StdVW"))?,
         glyphs,
     })
+}
+
+/// Four whole numbers separated by spaces (a `FontBBox`, a glyph's `B`).
+fn four_numbers(text: &str) -> Result<[i32; 4]> {
+    let numbers: Vec<i32> = text.split_whitespace().map(str::parse).collect::<Result<_, _>>()?;
+    numbers.try_into().map_err(|_| anyhow!("{text:?} is not four numbers"))
 }
 
 /// A glyph list (`name;XXXX[ XXXX…]` lines): name → text.
@@ -364,7 +386,7 @@ fn char_table(
 fn builtin(afm: &Afm) -> BTreeMap<u8, &str> {
     afm.glyphs
         .iter()
-        .filter_map(|(c, n, _)| u8::try_from(*c).ok().map(|c| (c, n.as_str())))
+        .filter_map(|g| u8::try_from(g.code).ok().map(|c| (c, g.name.as_str())))
         .collect()
 }
 
@@ -397,7 +419,7 @@ fn generate(data: &Path) -> Result<Vec<(String, String)>> {
     let latin_enc = parse_latin_encodings(text("latin-encodings.txt")?)?;
 
     let sorted_names = |afm: &Afm| -> Vec<String> {
-        let set: BTreeSet<String> = afm.glyphs.iter().map(|(_, n, _)| n.clone()).collect();
+        let set: BTreeSet<String> = afm.glyphs.iter().map(|g| g.name.clone()).collect();
         set.into_iter().collect()
     };
     let [_, _, _, _, helvetica, _, _, _, _, _, _, _, symbol_afm, zapf_afm] = afms.as_slice() else {
@@ -548,8 +570,8 @@ fn adobe_afm_header(afms: &[Afm]) -> String {
     s.push_str(
         "//\n// Derived from the Adobe Core 14 AFM files (Core14_AFMs.zip; see tools/std14-gen/data/README.md).\n",
     );
-    s.push_str("// Modified: only the values lamina uses (header metrics, advance widths, built-in encodings) are\n");
-    s.push_str("// kept, converted to Rust tables; kerning pairs, bounding boxes and ligatures are dropped.\n//\n");
+    s.push_str("// Modified: only the values lamina uses (header metrics, advance widths, glyph boxes, built-in\n");
+    s.push_str("// encodings) are kept, converted to Rust tables; kerning pairs and ligatures are dropped.\n//\n");
     for notice in notices {
         let _ = writeln!(s, "// {notice}");
     }
@@ -617,6 +639,14 @@ fn packed(items: &[String]) -> String {
     s
 }
 
+/// `lines` indented four more spaces.
+fn indented(lines: &str) -> String {
+    lines.lines().fold(String::new(), |mut out, l| {
+        let _ = writeln!(out, "    {l}");
+        out
+    })
+}
+
 fn quoted(names: &[String]) -> Vec<String> {
     names.iter().map(|n| format!("{n:?}")).collect()
 }
@@ -647,15 +677,30 @@ fn metrics_rs(afms: &[Afm], latin: &[String], symbol: &[String], zapf: &[String]
             13 => (zapf, "ZAPF_DINGBATS_NAMES"),
             _ => (latin, "LATIN_NAMES"),
         };
-        let widths: BTreeMap<&str, i32> = afm.glyphs.iter().map(|(_, n, w)| (n.as_str(), *w)).collect();
+        let glyphs: BTreeMap<&str, &Glyph> = afm.glyphs.iter().map(|g| (g.name.as_str(), g)).collect();
+        let glyph = |n: &str| {
+            glyphs
+                .get(n)
+                .copied()
+                .ok_or_else(|| anyhow!("{}: no metrics for {n}", afm.font_name))
+        };
         let widths: Vec<String> = names
             .iter()
             .map(|n| {
-                widths
-                    .get(n.as_str())
-                    .and_then(|w| u16::try_from(*w).ok())
+                let width = glyph(n)?.width;
+                u16::try_from(width)
                     .map(|w| w.to_string())
-                    .ok_or_else(|| anyhow!("{}: no width for {n}", afm.font_name))
+                    .map_err(|_| anyhow!("{}: {n}'s width {width} is out of range", afm.font_name))
+            })
+            .collect::<Result<_>>()?;
+        let boxes: Vec<String> = names
+            .iter()
+            .map(|n| {
+                let [x0, y0, x1, y1] = glyph(n)?
+                    .bbox
+                    .map(i16::try_from)
+                    .map(|v| v.map_err(|_| anyhow!("{}: {n}'s box is out of range", afm.font_name)));
+                Ok(format!("[{}, {}, {}, {}]", x0?, y0?, x1?, y1?))
             })
             .collect::<Result<_>>()?;
         let [x0, y0, x1, y1] = afm.bbox;
@@ -671,7 +716,7 @@ fn metrics_rs(afms: &[Afm], latin: &[String], symbol: &[String], zapf: &[String]
              italic_angle: {angle},\n        is_fixed_pitch: {},\n        bbox: [{}, {}, {}, {}],\n        \
              cap_height: {},\n        x_height: {},\n        ascender: {},\n        descender: {},\n        \
              std_hw: {},\n        std_vw: {},\n        names: &{table},\n        \
-             widths: &[\n{}        ],\n    }},\n",
+             widths: &[\n{}        ],\n        boxes: &[\n{}        ],\n    }},\n",
             afm.font_name,
             afm.family_name,
             afm.weight,
@@ -686,10 +731,8 @@ fn metrics_rs(afms: &[Afm], latin: &[String], symbol: &[String], zapf: &[String]
             opt(afm.descender),
             afm.std_hw,
             afm.std_vw,
-            packed(&widths).lines().fold(String::new(), |mut out, l| {
-                let _ = writeln!(out, "    {l}");
-                out
-            }),
+            indented(&packed(&widths)),
+            indented(&packed(&boxes)),
         );
     }
     s.push_str("];\n");

@@ -1049,6 +1049,25 @@ mod leaks {
         assert_eq!(applied_with(&bytes, &marks), Err("redaction-incomplete"));
     }
 
+    /// The same Type 3 font, as an object of its own, beside a mark over Helvetica text only:
+    /// its procedures stay as they were, so they don't stop the Helvetica glyphs going, though
+    /// those now have ink boxes of their own (the standard 14's AFM boxes).
+    #[test]
+    fn a_type3_font_the_marks_leave_alone_does_not_refuse_them() {
+        let procedure =
+            String::from_utf8(stream_body("", b"1000 0 d0 BT /F1 400 Tf 0 100 Td (SECRET-NAME) Tj ET")).unwrap();
+        let bytes = page(
+            b"BT /F1 12 Tf 72 700 Td (Name: ) Tj /T3 12 Tf (a) Tj /F1 12 Tf ( born in Leeds.) Tj ET",
+            "/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /T3 6 0 R >>",
+            &[
+                procedure,
+                "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 5 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>".to_owned(),
+            ],
+        );
+        let applied = applied_with(&bytes, &over(&["Leeds"])).unwrap();
+        assert!(!holds(&applied, b"Leeds"));
+    }
+
     /// A mark with a chain of 2,000 replies listed newest first: the replies go with it, in
     /// work that grows with their number.
     #[test]
