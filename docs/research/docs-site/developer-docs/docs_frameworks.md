@@ -28,7 +28,7 @@ Starlight is healthy and widely used: release 0.42.10 (6 Nov 2026), ~2.18 M npm 
   - [asides and tabs (`syncKey` syncs tabs across a page and between pages)](https://starlight.astro.build/components/tabs/);
   - [Expressive Code blocks](https://starlight.astro.build/guides/authoring-content/#code-blocks).
   Treat the exact feature names as needing a check against the current docs.
-- Opinion, from low-authority aggregators: Starlight is usually picked for a standalone, content-first docs site; its drawbacks are that it is built for docs, not marketing pages; Docusaurus is the stronger pick when versioning is the priority. — [context7 Docusaurus alternatives](https://context7.com/docusaurus-alternatives), [skillbench](https://skillbench.vercel.app/solutions/astro-starlight)
+- Opinion, from low-authority aggregators: Starlight is usually picked for a standalone, content-first docs site; its drawbacks are that it is built for docs, not marketing pages; Docusaurus is the stronger pick when versioning is the priority. — [context7 Docusaurus alternatives](https://context7.com/docusaurus-alternatives), skillbench (`skillbench.vercel.app/solutions/astro-starlight` (gone, checked 2026-12-31))
 
 ### Inferences
 - Health is not a worry. Cloudflare employs the Astro team, Starlight ships monthly, and it is now the most-downloaded docs-specific framework on npm after fumadocs-core. Note that `fumadocs-core` downloads include its use as a library. This site deploys to Cloudflare Workers, which lines up with Astro's new owner. That should make deployment friction lower, never higher.
