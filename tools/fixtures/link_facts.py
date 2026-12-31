@@ -26,7 +26,7 @@ from pypdf.generic import ArrayObject, NameObject
 
 ROOT = Path(__file__).resolve().parents[2]
 DIR = ROOT / "fixtures" / "links"
-PINNED = "6.21.3"
+PINNED = "7.4.1"
 HIDDEN = (1 << 1) | (1 << 5)
 
 
@@ -42,14 +42,25 @@ def page_of(reader, dest):
 
 
 def named_destinations(reader):
-    """Both sources of named destinations. pypdf 6.21 reads the catalog's /Dests or else the
-    /Names /Dests tree, never both, so the tree is read through its own walker too."""
+    """Both sources of named destinations. pypdf reads the catalog's /Dests or else the
+    /Names /Dests tree, never both, so the tree is walked here too."""
     names = dict(reader.named_destinations)
     tree = reader.root_object.get("/Names", {}).get("/Dests")
     if tree is not None:
-        for key, dest in reader._get_named_destinations(tree=tree.get_object(), retval={}).items():  # noqa: SLF001
+        for key, dest in tree_destinations(reader, tree).items():
             names.setdefault(key, dest)
     return names
+
+
+def tree_destinations(reader, node):
+    """The destinations of one name-tree node and its kids."""
+    node = node.get_object()
+    found = {}
+    if "/Names" in node:
+        reader._add_named_destinations_from_names(names=node["/Names"], named_destinations=found)  # noqa: SLF001
+    for kid in node.get("/Kids", []):
+        found.update(tree_destinations(reader, kid))
+    return found
 
 
 def destination(reader, value):

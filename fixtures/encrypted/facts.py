@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write fixtures/encrypted/expected.json: facts about the encrypted fixtures, from pypdf and qpdf.
 
-Usage (from the repository root, after make.py; pypdf pinned to 6.21.3, qpdf >= 11.7 on PATH):
+Usage (from the repository root, after make.py; pypdf pinned to 7.4.1, qpdf >= 11.7 on PATH):
 
     .venv/bin/python fixtures/encrypted/facts.py
 
@@ -29,7 +29,7 @@ import pypdf
 from make import QPDF_CANNOT_READ, tolerated
 
 HERE = Path(__file__).resolve().parent
-PYPDF = "6.21.3"
+PYPDF = "7.4.1"
 
 # qpdf --show-encryption labels → laminapdf_cos::Permissions methods.
 PERMISSIONS = {
@@ -75,7 +75,7 @@ def facts_from_pypdf(path: Path, password: str | None, qpdf_reads: bool = True) 
         facts["content_sha256"] = [hashlib.sha256(page.get_contents().get_data()).hexdigest() for page in reader.pages]
         facts["xmp_sha256"] = hashlib.sha256(metadata.get_data()).hexdigest()
         return facts
-    # Stream facts from a copy qpdf decrypted: pypdf 6.21 can't decode a /Crypt filter with
+    # Stream facts from a copy qpdf decrypted: pypdf 7.4.1 can't decode a /Crypt filter with
     # /Name, which two fixtures use on purpose.
     with tempfile.TemporaryDirectory() as tmp:
         plain = Path(tmp) / "plain.pdf"

@@ -1,5 +1,5 @@
 {
-  "generated_by": "fixtures/encrypted/facts.py (pypdf 6.21.3, qpdf 12.4.2)",
+  "generated_by": "fixtures/encrypted/facts.py (pypdf 7.4.1, qpdf 12.4.2)",
   "source": {
     "file": "source.pdf",
     "page_count": 2,
