@@ -250,7 +250,7 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = ["
 # objc2 family, Zlib OR Apache-2.0 OR MIT, at objc2-app-kit's version.
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
 objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["std"] }
-windows = { version = "=0.62.2", default-features = false, features = ["std", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows = { version = "=0.101.0", default-features = false, features = ["std", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 gtk = { version = "=0.18.2", default-features = false }
 # The desktop end-to-end tests' plugins (D2e), only in `laminapdf-desktop`'s `e2e` builds: the
 # test API (execute, logs) and the WebDriver server inside the app.
