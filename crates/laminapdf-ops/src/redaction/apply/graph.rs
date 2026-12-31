@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use laminapdf_content::{ContentOps, ContentOwner};
-use laminapdf_cos::{Dict, Name, Object, tolerant};
+use laminapdf_cos::{Dict, Name, ObjRef, Object, tolerant};
 use laminapdf_model::{Kind, LaminaPdfId};
 
 use super::copies::entry;
@@ -418,7 +418,7 @@ fn sight_of(doc: &laminapdf_model::Document, seen: &Seen<'_>, index: usize, anno
 }
 
 /// The annotations whose appearance dictionary has a normal appearance (`/N`) now, by object.
-fn with_normal_appearance(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<laminapdf_cos::ObjRef>> {
+fn with_normal_appearance(doc: &laminapdf_model::Document, budget: &Budget) -> Result<Vec<ObjRef>> {
     let mut out = Vec::new();
     for (_, links) in crate::annot::every_annotation(doc)? {
         for link in links {
@@ -436,7 +436,7 @@ fn with_normal_appearance(doc: &laminapdf_model::Document, budget: &Budget) -> R
 
 /// Whether annotation `object` has an appearance dictionary with a normal appearance that is a
 /// stream or a states dictionary with at least one state.
-fn normal_appearance(doc: &laminapdf_model::Document, object: laminapdf_cos::ObjRef) -> Result<bool> {
+fn normal_appearance(doc: &laminapdf_model::Document, object: ObjRef) -> Result<bool> {
     let Some(annotation) = crate::annot::object_dict(doc, object)? else {
         return Ok(false);
     };
@@ -501,6 +501,41 @@ fn strip(value: &mut Object, gone: &BTreeSet<u32>, depth: usize, budget: &Budget
     Ok(changed)
 }
 
+/// Whether drawing form `form` (with dictionary `dict`, its names read in `caller`'s resources
+/// when it has none) draws it again, itself or through anything it draws.
+pub(super) fn draws_itself(
+    doc: &laminapdf_model::Document,
+    form: ObjRef,
+    dict: &Dict,
+    caller: Option<&Dict>,
+    budget: &Budget,
+) -> Result<bool> {
+    let mut graph = Graph::new(doc, budget);
+    let page = Owner::Direct(0);
+    graph
+        .resources
+        .insert(page, Rc::new(caller.cloned().unwrap_or_default()));
+    let owner = graph
+        .owner_of(Owner::Object(form.num), dict, page)
+        .map_err(past_budget)?;
+    // Queued without being marked drawn: only a drawing from inside marks it.
+    graph.seen.insert((form.num, owner));
+    graph.pending.push((form.num, owner));
+    graph.drain().map_err(past_budget)?;
+    Ok(graph.drawn.contains(&form.num))
+}
+
+/// The walk shares the sanitiser's budget; past it, applying fails as any limit does.
+fn past_budget(error: Error) -> Error {
+    match error {
+        Error::SanitiseLimit => Error::Cos(laminapdf_cos::Error::LimitExceeded {
+            limit: laminapdf_cos::Limit::ContentOperators,
+            at: None,
+        }),
+        other => other,
+    }
+}
+
 /// Settles the originals after an apply (see the module's comment): `originals` are the objects
 /// applying replaced, `marks` each marked page's applied marks as boxes in user space, and
 /// `page` the page a refusal names.
@@ -511,14 +546,7 @@ pub(super) fn settle(
     page: usize,
 ) -> Result<()> {
     let budget = Budget::new();
-    settle_within(doc, originals, marks, page, &budget).map_err(|e| match e {
-        // The walk shares the sanitiser's budget; past it, applying fails as any limit does.
-        Error::SanitiseLimit => Error::Cos(laminapdf_cos::Error::LimitExceeded {
-            limit: laminapdf_cos::Limit::ContentOperators,
-            at: None,
-        }),
-        other => other,
-    })
+    settle_within(doc, originals, marks, page, &budget).map_err(past_budget)
 }
 
 fn settle_within(

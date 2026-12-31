@@ -11,10 +11,11 @@
 //!
 //! What can't be copied without changing what the page shows is refused (`redaction-incomplete`):
 //! a transparency group drawn with transparency or holding any, a form with structure (its marked
-//! content belongs to the structure tree through the form), a reference or proxy form, content
-//! that closes what it didn't open or leaves a text object or marked content open, a form whose
-//! resources lend to another form or Type 3
-//! font with none of its own, and an inline image naming a colour space the form's resources
+//! content belongs to the structure tree through the form), a form that draws itself (a reader
+//! skips the inner drawing, but in the page it would draw the original, marked text and all), a
+//! reference or proxy form, content that closes what it didn't open or leaves a text object or
+//! marked content open, a form whose resources lend to another form or Type 3 font with none of
+//! its own, and an inline image naming a colour space the form's resources
 //! hold. A PostScript `XObject` on the page goes, since nothing can say what it draws.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +30,7 @@ use super::super::relay::{V, lines};
 use super::{MarkQuad, Read, Work, mark_quads, read};
 use crate::annot::{Redact, RedactArea};
 use crate::error::{Error, Result};
+use crate::sanitise::walk::Budget;
 
 /// The refusal of a form a mark reaches on page `index` that can't be copied.
 const fn cant_copy(index: usize) -> Error {
@@ -680,6 +682,9 @@ pub(super) fn copy(
     let mut copied = Copied::default();
     let mut names = Names::new(doc, resources.as_ref(), &ir)?;
     let mut replaced = Vec::new();
+    // The forms walked so far, none of which draws itself, and the budget for those walks.
+    let mut checked = BTreeSet::new();
+    let budget = Budget::new();
     for &object_index in &reached.forms {
         let Some(object) = ir.objects().get(object_index) else {
             continue;
@@ -696,6 +701,11 @@ pub(super) fn copy(
             return Err(refuse());
         }
         let form = form(doc, object_ref, &stream, index)?;
+        if checked.insert(object_ref.num)
+            && super::graph::draws_itself(doc, object_ref, &stream.dict, resources.as_ref(), &budget)?
+        {
+            return Err(refuse());
+        }
         let content = form_ir(doc, object_ref, &stream)?.ok_or_else(refuse)?;
         work.spend(content.operators().len())?;
         let lends = match &form.resources {
