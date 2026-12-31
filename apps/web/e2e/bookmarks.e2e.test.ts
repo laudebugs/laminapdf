@@ -8,7 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { Document, init, type OutlineNode } from "@laminapdf/sdk";
-import type { Browser, Page } from "playwright";
+import type { Browser, Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { BROWSER, launch } from "./browser.ts";
 import { clean, load, started, type Watched } from "./reader.ts";
@@ -28,6 +28,13 @@ const NO_PICKERS = {
 /** The outline as (depth, title), in document order. */
 function flatten(nodes: readonly OutlineNode[], depth = 0): [number, string][] {
   return nodes.flatMap((n) => [[depth, n.title] as [number, string], ...flatten(n.children, depth + 1)]);
+}
+
+/** How far, in pixels, `item`'s middle is from `container`'s across; Infinity while either isn't drawn. */
+async function offCentre(item: Locator, container: Locator): Promise<number> {
+  const [inner, outer] = [await item.boundingBox(), await container.boundingBox()];
+  if (inner === null || outer === null) return Number.POSITIVE_INFINITY;
+  return Math.abs(inner.x + inner.width / 2 - (outer.x + outer.width / 2));
 }
 
 /** Presses Shift and the reader's command key (⌘ on Apple's systems, Ctrl elsewhere) with `key`. */
@@ -82,9 +89,9 @@ describe(`bookmarks in ${BROWSER}`, () => {
     await editing(watched, FILE.pathname);
     // Centred under the outline, not at the rail's start edge.
     const start = page.getByRole("button", { name: "Edit bookmarks" });
-    const button = await start.boundingBox();
-    const rail = await page.getByRole("tabpanel", { name: "Outline" }).boundingBox();
-    expect(button && rail && Math.abs(button.x + button.width / 2 - (rail.x + rail.width / 2))).toBeLessThan(2);
+    const rail = page.getByRole("tabpanel", { name: "Outline" });
+    // Polled: the two boxes are read one after the other, and can differ while the rail moves.
+    await expect.poll(() => offCentre(start, rail)).toBeLessThan(2);
     await start.click();
     const tree = page.getByRole("treegrid", { name: "Document outline" });
 
