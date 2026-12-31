@@ -3,7 +3,7 @@
 
 Usage (from the repository root):
 
-    python3 -m venv .venv && .venv/bin/pip install pypdf==6.21.3 cryptography==50.0.2
+    python3 -m venv .venv && .venv/bin/pip install pypdf==7.4.1 cryptography==50.0.2
     .venv/bin/python fixtures/encrypted/make.py      # needs qpdf >= 11.7 on PATH
     .venv/bin/python fixtures/encrypted/facts.py     # rewrites fixtures/encrypted/expected.json
 

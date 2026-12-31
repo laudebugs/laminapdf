@@ -23,7 +23,7 @@ import pypdf
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "fixtures" / "corpus"
-PINNED = "6.21.3"
+PINNED = "7.4.1"
 
 
 class Collect(logging.Handler):

@@ -2,7 +2,7 @@
 """Write fixtures/encrypted/written/expected.json: facts about the files lamina wrote, from pypdf and qpdf.
 
 Usage (from the repository root, after `UPDATE_GOLDEN=1 cargo test -p laminapdf-save --test
-set_encryption`; pypdf pinned to 6.21.3, qpdf >= 11.7 on PATH):
+set_encryption`; pypdf pinned to 7.4.1, qpdf >= 11.7 on PATH):
 
     .venv/bin/python fixtures/encrypted/written/facts.py
 
@@ -25,7 +25,7 @@ from pathlib import Path
 import pypdf
 
 HERE = Path(__file__).resolve().parent
-PYPDF = "6.21.3"
+PYPDF = "7.4.1"
 
 # The file name → the password that opens it (the file's user password, empty for none).
 PASSWORDS = {
