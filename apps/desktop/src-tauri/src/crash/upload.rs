@@ -94,7 +94,10 @@ async fn send(client: &reqwest::Client, endpoint: &str, report: &Report, log: &N
 fn client() -> Option<reqwest::Client> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // Fails only when another thread installed one first, which is as good.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // rustls deprecates ring for having no post-quantum algorithms; the updater still uses it.
+        #[expect(deprecated, reason = "ring, as the updater installs it")]
+        let ring = rustls::crypto::ring::default_provider();
+        let _ = ring.install_default();
     }
     reqwest::Client::builder()
         .timeout(TIMEOUT)
