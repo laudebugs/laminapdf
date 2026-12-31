@@ -917,13 +917,41 @@ mod refusals {
         assert!(!reachable(&doc).contains(&5));
     }
 
-    /// A form that draws itself: each copy draws it again, so copying stops at the reader's
-    /// depth and applying is refused.
+    /// A form that draws itself: a reader skips the inner `Do`, but the copy in the page would
+    /// draw the original there, with the marked text.
     #[test]
     fn a_form_that_draws_itself_is_refused() {
         refused(
             with_form("", "/XObject << /Me 5 0 R >>", &format!("{TEXT} /Me Do"), &[]),
-            "its forms nest deeper than the reader follows",
+            "a mark reaches into a form that can't be copied",
+        );
+    }
+
+    /// The same where the inner drawing lies outside the mark, so no later round copies it.
+    #[test]
+    fn a_form_that_draws_itself_outside_the_mark_is_refused() {
+        refused(
+            with_form(
+                "",
+                "/XObject << /Me 5 0 R >>",
+                &format!("{TEXT} q 1 0 0 1 0 30 cm /Me Do Q"),
+                &[],
+            ),
+            "a mark reaches into a form that can't be copied",
+        );
+    }
+
+    /// A form that draws itself through another form.
+    #[test]
+    fn a_form_drawn_again_by_the_form_it_draws_is_refused() {
+        refused(
+            with_form(
+                "",
+                "/XObject << /In 6 0 R >>",
+                &format!("{TEXT} q 1 0 0 1 0 30 cm /In Do Q"),
+                &[form_object("0 0 300 50", "/XObject << /Out 5 0 R >>", "/Out Do")],
+            ),
+            "a mark reaches into a form that can't be copied",
         );
     }
 
