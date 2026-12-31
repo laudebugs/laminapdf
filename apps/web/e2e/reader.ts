@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import axe from "axe-core";
-import type { Browser, Locator, Page } from "playwright";
+import { type Browser, errors, type Locator, type Page } from "playwright";
 import { expect } from "vitest";
 import { BROWSER } from "./browser.ts";
 
@@ -50,12 +50,29 @@ export type MoreSubmenu =
 
 /**
  * Chooses `name` from the top bar's More menu, where View settings, Reader mode, Reader settings
- * and the Link tool are; through its submenu `within` when the item is in one.
+ * and the Link tool are; through its submenu `within` when the item is in one. More fills in as the
+ * later parts load, and an item arriving above an open submenu moves it from under the pointer and
+ * closes it (#1097), so More is opened again until the click lands.
  */
 export async function fromMore(page: Page, name: string | RegExp, within?: MoreSubmenu): Promise<void> {
+  await expect
+    .poll(() => choseFromMore(page, name, within), { timeout: 30_000, message: `More has no ${String(name)}` })
+    .toBe(true);
+}
+
+/** Clicks `name` in More, or closes More again and says it couldn't. */
+async function choseFromMore(page: Page, name: string | RegExp, within?: MoreSubmenu): Promise<boolean> {
+  const patience = { timeout: 2_000 };
   await page.getByRole("button", { name: "More" }).first().click();
-  if (within !== undefined) await page.getByRole("menuitem", { name: within, exact: true }).click();
-  await page.getByRole("menuitem", { name }).click();
+  try {
+    if (within !== undefined) await page.getByRole("menuitem", { name: within, exact: true }).click(patience);
+    await page.getByRole("menuitem", { name }).click(patience);
+    return true;
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    await closeMenus(page);
+    return false;
+  }
 }
 
 /**
@@ -83,9 +100,13 @@ async function protectWhenWhole(page: Page): Promise<boolean> {
     );
     if (whole) return true;
   }
-  // Escape closes one menu at a time: the submenu, then More.
-  for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
+  await closeMenus(page);
   return false;
+}
+
+/** Closes every open menu: Escape closes one at a time, the submenu first. */
+async function closeMenus(page: Page): Promise<void> {
+  for (let open = await page.getByRole("menu").count(); open > 0; open -= 1) await page.keyboard.press("Escape");
 }
 
 /** Fails unless `response` carries every one of ADR 0011 §4's headers with its exact value. */
