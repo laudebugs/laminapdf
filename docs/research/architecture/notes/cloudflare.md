@@ -32,7 +32,7 @@ Use **Workers with static assets**, not Pages. The Pages docs now carry a banner
   - `cf cli search` lets agents find commands.
   - Install with `npm i -g cf`, then `cf auth login`.
   - "Commands, configuration, and Build Output may change before the stable release." — [Changelog: Cloudflare CLI beta](https://developers.cloudflare.com/changelog/post/2026-09-28-cloudflare-cli-beta/)
-- Secondary sources say that when the beta ends, Cloudflare will ship a final Wrangler major that points users to `cf`, and will maintain Wrangler for 18 months after that. They also say `cf` sends anonymous telemetry by default. — [Flavio Copes tutorial](https://flaviocopes.com/cloudflare-cf/); [omidsaffari.com guide](https://omidsaffari.com/it/blog/cloudflare-wrangler-cf-cli) (not verified against an official Cloudflare source)
+- Secondary sources say that when the beta ends, Cloudflare will ship a final Wrangler major that points users to `cf`, and will maintain Wrangler for 18 months after that. They also say `cf` sends anonymous telemetry by default. — [Flavio Copes tutorial](https://flaviocopes.com/cloudflare-cf/); omidsaffari.com guide (`omidsaffari.com/it/blog/cloudflare-wrangler-cf-cli` (gone, checked 2026-12-31)) (not verified against an official Cloudflare source)
 
 ### Inferences
 - **Recommended setup:** one Worker named `lamina-pdf-web`. Its `assets.directory` is the Vite `dist/`, with SPA not-found handling. `run_worker_first: ["/api/*"]` turns on the optional server features. Previews per PR come from Workers Builds. The custom domain must be a zone on Cloudflare.
