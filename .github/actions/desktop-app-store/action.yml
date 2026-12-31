@@ -55,7 +55,7 @@ runs:
   using: composite
   steps:
     # A clean build, with no cache. The runner builds arm64 itself; x86_64 is cross-compiled.
-    - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+    - uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
       with:
         cache: false
         target: aarch64-apple-darwin,x86_64-apple-darwin
